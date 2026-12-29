@@ -6,6 +6,7 @@ import com.tmplayer.platform.DeviceInfo
 import com.tmplayer.platform.KeptLog
 import com.tmplayer.platform.Logger
 import com.tmplayer.platform.Paths
+import com.tmplayer.player.FreshDelete
 import dev.g000sha256.tdl.TdlClient
 import dev.g000sha256.tdl.TdlResult
 import dev.g000sha256.tdl.dto.AuthorizationState
@@ -2193,7 +2194,11 @@ object Td {
     suspend fun deleteFile(fileId: Int, why: String?) {
         val td = current ?: return
         val held = if (why != null) localDownloadedBytes(fileId) else 0L
-        val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("Td", "deleteFile")
+        // TDLib's delete leaves a running download alive, filling a file nobody can see.
+        FreshDelete.run(
+            cancel = { cancelDownload(fileId) },
+            delete = { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("Td", "deleteFile") },
+        )
         if (held > 0) Logger.i(TAG, "Deleted file $fileId, ${held / 1_000_000} MB: $why")
     }
 

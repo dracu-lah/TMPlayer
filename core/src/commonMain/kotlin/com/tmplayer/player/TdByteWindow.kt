@@ -10,6 +10,7 @@ import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.OwnedSessions
 import com.tmplayer.data.Priorities
 import com.tmplayer.data.StreamPulse
+import com.tmplayer.data.Td
 import com.tmplayer.data.errorMessage
 import com.tmplayer.data.isCurrent
 import com.tmplayer.data.valueOrNull
@@ -70,6 +71,9 @@ internal interface TdFileCalls {
 
     /** Whether Telegram's link reads up right now. */
     val lineUp: Boolean get() = LineWatch.up
+
+    /** Whether Telegram is capping this account's download speed now ([Td.speedLimitedNow]). */
+    val speedLimited: Boolean get() = Td.speedLimitedNow()
 }
 
 /**
@@ -253,6 +257,14 @@ class TdByteWindow internal constructor(
         var downloadedTotal = 0L
         private var lastPrefix = 0L
 
+        /** Where TDLib was last asked to download from, or -1 before this session asked. */
+        @Volatile
+        var askedAt = -1L
+
+        /** [clockNs] of the last ask or the last byte, whichever is later. */
+        @Volatile
+        var quietSinceNs = clockNs()
+
         @Volatile
         var deleting = false
 
@@ -293,7 +305,10 @@ class TdByteWindow internal constructor(
             downloading = file.local.isDownloadingActive
             val grew = file.local.downloadedSize > downloadedTotal || file.local.downloadedPrefixSize > lastPrefix
             lastPrefix = file.local.downloadedPrefixSize
-            if (grew) StreamPulse.notePlayed(System.currentTimeMillis(), owner)
+            if (grew) {
+                StreamPulse.notePlayed(System.currentTimeMillis(), owner)
+                quietSinceNs = clockNs()
+            }
             downloadedTotal = file.local.downloadedSize
             synchronized(this) {
                 if (usablePath != localPath) {
@@ -339,6 +354,7 @@ class TdByteWindow internal constructor(
             get() = updates.isActive
 
         fun destroy() {
+            val onDisk = completed
             expiryJob?.cancel()
             expiryJob = null
             scope.cancel()
@@ -349,6 +365,19 @@ class TdByteWindow internal constructor(
             completed = false
             if (fileId > 0) StreamWarmup.release(fileId)
             giveBackPriority()
+            if (!onDisk) letGoOfDownload()
+        }
+
+        /**
+         * The last reader gone, TDLib is told to stop: a probe or a put back after the close may
+         * have asked for the whole file again, which then took the line from everything else.
+         */
+        private fun letGoOfDownload() {
+            fun wanted() = isFetching(fileId) || OfflineDownloads.hasPlayer(fileId) || StreamWarmup.holds(fileId)
+            if (fileId <= 0 || wanted() || !OwnedSessions.mayAct(owner)) return
+            val _ = priorityScope.launch {
+                if (!wanted() && OwnedSessions.mayAct(owner)) calls.cancelDownloadFile(fileId, onlyIfPending = false)
+            }
         }
 
         /**
@@ -414,6 +443,40 @@ class TdByteWindow internal constructor(
         @Volatile
         var fromStart = false
 
+        /** Where the last read ended, or -1, and how many bytes came in one straight run to there. */
+        @Volatile
+        var readEnd = -1L
+
+        @Volatile
+        var run = 0L
+
+        /** Where the reads were before their last far move. */
+        @Volatile
+        var leftAt = -1L
+
+        /** Far moves in a row that went back to [leftAt]. */
+        @Volatile
+        var returns = 0
+
+        /**
+         * True once the reads went back twice running: a file whose sound and picture lie far
+         * apart, read in two places. Far reads are probes until one straight run of
+         * [STRAIGHT_RUN_BYTES].
+         */
+        @Volatile
+        var twoPlaces = false
+
+        /** For the log: when the stream last moved, 0 once its first bytes were read. */
+        @Volatile
+        var movedNs = 0L
+
+        /** For the log: requests and cancels sent to TDLib since [movedNs]. */
+        @Volatile
+        var asks = 0
+
+        @Volatile
+        var cancels = 0
+
         var open = 0
         var closedAt = 0L
     }
@@ -473,7 +536,7 @@ class TdByteWindow internal constructor(
                 completed = s.completed,
             )
         ) {
-            return true
+            return !StreamWarmup.aheadOnly(fileId)
         }
         if (isFar(offset)) {
             val hot = HotSliceCache.availableAt(owner, fileId, offset)
@@ -584,6 +647,8 @@ class TdByteWindow internal constructor(
     private fun afterBytesRead(s: FileSession, position: Long, read: Int) {
         val ph = playhead ?: return
         if (read <= 0) return
+        logFirstBytes(s, ph, position)
+        countReturns(s, ph, position, read)
         val p = ph.probe
         val outsideProbe = p.isEmpty || position < p.start || position >= p.end
         if (outsideProbe) {
@@ -595,6 +660,49 @@ class TdByteWindow internal constructor(
                 schedulePutBack(s, ph)
             }
         }
+    }
+
+    /**
+     * Which places the reads go between, by what was read and never by the time it took. The end of
+     * the file is left out: the hops to its index while a player opens are not two places.
+     */
+    private fun countReturns(s: FileSession, ph: Playhead, position: Long, read: Int) {
+        if (LowStorageStreams.nearTheEnd(s.fileId, position, s.size)) return
+        val end = ph.readEnd
+        if (end >= 0 && !near(position, end)) {
+            ph.returns = if (returnsTo(ph, position)) ph.returns + 1 else 0
+            ph.leftAt = end
+            ph.run = 0L
+            if (ph.returns >= 2) readInTwoPlaces(s, ph)
+        }
+        ph.readEnd = position + read
+        ph.run += read
+        if (ph.run >= STRAIGHT_RUN_BYTES) {
+            ph.returns = 0
+            ph.twoPlaces = false
+        }
+    }
+
+    private fun near(a: Long, b: Long): Boolean = kotlin.math.abs(a - b) <= DownloadWindow.FORWARD_SLACK_BYTES
+
+    private fun returnsTo(ph: Playhead, position: Long): Boolean = ph.leftAt >= 0 && near(position, ph.leftAt)
+
+    private fun readInTwoPlaces(s: FileSession, ph: Playhead) {
+        if (ph.twoPlaces) return
+        Logger.i(TAG, "File ${s.fileId}: read in two places; far reads are probes")
+        ph.twoPlaces = true
+    }
+
+    /** One line per move, numbers only, so a seek can be timed from a log. */
+    private fun logFirstBytes(s: FileSession, ph: Playhead, position: Long) {
+        val moved = ph.movedNs
+        if (moved == 0L) return
+        ph.movedNs = 0L
+        Logger.i(
+            TAG,
+            "File ${s.fileId}: bytes at $position ${(System.nanoTime() - moved) / 1_000_000} ms after the move, " +
+                "${ph.asks} asks, ${ph.cancels} cancels, limited ${s.calls.speedLimited}",
+        )
     }
 
     private fun schedulePutBack(s: FileSession, ph: Playhead) {
@@ -648,7 +756,7 @@ class TdByteWindow internal constructor(
             followSide(target, run)
             return run
         }
-        if (isFar(target)) probeAt(s, target)?.let { return it }
+        if (isFar(target) && probes(s, target)) probeAt(s, target)?.let { return it }
 
         val deadline = clockNs() + stallTimeoutMs * 1_000_000
         var nudgeAt = clockNs() + NUDGE_AFTER_MS * 1_000_000
@@ -804,6 +912,27 @@ class TdByteWindow internal constructor(
         return offset < known.start || offset > known.end + DownloadWindow.FORWARD_SLACK_BYTES
     }
 
+    /**
+     * Whether the running download should be dropped before a move to [offset]. TDLib keeps a
+     * request Telegram told to wait until that time is over, even once a later ask moved past it,
+     * and it fills the 2 MB budget till then, so the new place gets nothing. Only a cancel hands the
+     * budget back. The waiting itself is Telegram's limit and stays: these parts are for a place
+     * the viewer left, and each part is asked for again only when it is wanted.
+     */
+    private fun holdsForNothing(s: FileSession, offset: Long): Boolean {
+        if (!s.downloading || OfflineDownloads.isDownloading(s.fileId)) return false
+        // Two places read in turn would cancel each other for ever.
+        if (playhead?.twoPlaces == true) return false
+        // The same place asked again, as a wait loop does before TDLib's window catches up.
+        if (s.askedAt >= 0 && kotlin.math.abs(offset - s.askedAt) <= DownloadWindow.FORWARD_SLACK_BYTES) return false
+        return s.calls.speedLimited || clockNs() - s.quietSinceNs >= QUIET_BEFORE_CANCEL_MS * 1_000_000
+    }
+
+    private fun noteAsked(s: FileSession, offset: Long) {
+        s.askedAt = offset
+        s.quietSinceNs = clockNs()
+    }
+
     private suspend fun requestDownloadOnSession(s: FileSession, offset: Long, roll: Boolean = false, jump: Boolean = false) {
         if (!OwnedSessions.mayAct(s.owner)) return
         val disk = if (LowStorageStreams.isRolling(s.fileId)) diskNow(s, offset) else LowStorageWindow.Disk()
@@ -811,8 +940,12 @@ class TdByteWindow internal constructor(
         if (bounded?.deleteFirst == true) deleteForLowStorage(s, offset)
         val saving = if (bounded == null) SaveDataStreams.plan(s.fileId, offset, s.size) else null
         StreamWarmup.claim(s.fileId)
-        val left = jump && bounded?.deleteFirst != true && stuckAtStart(s, offset)
-        if (left) s.calls.cancelDownloadFile(s.fileId, onlyIfPending = false)
+        val left = jump && bounded?.deleteFirst != true && (stuckAtStart(s, offset) || holdsForNothing(s, offset))
+        if (left) {
+            playhead?.let { it.cancels++ }
+            s.calls.cancelDownloadFile(s.fileId, onlyIfPending = false)
+        }
+        playhead?.let { it.asks++ }
         val result = s.calls.downloadFile(
             fileId = s.fileId,
             priority = PLAYBACK_PRIORITY,
@@ -822,6 +955,7 @@ class TdByteWindow internal constructor(
         )
         val error = result.errorMessage
         if (error != null) throw IOException(Failures.humanise(error))
+        noteAsked(s, offset)
         if (offset == 0L) playhead?.fromStart = true else if (left) playhead?.fromStart = false
         // Read back at once after a cancel, or the old window would have it dropped again.
         if (bounded?.deleteFirst == true || left) s.calls.getFile(s.fileId).valueOrNull?.let(s::absorb)
@@ -833,6 +967,14 @@ class TdByteWindow internal constructor(
         free = s.localPath?.let { path -> runCatching { freeBytes(path) }.getOrNull() },
         ready = if (s.localPath == null) 0 else s.calls.getFileDownloadedPrefixSize(s.fileId, offset),
     )
+
+    /**
+     * For a source that opens without naming a place: a warm-up's download is taken over at once,
+     * before leaving its page stops it or it ends at its stretch.
+     */
+    suspend fun takeOverWarmUp() {
+        if (!completed && StreamWarmup.aheadOnly(fileId)) requestUnlessOnDisk(0)
+    }
 
     /**
      * The request a source makes when it opens at [offset].
@@ -852,6 +994,8 @@ class TdByteWindow internal constructor(
                 completed = s.completed,
             )
         ) {
+            // A warm-up's download ends after its stretch: asked again, for the rest of the file.
+            if (StreamWarmup.aheadOnly(fileId)) requestDownloadOnSession(s, offset)
             return
         }
         val hotRun = HotSliceCache.availableAt(owner, fileId, offset)
@@ -868,7 +1012,9 @@ class TdByteWindow internal constructor(
             followSide(offset, run)
             return
         }
-        if (isFar(offset)) return
+        learnIndex(s, offset)
+        // A probe waits for the read ([awaitBytesAt]); a seek is asked for at once.
+        if (isFar(offset) && probes(s, offset)) return
         markSeek(offset)
         jumpTo(offset)
     }
@@ -909,13 +1055,13 @@ class TdByteWindow internal constructor(
         val ph = playhead ?: return
         if (inProbe(ph, target)) return
         val end = minOf(s.size, target + run)
-        if (isFar(target) && target > ph.mainAt) {
+        if (isFar(target) && target > ph.mainAt && probes(s, target)) {
             ph.probe = Window(target, end)
             return
         }
         markSeek(target)
         if (end >= s.size) return
-        if (!lowStorage && continuesInto(s, end)) return
+        if (!lowStorage && continuesInto(s, end) && !StreamWarmup.aheadOnly(fileId)) return
         if (lowStorage && LowStorageStreams.wouldDelete(fileId, end, s.size, diskNow(s, end))) return
         jumpTo(end)
     }
@@ -932,15 +1078,29 @@ class TdByteWindow internal constructor(
         return kotlin.math.abs(target - at) > DownloadWindow.FORWARD_SLACK_BYTES
     }
 
+    /**
+     * Whether a far read at [target] is fetched as a probe, the download coming back after it: the
+     * container's index, or one of two places read in turn. Anything else is a seek, asked once for
+     * the rest of the file, where a probe cost a round trip at a quarter of the request budget.
+     * Low storage mode probes whatever [isFar] let through, which is the index alone.
+     */
+    private fun probes(s: FileSession, target: Long): Boolean {
+        if (lowStorage) return true
+        val ph = playhead ?: return false
+        // The second return running is known before its bytes are asked for.
+        if (ph.returns >= 1 && returnsTo(ph, target)) readInTwoPlaces(s, ph)
+        return ph.twoPlaces || LowStorageStreams.nearTheEnd(s.fileId, target, s.size)
+    }
+
     private suspend fun learnIndex(s: FileSession, target: Long) {
-        if (!lowStorage || indexLooked || s.size <= 0 || target < StreamWarmup.HEAD_BYTES) return
+        if (indexLooked || s.size <= 0 || target < StreamWarmup.HEAD_BYTES) return
         if (s.size - target > LowStorageWindow.MAX_INDEX_BYTES || LowStorageStreams.knowsIndex(fileId)) return
         indexLooked = true
         val head = readHeadBytes(s, StreamWarmup.HEAD_BYTES.toInt()) ?: return
         val index = StreamIndex.locate(head, s.size) ?: return
         if (index.start > target) return
         LowStorageStreams.knowIndex(fileId, index.start, s.size)
-        Logger.i(TAG, "Low storage: file $fileId has its index at ${index.start}, ${(s.size - index.start) / 1024} KB to the end")
+        Logger.i(TAG, "File $fileId has its index at ${index.start}, ${(s.size - index.start) / 1024} KB to the end")
     }
 
     private suspend fun readHeadBytes(s: FileSession, maxLen: Int): ByteArray? {
@@ -985,6 +1145,12 @@ class TdByteWindow internal constructor(
     private fun markSeek(target: Long) {
         val ph = playhead ?: return
         val _ = ph.claimProbePutBack()
+        // A wait loop marks the same place again until TDLib's window catches up: one move.
+        if (ph.mainAt != target) {
+            ph.movedNs = System.nanoTime()
+            ph.asks = 0
+            ph.cancels = 0
+        }
         ph.mainAt = target
         ph.probe = Window.EMPTY
         ph.probeIndexEnd = -1L
@@ -1036,6 +1202,11 @@ class TdByteWindow internal constructor(
             throw IOException("File $fileId is closed")
         }
         StreamWarmup.claim(fileId)
+        val left = holdsForNothing(s, start)
+        if (left) {
+            ph.cancels++
+            calls.cancelDownloadFile(fileId, onlyIfPending = false)
+        }
         suspend fun ask(limitBytes: Long) {
             val result = calls.downloadFile(
                 fileId = fileId,
@@ -1045,8 +1216,12 @@ class TdByteWindow internal constructor(
                 synchronous = false,
             )
             result.errorMessage?.let { throw IOException(Failures.humanise(it)) }
+            noteAsked(s, start)
         }
         ask(end - start)
+        // Read back at once after a cancel, as after any: the old window is gone.
+        if (left) calls.getFile(fileId).valueOrNull?.let(s::absorb)
+        val askedNs = System.nanoTime()
         val wait = ProbeWait(System.nanoTime())
         val ready = DownloadWindow.probeReady(start, end, target, PROBE_READY_BYTES)
         val have = awaitProbe(s, target, start, ready, wait) { ask(end - start) }
@@ -1056,6 +1231,7 @@ class TdByteWindow internal constructor(
             ph.probe = Window.EMPTY
             return null
         }
+        Logger.i(TAG, "File $fileId: probe bytes after ${(System.nanoTime() - askedNs) / 1_000_000} ms, limited ${calls.speedLimited}")
         var run = onDiskAt(s, target)
         // Inspect the element header at [target] to see if it is an EBML Cues or MP4 moov with a
         // known exact byte length so we never keep TDLib pinned at EOF past the end of the index.
@@ -1237,6 +1413,12 @@ class TdByteWindow internal constructor(
         private const val PROBE_BYTES = 512L * 1024
         private const val PROBE_ALIGN_BYTES = 64L * 1024
 
+        /** A download that brought nothing this long is dropped, not only re-aimed, at a seek. */
+        private const val QUIET_BEFORE_CANCEL_MS = 500L
+
+        /** This much read in one place ends reading in two places. */
+        private const val STRAIGHT_RUN_BYTES = 16L * 1024 * 1024
+
         private const val PROMOTE_MARGIN_BYTES = 128L * 1024
         private const val PROBE_READY_BYTES = 64L * 1024
         private const val PROBE_NUDGE_MS = 2_000L
@@ -1353,6 +1535,10 @@ class TdByteWindow internal constructor(
                 ph.probe = Window.EMPTY
                 ph.probeIndexEnd = -1L
                 val _ = ph.claimProbePutBack()
+                ph.readEnd = -1L
+                ph.leftAt = -1L
+                ph.returns = 0
+                ph.twoPlaces = false
             }
             ph.open++
             if (playheads.size > 16) {

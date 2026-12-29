@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -109,6 +110,18 @@ object StreamWarmup {
     private const val STRETCH_TIMEOUT_MS = 8_000L
     private const val POLL_MS = 500L
     private const val CONTINUE_MS = 20_000L
+
+    /** How much video is fetched ahead of the press: this many seconds at the file's average rate. */
+    private const val AHEAD_SECONDS = 10
+    private const val AHEAD_MIN_BYTES = 4L * 1024 * 1024
+    private const val AHEAD_MAX_BYTES = 16L * 1024 * 1024
+    private const val AHEAD_UNKNOWN_BYTES = 8L * 1024 * 1024
+
+    /** How long after its page is left a warm-up stands: a press of Play claims it within this. */
+    private const val LEAVE_GRACE_MS = 5_000L
+
+    @Volatile
+    internal var leaveGraceMs = LEAVE_GRACE_MS
     private const val START_LOOKUP_MS = 1_500L
     private const val FRESH_MS = 10 * 60_000L
     private const val AT_ONCE = 2
@@ -128,6 +141,8 @@ object StreamWarmup {
     private val claimed = HashSet<Int>()
     private val warmedAt = LinkedHashMap<ScopedFile, Long>()
     private val jobs = LinkedHashMap<Int, Job>()
+    private val leaving = HashMap<Int, Job>()
+    private val ahead = HashSet<Int>()
     private val claimedAt = LinkedHashMap<ScopedFile, Long>()
     private val protectedFiles = LinkedHashSet<ScopedFile>()
     private val savableFiles = LinkedHashSet<ScopedFile>()
@@ -147,6 +162,9 @@ object StreamWarmup {
             dcWarmJob = null
             toCancel.addAll(jobs.values)
             jobs.clear()
+            toCancel.addAll(leaving.values)
+            leaving.clear()
+            ahead.clear()
             claimed.clear()
             warmedAt.clear()
             claimedAt.clear()
@@ -320,6 +338,43 @@ object StreamWarmup {
     }
 
     /**
+     * [item]'s Detail page was left: its warm-up stops in [leaveGraceMs], unless a player claims it
+     * or it is asked for again first. A page left by pressing Play is left the same way.
+     */
+    fun leave(item: MediaItem) {
+        val items = listOf(item) + item.versions
+        val ids = items.flatMapTo(HashSet()) { one ->
+            listOf(one.fileId, one.uploadFileId) + one.qualities.map { it.fileId } +
+                one.pieces.map { it.fileId } + one.parts.map { it.fileId }
+        }
+        val owner = Accounts.stamp
+        synchronized(this) {
+            for (id in ids) {
+                if (jobs[id]?.isActive != true || id in leaving) continue
+                leaving[id] = Background.scope.launch {
+                    delay(leaveGraceMs)
+                    val self = currentCoroutineContext()[Job]
+                    synchronized(this@StreamWarmup) {
+                        if (leaving[id] === self) {
+                            leaving.remove(id)
+                            jobs.remove(id)?.cancel()
+                            warmedAt.remove(ScopedFile(owner, id))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether TDLib was asked, or is about to be, for only a stretch of [fileId]: a stretch ahead,
+     * or a warm-up still running. A player that finds its place covered by it still has to ask, or
+     * the download ends where the stretch does.
+     */
+    internal fun aheadOnly(fileId: Int): Boolean =
+        synchronized(this) { fileId in ahead || jobs[fileId]?.isActive == true }
+
+    /**
      * Warms file [fileId] of [sizeBytes] bytes and [durationMs] long; see class KDoc.
      */
     fun warm(
@@ -347,6 +402,7 @@ object StreamWarmup {
         val now = System.currentTimeMillis()
         val scoped = ScopedFile(owner, fileId)
         synchronized(this) {
+            leaving.remove(fileId)?.cancel()
             if (fileId in claimed || jobs[fileId]?.isActive == true) return
             if ((warmedAt[scoped] ?: 0L) > now - FRESH_MS) return
             warmedAt[scoped] = now
@@ -496,6 +552,9 @@ object StreamWarmup {
         return out
     }
 
+    /** Whether a reader claimed [fileId], or a warm-up of it is running or has a stretch asked. */
+    internal fun holds(fileId: Int): Boolean = isClaimed(fileId) || aheadOnly(fileId)
+
     /**
      * The player opens [fileId]: nothing more is asked of TDLib for it here.
      */
@@ -504,6 +563,8 @@ object StreamWarmup {
             val toCancel = ArrayList<Job>()
             synchronized(this) {
                 val starting = claimed.add(fileId)
+                ahead.remove(fileId)
+                leaving.remove(fileId)?.cancel()
                 val scoped = ScopedFile(Accounts.stamp, fileId)
                 claimedAt[scoped] = System.currentTimeMillis()
                 if (claimedAt.size > 64) claimedAt.keys.firstOrNull()?.let(claimedAt::remove)
@@ -585,7 +646,7 @@ object StreamWarmup {
                     HotSliceCache.put(owner, fileId, 0, headBytes)
                     Logger.i(TAG, "Warmed piece 0 head of file $fileId: ${head / 1024} KB in ${System.currentTimeMillis() - started} ms")
                     if (light) return
-                    keepGoing(calls, owner, fileId, head, size)
+                    keepGoing(calls, owner, fileId, head, size, durationMs)
                     return
                 }
                 Mode.ArchiveHeadAndTail -> {
@@ -604,7 +665,7 @@ object StreamWarmup {
                     }
                     Logger.i(TAG, "Warmed archive file $fileId: head ${head / 1024} KB + tail in ${System.currentTimeMillis() - started} ms")
                     if (light) return
-                    keepGoing(calls, owner, fileId, head, size)
+                    keepGoing(calls, owner, fileId, head, size, durationMs)
                     return
                 }
                 Mode.Video -> Unit
@@ -682,11 +743,12 @@ object StreamWarmup {
                     heard = heard,
                 )
             }
-            keepGoing(calls, owner, fileId, resume ?: head, size)
+            keepGoing(calls, owner, fileId, resume ?: head, size, durationMs)
         } finally {
             listener.cancel()
             withContext(NonCancellable) {
                 lock.withLock {
+                    synchronized(this@StreamWarmup) { ahead.remove(fileId) }
                     if (OwnedSessions.mayAct(owner) && !isClaimed(fileId) && !OfflineDownloads.isDownloading(fileId)) {
                         val _ = runCatching { calls.cancelDownloadFile(fileId, onlyIfPending = false) }.logFailure("StreamWarmup", "cancelDownloadFile")
                     }
@@ -765,19 +827,41 @@ object StreamWarmup {
                 if (file.local.isDownloadingCompleted || file.local.downloadedSize <= 0L) return@withLock
                 Logger.i(TAG, "Low storage: file $fileId was warmed and not played, deleting it again")
                 HotSliceCache.invalidate(owner, fileId)
-                val _ = runCatchingCancellable { calls.deleteFile(fileId) }.logFailure("StreamWarmup", "deleteFile")
+                FreshDelete.run(
+                    cancel = { calls.cancelDownloadFile(fileId, onlyIfPending = false) },
+                    delete = { val _ = runCatchingCancellable { calls.deleteFile(fileId) }.logFailure("StreamWarmup", "deleteFile") },
+                )
             }
         }
     }
 
-    private suspend fun keepGoing(calls: TdFileCalls, owner: AccountStamp, fileId: Int, from: Long, size: Long) {
-        if (from >= size || !OwnedSessions.mayAct(owner)) return
+    /**
+     * The stretch after the head, or at the resume place: bounded, since it counts towards
+     * Telegram's speed limit whether or not Play is pressed, and none while that limit is on.
+     */
+    private suspend fun keepGoing(
+        calls: TdFileCalls,
+        owner: AccountStamp,
+        fileId: Int,
+        from: Long,
+        size: Long,
+        durationMs: Long,
+    ) {
+        if (from >= size || calls.speedLimited || !OwnedSessions.mayAct(owner)) return
+        val length = minOf(aheadBytes(size, durationMs), size - from)
         lock.withLock {
             val playing = synchronized(this) { claimed.isNotEmpty() }
             if (!OwnedSessions.mayAct(owner) || playing || isClaimed(fileId) || OfflineDownloads.isDownloading(fileId)) return
-            val _ = calls.downloadFile(fileId, PRIORITY, from, 0, false)
+            synchronized(this) { ahead.add(fileId) }
+            val _ = calls.downloadFile(fileId, PRIORITY, from, length, false)
         }
         delay(CONTINUE_MS)
+    }
+
+    private fun aheadBytes(size: Long, durationMs: Long): Long {
+        if (!isUnmetered()) return AHEAD_MIN_BYTES
+        if (durationMs <= 0) return AHEAD_UNKNOWN_BYTES
+        return (size / durationMs * 1_000 * AHEAD_SECONDS).coerceIn(AHEAD_MIN_BYTES, AHEAD_MAX_BYTES)
     }
 
     private suspend fun fetch(
@@ -837,6 +921,7 @@ object StreamWarmup {
         queueRead = { true }
         detailWarmer = null
         sessionProvider = null
+        leaveGraceMs = LEAVE_GRACE_MS
     }
 
     private const val TAG = "StreamWarmup"
