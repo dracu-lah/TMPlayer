@@ -6029,18 +6029,12 @@ main:not(:has(.hero)) > .band:not(.band-tonal):not(.band-ask) + .band:not(.band-
 
 /* ---------- Google Play (components/play/, drawn only while data/play.ts is on) ----------
 
-   The launch card and the popup's head are the same dark picture in both themes, so their text is
+   The launch card and the popup's head are the same gray in both themes, so their text is
    light in both. The badge is Google's own file: sized, never cropped or recoloured. */
 .play-badge { display: inline-block; line-height: 0; border-radius: var(--shape-s); }
 .play-badge img { width: 181px; max-width: 100%; height: auto; }
-/* The logo is the bare card mark. It is dark, so on a dark ground a soft neutral light stands
-   behind it; the padding that holds the light is taken back by the margin. */
-.play-logo { display: block; box-sizing: content-box; }
-.play-card .play-logo, .play-dialog-art .play-logo {
-  padding: 24px;
-  margin: -24px;
-  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.34) 40%, rgba(255, 255, 255, 0));
-}
+/* The logo is the bare card mark, dark, so the grounds under it are a lighter gray. */
+.play-logo { display: block; }
 
 .hero-get { display: flex; flex-direction: column; width: 100%; gap: 8px; }
 .hero-play { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; margin-inline-start: -12px; }
@@ -6061,8 +6055,8 @@ main:not(:has(.hero)) > .band:not(.band-tonal):not(.band-ask) + .band:not(.band-
   padding: clamp(24px, 5vw, 56px);
   padding-bottom: 0;
   border-radius: var(--shape-xxl);
-  /* The picture is dimmed under the words, so no line sits on its light ribbon. */
-  background: linear-gradient(100deg, rgba(15, 16, 20, 0.75) 45%, rgba(15, 16, 20, 0.2)), #17181d url("/play/band.webp") 70% center / cover no-repeat;
+  /* Neutral grays, lightest on the logo's side. */
+  background: linear-gradient(100deg, #575763, #4b4b57 45%, #3a3a46);
   color: #f2f4f5;
   color-scheme: dark;
 }
@@ -6071,9 +6065,9 @@ main:not(:has(.hero)) > .band:not(.band-tonal):not(.band-ask) + .band:not(.band-
 .play-lede { margin: 0 0 16px; max-width: 34ch; font-size: 1.1rem; }
 .play-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-inline-start: -12px; margin-bottom: 8px; }
 .play-apk { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: #f2f4f5; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.play-fine { margin: 8px 0 0; max-width: 52ch; color: #d5dade; font-size: 0.82rem; line-height: 1.5; }
+.play-fine { margin: 8px 0 0; max-width: 52ch; color: #e2e4ea; font-size: 0.82rem; line-height: 1.5; }
 .play-fine a { color: #fff; text-decoration: underline; }
-.play-shots { display: flex; justify-content: center; align-items: flex-start; gap: 16px; height: 300px; overflow: hidden; }
+.play-shots { display: flex; justify-content: center; align-items: flex-start; gap: 16px; height: 300px; }
 .play-shots img { width: min(46%, 220px); height: auto; border: 6px solid #0c0d10; border-radius: 28px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); }
 .play-shots img + img { margin-top: 48px; }
 @media (min-width: 880px) {
@@ -6113,7 +6107,7 @@ main:not(:has(.hero)) > .band:not(.band-tonal):not(.band-ask) + .band:not(.band-
 }
 .play-dialog::backdrop { background: rgba(10, 12, 18, 0.6); overflow: hidden; overscroll-behavior: contain; }
 .play-dialog[open] { animation: bmc-dialog-in 0.3s var(--ease-emphasised); }
-.play-dialog-art { position: relative; display: grid; place-items: center; height: 168px; background: #17181d url("/play/band.webp") 70% center / cover no-repeat; }
+.play-dialog-art { position: relative; display: grid; place-items: center; height: 168px; background: linear-gradient(#575763, #4b4b57); }
 .play-dialog-close {
   position: absolute;
   top: 8px;

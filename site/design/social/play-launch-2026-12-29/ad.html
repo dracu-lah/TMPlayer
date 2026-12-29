@@ -3,33 +3,32 @@
 <title>TMPlayer on Google Play: ad pictures</title>
 <!-- One source for every size: ad.html?f=<name>, rendered by render.js. The words are in TEXT.
      Logo: site/public/logo.svg (the bare card mark), unchanged. Badge: Google's own file, unchanged, its padding
-     being the clear space. Background: bg.jpg (made with the Gemini image API, no text or marks). -->
+     being the clear space. Background: CSS only. -->
 <style>
   @font-face { font-family: "GS"; src: url("../../../public/fonts/google-sans-flex-latin.woff2"); font-weight: 400 700; }
   html, body { margin: 0; overflow: hidden; }
   body { position: relative; font-family: "GS", sans-serif; color: #f4f6f7; background: #17181d; }
-  .bg { position: absolute; inset: 0; background: url("bg.jpg") 72% center / cover; }
-  .shade { position: absolute; inset: 0; }
-  .wide .shade, .banner .shade { background: linear-gradient(95deg, rgba(14,15,19,.8) 40%, rgba(14,15,19,.15)); }
-  .tall .shade { background: linear-gradient(rgba(14,15,19,.72) 45%, rgba(14,15,19,.2)); }
+  /* Plain neutral grays, lightest on the logo's side, so the dark card stands out by itself. */
+  body.wide, body.banner { background: linear-gradient(100deg, #575763, #4b4b57 45%, #3a3a46); }
+  body.tall { background: linear-gradient(#575763, #4b4b57 40%, #3a3a46); }
+  /* The light ground, ?light=1: a comparison only, not rendered into the set. */
+  body.light { background: linear-gradient(100deg, #f1f2f5, #e9eaee); color: #1b1c22; }
+  body.light .line, body.light .fine { color: #3f404a; }
   .words, .phones { position: absolute; }
   .words { display: flex; flex-direction: column; justify-content: center; font-size: var(--u); }
   .tall .words { align-items: center; text-align: center; }
   .brand { display: flex; align-items: center; gap: .6em; font-size: 1.5em; font-weight: 700; }
-  /* The card is dark: a soft neutral light stands behind it, taken back out of the layout. */
-  .brand img { width: 2.6em; height: 2.6em; padding: .8em; margin: -.8em;
-    background: radial-gradient(closest-side, rgba(255,255,255,.34) 40%, rgba(255,255,255,0)); }
+  .brand img { width: 2.6em; height: 2.6em; }
   h1 { margin: .4em 0 .2em; font-size: 3.2em; line-height: 1.08; letter-spacing: -.01em; text-wrap: balance; }
   p { margin: 0; line-height: 1.35; }
-  .line { font-size: 1.35em; color: #dde2e5; text-wrap: balance; }
+  .line { font-size: 1.35em; color: #eef0f3; text-wrap: balance; }
   .badge { width: 13em; margin: .5em 0 .2em -.85em; }
   .tall .badge { margin-left: 0; width: 16em; }
-  .fine { font-size: .78em; color: #c3cacf; }
+  .fine { font-size: .78em; color: #e2e4ea; }
   .phones img { position: absolute; height: auto; border: .55vmin solid #0b0c0f; border-radius: 9% / 4.2%; box-shadow: 0 2.5vmin 6vmin rgba(0,0,0,.55); }
   .phones img:first-child { left: 0; top: 0; width: 48%; }
   .phones img:last-child { right: 0; top: 9%; width: 48%; }
 </style>
-<div class="bg"></div><div class="shade"></div>
 <div class="phones">
   <img src="../../../public/screenshots/phone-chats.webp" alt="">
   <img src="../../../public/screenshots/phone-grid.webp" alt="">
@@ -67,7 +66,7 @@
   const [w, h, kind, box, ph, u] = F[name];
   document.body.style.width = w + 'px';
   document.body.style.height = h + 'px';
-  document.body.className = kind;
+  document.body.className = kind + (location.search.includes('light=1') ? ' light' : '');
   document.body.style.setProperty('--u', u + 'px');
   const words = document.querySelector('.words'), phones = document.querySelector('.phones');
   Object.assign(words.style, { left: box[0] + 'px', top: box[1] + 'px', width: box[2] + 'px', height: box[3] + 'px' });
