@@ -29,7 +29,7 @@ runs:
         sudo apt-get update -qq
         sudo apt-get install -y -qq --no-install-recommends \
           desktop-file-utils appstream zsync \
-          libvulkan1 libpulse0 libasound2t64 libegl1 libgl1 libxtst6 libxi6 libfontconfig1
+          xvfb xauth libvulkan1 libpulse0 libasound2t64 libegl1 libgl1 libxtst6 libxi6 libfontconfig1
 
     - name: Run desktop tests
       shell: bash
@@ -37,7 +37,8 @@ runs:
 
     - name: Build the app image
       shell: bash
-      run: ./gradlew :desktop:createReleaseDistributable -PdesktopVersion=${{ inputs.version }}
+      # -PtmCds=require: the image must carry its class archive (desktop/build.gradle.kts).
+      run: ./gradlew :desktop:createReleaseDistributable -PdesktopVersion=${{ inputs.version }} -PtmCds=require
 
     - name: Self-test the app image
       shell: bash

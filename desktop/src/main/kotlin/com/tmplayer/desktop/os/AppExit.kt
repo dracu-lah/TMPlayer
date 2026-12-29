@@ -29,6 +29,9 @@ object AppExit {
         // (a native library waiting on its own thread) would leave a process with no window that
         // still holds the single instance lock, so every later launch hands over to it and quits.
         // Past the grace period the process is halted, hooks or not.
+        // The build's training run leaves by the JVM's own exit: that is when it writes the archive,
+        // and a halt or _exit would leave none.
+        if (ClassArchive.training) exitProcess(code)
         Thread {
             Thread.sleep(HALT_AFTER_MS)
             Runtime.getRuntime().halt(code)

@@ -32,7 +32,7 @@ runs:
 
     - name: Build the MSI and the app image
       shell: bash
-      run: ./gradlew :desktop:packageReleaseMsi :desktop:createReleaseDistributable -PdesktopVersion=${{ inputs.version }}
+      run: ./gradlew :desktop:packageReleaseMsi :desktop:createReleaseDistributable -PdesktopVersion=${{ inputs.version }} -PtmCds=require
 
     - name: Name the MSI
       shell: bash

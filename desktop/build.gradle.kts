@@ -911,6 +911,102 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
 // CompressionLevel on its Media element, which leaves WiX at the mszip default, and jpackage
 // offers no hook to change it. Its --resource-dir does let a main.wxs of our own replace the
 // built-in one, and Compose passes extra arguments through freeArgs after its own, so desktop/packaging/windows/main.wxs is the stock file for the JDK we build
+// The class archive of the release app image (ClassArchive in the app). The packaged app is run
+// once with an empty profile of its own and writes a dynamic archive over the JDK's, so a refused
+// one still leaves the JDK's. It halves the time to the window. The run needs a display and must not
+// open a window on a developer's screen, so -PtmCds decides:
+//   auto (default): Linux where xvfb-run is installed, Windows and macOS on CI; else skipped.
+//   require: CI's, the same but a missing or unused archive fails the build.
+//   on: on the display this shell names. off: never.
+// Adds about 45 s of build time and 60 MB unpacked.
+val classArchiveMode: String = providers.gradleProperty("tmCds").getOrElse("auto")
+tasks.matching { it.name == "createReleaseDistributable" }.configureEach {
+    val images = (this as org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask).destinationDir
+    val work = layout.buildDirectory.dir("class-archive")
+    val mode = classArchiveMode
+    inputs.property("tmCds", mode)
+    doLast {
+        if (mode != "off") recordClassArchive(images.get().asFile, work.get().asFile, mode)
+    }
+}
+
+fun recordClassArchive(images: File, work: File, mode: String) {
+    val required = mode == "require"
+    val windows = hostOs.contains("win")
+    val (launcher, appDir) = when {
+        hostMac -> images.resolve("TMPlayer.app").let { it.resolve("Contents/MacOS/TMPlayer") to it.resolve("Contents/app") }
+        windows -> images.resolve("TMPlayer").let { it.resolve("TMPlayer.exe") to it.resolve("app") }
+        else -> images.resolve("TMPlayer").let { it.resolve("bin/TMPlayer") to it.resolve("lib/app") }
+    }
+    val config = appDir.resolve("TMPlayer.cfg")
+    check(launcher.isFile && config.isFile) { "no app image in $images to record the class archive from" }
+    val linux = !windows && !hostMac
+    val xvfb = linux && mode != "on" && System.getenv("PATH").orEmpty().split(File.pathSeparator).any { File(it, "xvfb-run").canExecute() }
+    val usable = mode == "on" || xvfb || (!linux && (required || System.getenv("CI") != null))
+    if (!usable) {
+        check(!required) { "no xvfb-run: the class archive cannot be recorded" }
+        logger.warn("The app image carries no class archive (no xvfb-run, or not CI; -PtmCds=on records it on this display)")
+        return
+    }
+    work.deleteRecursively()
+    work.mkdirs()
+    // One time for every jar, even seconds: an installer's two second clock cannot move it, and
+    // the app can put it back (ClassArchive.JAR_TIME_MS, the same number).
+    appDir.listFiles { f -> f.name.endsWith(".jar") }.orEmpty().forEach { it.setLastModified(1_700_000_000_000L) }
+    val archive = appDir.resolve("tmplayer.jsa")
+    archive.delete()
+
+    fun run(options: List<String>, args: List<String>): String {
+        val command = (if (xvfb) listOf("xvfb-run", "-a") else emptyList()) + launcher.absolutePath + args
+        val log = work.resolve("run.log")
+        val builder = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log)
+        val env = builder.environment()
+        if (xvfb) listOf("WAYLAND_DISPLAY", "SWAYSOCK", "HYPRLAND_INSTANCE_SIGNATURE").forEach(env::remove)
+        env["JAVA_TOOL_OPTIONS"] = options.joinToString(" ") { "\"$it\"" }
+        listOf("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME").forEach { name ->
+            env[name] = work.resolve(name).apply { mkdirs() }.absolutePath
+        }
+        val process = builder.start()
+        if (!process.waitFor(180, java.util.concurrent.TimeUnit.SECONDS)) {
+            process.descendants().forEach { it.destroyForcibly() }
+            process.destroyForcibly()
+        }
+        return log.readText()
+    }
+
+    val output = run(
+        listOf("-XX:ArchiveClassesAtExit=${archive.absolutePath}", "-Dtmplayer.cdsTraining=10000", "-Dtmplayer.dataRoot=${work.resolve("profile").absolutePath}"),
+        emptyList(),
+    )
+    if (!archive.isFile) {
+        check(!required) { "the training run wrote no class archive:\n${output.takeLast(3000)}" }
+        logger.warn("The training run wrote no class archive; the app image starts without one")
+        return
+    }
+    archive.setWritable(true)
+    config.appendText("java-options=-XX:SharedArchiveFile=\$APPDIR${File.separator}tmplayer.jsa\n")
+    // The proof that the launcher finds it and the JVM takes it: our classes come out of it.
+    val loads = work.resolve("classload.log")
+    run(listOf("-Xlog:class+load:file=${loads.name}", "-Dtmplayer.dataRoot=${work.resolve("profile").absolutePath}"), listOf("--self-test"))
+    val written = loads.takeIf { it.isFile } ?: File(loads.name)
+    val shared = if (written.isFile) written.useLines { lines -> lines.count { " com.tmplayer." in it && "shared objects file" in it } } else 0
+    written.delete()
+    check(shared > 500) { "the class archive is not used: $shared of the app's classes came from it" }
+    logger.lifecycle("Class archive: ${archive.length() / (1 shl 20)} MB, $shared of the app's classes load from it")
+    work.resolve("profile").deleteRecursively()
+}
+
+// The Windows installer is made from that app image, so that it carries the archive too; Compose
+// would otherwise hand jpackage the bare jars.
+if (org.gradle.internal.os.OperatingSystem.current().isWindows) {
+    tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>()
+        .matching { it.name == "packageReleaseMsi" }
+        .configureEach {
+            val images = tasks.named<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>("createReleaseDistributable")
+            appImage.set(images.flatMap { it.destinationDir.dir("TMPlayer") })
+        }
+}
+
 // with plus CompressionLevel="high" (LZX). Only the MSI tasks get it, and only on a Windows
 // host, because that is the only place the WiX step runs.
 if (org.gradle.internal.os.OperatingSystem.current().isWindows) {

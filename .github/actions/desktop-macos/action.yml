@@ -28,7 +28,7 @@ runs:
         VERSION: ${{ inputs.version }}
       run: |
         [[ "$VERSION" =~ ^[0-9A-Za-z.+-]+$ ]] || { echo "::error::not a version: $VERSION"; exit 1; }
-        ./gradlew :desktop:createReleaseDistributable -PdesktopVersion="$VERSION"
+        ./gradlew :desktop:createReleaseDistributable -PdesktopVersion="$VERSION" -PtmCds=require
 
     - name: Sign the bundle ad hoc
       shell: bash

@@ -23,6 +23,7 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
 import com.tmplayer.data.ThemeChoice
 import com.tmplayer.desktop.os.AppExit
+import com.tmplayer.desktop.os.ClassArchive
 import com.tmplayer.desktop.os.DesktopLog
 import com.tmplayer.desktop.os.DesktopTransferNotifier
 import com.tmplayer.desktop.os.NativeFullscreen
@@ -132,6 +133,10 @@ fun main(args: Array<String>) {
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             crashLoop.note((System.nanoTime() - startedAt) / 1_000_000)
             previous?.uncaughtException(thread, error)
+    // Windows only: the installer changes the jars' times (see ClassArchive).
+    if (com.tmplayer.desktop.os.OsInfo.isWindows) {
+        Thread({ com.tmplayer.desktop.os.ClassArchive.fixJarTimes() }, "jar-times").start()
+    }
         }
         // Up long enough: the crashes before this run are forgotten.
         Thread({
@@ -357,7 +362,8 @@ fun main(args: Array<String>) {
                 // Should taking the window down hang (a native player that will not let go), the
                 // process still ends.
                 Thread {
-                    Thread.sleep(QUIT_GRACE_MS)
+                    // Writing the class archive takes longer than a quit may.
+                    Thread.sleep(if (ClassArchive.training) QUIT_GRACE_MS * 20 else QUIT_GRACE_MS)
                     AppExit.now()
                 }.apply { isDaemon = true }.start()
                 exitApplication()
@@ -553,7 +559,14 @@ fun main(args: Array<String>) {
                 // after the first frame, then every six hours while the window is open.
                 LaunchedEffect(Unit) {
                     withFrameNanos { }
-                    DesktopServices.updates.run()
+                    if (!ClassArchive.training) DesktopServices.updates.run()
+                }
+                // The build's run that records the class archive: up for a while, then out.
+                LaunchedEffect(Unit) {
+                    val stay = ClassArchive.trainingMs ?: return@LaunchedEffect
+                    delay(stay)
+                    ClassArchive.recordOurClasses()
+                    quitNow()
                 }
                 // Fullscreen is the shell's to ask for and the window's to do. The window system is
                 // asked directly where it can be (see NativeFullscreen); elsewhere Compose's placement
