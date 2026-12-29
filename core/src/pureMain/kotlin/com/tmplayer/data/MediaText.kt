@@ -340,7 +340,7 @@ object MediaText {
         val words = stem.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
         if (words.none { it in AUDIO_WORDS }) return false
         if (words.any { it in VIDEO_EXTENSIONS }) return false
-        return !Regex("""\b(2160p|1080p|720p|480p)\b""", RegexOption.IGNORE_CASE).containsMatchIn(stem)
+        return !Regex("""\b(2160p|1080p|720p|480p)\b""", RegexOption.IGNORE_CASE).containsMatchIn(separated(stem))
     }
 
     /** Words that say an unnamed archive holds photos, documents or audio, whatever its size. */
@@ -376,7 +376,7 @@ object MediaText {
 
     /** Every resolution the name carries, the highest first: "4K.Remastered.1080p" has two. */
     fun everyQualityTag(fileName: String?): List<String> {
-        val name = fileName?.lowercase() ?: return emptyList()
+        val name = separated(fileName?.lowercase() ?: return emptyList())
         return listOfNotNull(
             "4K".takeIf { RESOLUTION_4K.containsMatchIn(name) },
             "1080p".takeIf { name.contains("1080p") || name.contains("1080i") || (BARE_1080.containsMatchIn(name) && RELEASE_WORDS.containsMatchIn(name)) },
@@ -384,6 +384,12 @@ object MediaText {
             "SD".takeIf { name.contains("480p") || name.contains("360p") },
         )
     }
+
+    /**
+     * [text] with "_" as the gap between words that it is in a file name. `\b` and `\w` count it
+     * as a letter, so a whole word pattern is run over this and not over the name as written.
+     */
+    internal fun separated(text: String): String = text.replace('_', ' ')
 
     private val RESOLUTION_4K = Regex("""\b(2160p|4k|uhd)\b""")
 

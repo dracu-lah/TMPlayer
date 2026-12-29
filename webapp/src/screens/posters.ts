@@ -314,7 +314,8 @@ function buildFallbackAsk(item: AskableItem): DatedAsk | null {
     const hasWords = /\p{L}{2,}/u.test(bareSeries ? (cleanChat ?? '') : primary)
     if (!hasWords) return null
 
-    const combined = `${rawFile} ${rawDisplay}`
+    // "_" parts words in a file name, and \b counts it as a letter (MediaText.separated).
+    const combined = `${rawFile} ${rawDisplay}`.replaceAll('_', ' ')
     const { season, episode } = parseEpisodeCode(null, combined)
     const series = bareSeries || season !== null || episode !== null
     const yearMatch = !series ? YEAR_TOKEN_RE.exec(combined) : null

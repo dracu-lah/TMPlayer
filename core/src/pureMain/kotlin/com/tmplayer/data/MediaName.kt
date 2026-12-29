@@ -864,7 +864,7 @@ object MediaName {
      */
     fun languageHints(text: String): List<String> {
         if (text.isBlank()) return emptyList()
-        return HINT_LANGUAGE.findAll(text.take(300))
+        return HINT_LANGUAGE.findAll(MediaText.separated(text.take(300)))
             .mapNotNull { LANGUAGE_CODES[it.value.lowercase()] }
             .distinct()
             .toList()
