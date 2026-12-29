@@ -1,0 +1,246 @@
+// The feed over a fake Media Source: what a seek, or a browser that drops buffered data, must not
+// leave frozen. `node --test "src/player/*.test.ts"` (pnpm test:player).
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+type Range = [number, number]
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+class FakeSourceBuffer extends EventTarget {
+    updating = false
+    mode = ''
+    timestampOffset = 0
+    ranges: Range[] = []
+    get buffered() {
+        const r = this.ranges
+        return { length: r.length, start: (i: number) => r[i][0], end: (i: number) => r[i][1] }
+    }
+    /** Out of room, as a browser's quota is after some minutes. */
+    full = false
+    appendBuffer(data: Uint8Array) {
+        if (this.full) throw new DOMException('full', 'QuotaExceededError')
+        const at = this.timestampOffset + data[0] + data[1] * 256
+        const all = [...this.ranges, [at, at + 1] as Range].sort((a, b) => a[0] - b[0])
+        this.ranges = []
+        for (const r of all) {
+            const last = this.ranges[this.ranges.length - 1]
+            if (last && r[0] <= last[1] + 0.01) last[1] = Math.max(last[1], r[1])
+            else this.ranges.push([r[0], r[1]])
+        }
+        this.done()
+    }
+    remove(a: number, b: number) {
+        this.drop(a, b)
+        this.done()
+    }
+    drop(a: number, b: number) {
+        this.ranges = this.ranges
+            .flatMap(([s, e]) => [[s, Math.min(e, a)], [Math.max(s, b), e]] as Range[])
+            .filter(([s, e]) => e > s)
+    }
+    private done() {
+        this.updating = true
+        setTimeout(() => {
+            this.updating = false
+            this.dispatchEvent(new Event('updateend'))
+        }, 1)
+    }
+    abort() {}
+    changeType() {}
+}
+
+let source: FakeSource
+class FakeSource extends EventTarget {
+    static isTypeSupported = () => true
+    readyState = 'closed'
+    duration = 0
+    streaming = true
+    sb: FakeSourceBuffer | null = null
+    constructor() {
+        super()
+        source = this
+        setTimeout(() => {
+            this.readyState = 'open'
+            this.dispatchEvent(new Event('sourceopen'))
+        }, 1)
+    }
+    addSourceBuffer() {
+        return (this.sb = new FakeSourceBuffer())
+    }
+    endOfStream() {
+        this.readyState = 'ended'
+    }
+}
+
+/** A `<video>` that plays in real time while the buffer holds its playhead. */
+class FakeVideo extends EventTarget {
+    src = ''
+    paused = false
+    seeking = false
+    disableRemotePlayback = false
+    at = 0
+    /** Holds the data and plays none of it, as a browser stuck after a seek does. */
+    jammed = false
+    timer = setInterval(() => {
+        if (!this.has()) return
+        if (this.seeking) this.seeking = false
+        if (this.paused || this.jammed) return
+        this.at += 0.02
+        this.dispatchEvent(new Event('timeupdate'))
+    }, 20)
+    has() {
+        return source.sb?.ranges.some(([a, b]) => this.at >= a && this.at < b - 0.05) ?? false
+    }
+    get readyState() {
+        return this.has() ? 4 : 1
+    }
+    get currentTime() {
+        return this.at
+    }
+    set currentTime(v: number) {
+        this.at = v
+        this.seeking = true
+        this.dispatchEvent(new Event('seeking'))
+    }
+    removeAttribute() {}
+    load() {}
+}
+
+Object.assign(globalThis, {
+    window: { ManagedMediaSource: FakeSource },
+    ManagedMediaSource: FakeSource,
+    SourceBuffer: FakeSourceBuffer,
+    matchMedia: () => ({ matches: true }),
+})
+URL.createObjectURL = () => 'blob:x'
+URL.revokeObjectURL = () => {}
+let stream: WritableStream
+const Writable = globalThis.WritableStream
+globalThis.WritableStream = class extends Writable {
+    constructor(sink?: UnderlyingSink, strategy?: QueuingStrategy) {
+        super(sink, strategy)
+        stream = this
+    }
+} as typeof WritableStream
+const { FeedEngine } = await import('./engines.ts')
+
+/**
+ * Key frames every 10 s, a second of video per append; a run that is stopped takes `windDown` ms,
+ * as a Telegram read in flight does. `hole` is a stretch the file itself has nothing for.
+ */
+function feed(windDown: number, hole?: Range) {
+    const video = new FakeVideo()
+    const runs: number[] = []
+    class Engine extends FeedEngine {
+        readonly name = 'remux'
+        detail = ''
+        protected stuckMs = 1500
+        go() {
+            this.begin(0)
+        }
+        protected async stop() {
+            await sleep(windDown)
+        }
+        protected async produce(gen: number, t: number) {
+            runs.push(t)
+            const key = Math.floor(t / 10) * 10
+            this.sink(gen, () => ({ getMimeType: async () => 'video/mp4' }) as never, () => key, 'H.264')
+            const writer = (stream as WritableStream<{ type: 'write'; position: number; data: Uint8Array }>).getWriter()
+            for (let s = 0, position = 1; key + s < 600 && gen === this.gen; s++) {
+                await sleep(2)
+                if (hole && key + s >= hole[0] && key + s < hole[1]) continue
+                await writer.write({ type: 'write', position, data: new Uint8Array([s % 256, s >> 8, 0, 0]) })
+                position += 4
+            }
+        }
+    }
+    const engine = new Engine(video as unknown as HTMLVideoElement, 600, { onError: (e) => assert.fail(String(e)) })
+    engine.go()
+    return {
+        video,
+        runs,
+        engine,
+        end() {
+            engine.destroy()
+            clearInterval(video.timer)
+        },
+    }
+}
+
+/** Waits until the video is past `t`, `ms` at most. */
+async function reaches(video: FakeVideo, t: number, ms: number): Promise<boolean> {
+    for (const until = Date.now() + ms; Date.now() < until; await sleep(50)) if (video.at > t) return true
+    return false
+}
+
+test('a skip past the buffer, then back into it while the old run winds down, plays on', async () => {
+    const f = feed(400)
+    assert.ok(await reaches(f.video, 0.2, 3000))
+    f.video.currentTime = 45
+    await sleep(150)
+    f.video.currentTime = 25
+    assert.ok(await reaches(f.video, 26, 6000), 'the video never plays on')
+    f.end()
+})
+
+test('a piece of the buffer the browser drops ahead is read again, and the feed keeps its limit', async () => {
+    const f = feed(5)
+    assert.ok(await reaches(f.video, 0.5, 3000))
+    source.sb!.drop(2, 9)
+    source.sb!.dispatchEvent(new Event('bufferedchange'))
+    assert.ok(await reaches(f.video, 10, 16_000), 'the video never plays on')
+    assert.equal(f.runs.length, 2)
+    const end = source.sb!.ranges.at(-1)![1]
+    assert.ok(end < f.video.at + 32, `read ${end - f.video.at} s ahead`)
+    f.end()
+})
+
+test('a gap in the file itself is stepped over, once', async () => {
+    const f = feed(5, [3, 6])
+    assert.ok(await reaches(f.video, 7, 12_000), 'the video never plays on')
+    assert.equal(f.runs.length, 2)
+    f.end()
+})
+
+test('a paused video with no data is left alone, and nothing runs after destroy', async () => {
+    const f = feed(5)
+    assert.ok(await reaches(f.video, 0.3, 3000))
+    f.video.paused = true
+    source.sb!.drop(0, 9)
+    await sleep(2500)
+    assert.equal(f.runs.length, 1)
+    f.video.paused = false
+    f.end()
+    await sleep(2500)
+    assert.equal(f.runs.length, 1)
+})
+
+test('a playhead that stands still with data in hand is filled again, twice at most', async () => {
+    const f = feed(5)
+    assert.ok(await reaches(f.video, 0.3, 3000))
+    f.video.jammed = true
+    await sleep(8000)
+    assert.equal(f.runs.length, 3)
+    f.video.jammed = false
+    assert.ok(await reaches(f.video, f.video.at + 2, 4000), 'the video never plays on')
+    f.end()
+})
+
+test('a run waiting for room when a seek comes puts nothing in afterwards', async () => {
+    const f = feed(5)
+    assert.ok(await reaches(f.video, 0.3, 3000))
+    f.video.paused = true
+    source.sb!.drop(29, 600)
+    source.sb!.full = true
+    f.video.paused = false
+    await sleep(300)
+    f.video.currentTime = 200
+    await sleep(2100)
+    source.sb!.full = false
+    await sleep(2500)
+    assert.deepEqual(
+        source.sb!.ranges.filter(([start]) => start < 199),
+        [],
+    )
+    f.end()
+})
