@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
@@ -157,7 +158,7 @@ class FeaturedCarouselRenderTest {
             ) {
                 BoxWithConstraints(Modifier.fillMaxSize().background(Tone.background)) {
                     val under = 24.dp
-                    val height = if (tv) tvFeaturedHeight(540.dp) else featuredHeight(maxWidth, maxHeight - under) + under
+                    val height = if (tv) tvFeaturedHeight(540.dp) else featuredHeight(maxWidth, maxHeight - under, androidx.compose.ui.platform.LocalDensity.current.fontScale, card = 139.dp, bar = 80.dp) + under
                     Column(Modifier.fillMaxSize()) {
                       if (tv) {
                         // The television's carousel: no status bar, a fixed height.
@@ -263,6 +264,40 @@ class FeaturedCarouselRenderTest {
         // Upright stays as it was.
         assertEquals(featuredHeight(411.dp, 867.dp), (867.dp * 0.7f).coerceAtMost(411.dp * 1.33f))
     }
+
+    @Test
+    fun `a large font takes the carousel's height until the first row fits above the bar`() {
+        val card = 139.dp
+        val bar = 80.dp
+        val usual = featuredHeight(360.dp, 776.dp)
+        assertEquals(usual, featuredHeight(360.dp, 776.dp, 1f, card, bar))
+        val large = featuredHeight(360.dp, 776.dp, 1.3f, card, bar)
+        val larger = featuredHeight(360.dp, 776.dp, 2f, card, bar)
+        assertTrue("$usual $large $larger", large < usual && larger < large && larger >= 300.dp)
+        // Gap, heading, card and two lines of name: all above the bar.
+        assertTrue(776.dp - bar - larger >= 24.dp + 48.dp + 10.dp + card + 8.dp + 88.dp)
+        // Held sideways and on a tablet nothing changes.
+        assertEquals(featuredHeight(800.dp, 336.dp), featuredHeight(800.dp, 336.dp, 2f, card, bar))
+        assertEquals(featuredHeight(800.dp, 1256.dp), featuredHeight(800.dp, 1256.dp, 2f, card, bar))
+    }
+
+    private fun playStaysWhole(scale: Float) {
+        try {
+            org.robolectric.RuntimeEnvironment.setFontScale(scale)
+            draw(compose(picks()).first, "featured-phone-font-$scale")
+            rule.onNodeWithTag(HERO_PLAY_TAG).assertIsDisplayed()
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-port-night-xhdpi")
+    fun `Play stays whole on a small phone at font 1,3`() = playStaysWhole(1.3f)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-port-night-xhdpi")
+    fun `Play stays whole on a small phone at font 2`() = playStaysWhole(2f)
 
     @Test
     fun `an auto turn is a slide of more than six frames with no overshoot`() {
