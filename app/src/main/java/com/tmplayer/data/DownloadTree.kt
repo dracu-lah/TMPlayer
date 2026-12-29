@@ -14,9 +14,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 /**
  * A folder the viewer picked for downloads ("Other folder", HX57), through Android's folder
@@ -191,12 +189,7 @@ object DownloadTree {
             }
             if (!whole) throw CancellationException("Copy cancelled")
             if (part.length() != total) throw IOException("Copied ${part.length()} of $total bytes of $name")
-            try {
-                Files.move(part.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(part.toPath(), target.toPath())
-            }
-            target
+            DownloadFiles.putInPlace(part, target)
         } catch (failure: Throwable) {
             val _ = runCatching { Files.deleteIfExists(part.toPath()) }
             throw if (failure is SecurityException) IOException("Folder permission lost", failure) else failure
