@@ -119,10 +119,11 @@ class SearchPageRulesTest {
         val film = listOf(video(1, "Night.Harbour.2021.1080p.mkv"), video(2, "Night.Harbour.2021.720p.mkv"))
         val episodes = listOf(video(3, "Harbour.Lights.S01E01.1080p.mkv"), video(4, "Harbour.Lights.S01E01.720p.mkv"), video(5, "Harbour.Lights.S01E02.mkv"))
         val recent = SearchSuggestions.browseRows(film + episodes).recentlyAdded
-        assertEquals(listOf(5L, 4L, 2L), recent.map { it.messageId })
-        assertEquals(listOf(emptyList(), listOf(4L, 3L), listOf(2L, 1L)), recent.map { item -> item.versions.map { it.messageId } })
+        // Cards stand by their newest post; the older, better copy leads each and plays.
+        assertEquals(listOf(5L, 3L, 1L), recent.map { it.messageId })
+        assertEquals(listOf(emptyList(), listOf(3L, 4L), listOf(1L, 2L)), recent.map { item -> item.versions.map { it.messageId } })
         // The limit counts cards, not posts.
-        assertEquals(listOf(5L, 4L), SearchSuggestions.browseRows(film + episodes, limit = 2).recentlyAdded.map { it.messageId })
+        assertEquals(listOf(5L, 3L), SearchSuggestions.browseRows(film + episodes, limit = 2).recentlyAdded.map { it.messageId })
     }
 
     @Test

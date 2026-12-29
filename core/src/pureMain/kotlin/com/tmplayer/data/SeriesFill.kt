@@ -29,7 +29,7 @@ object SeriesFill {
         if (found.isEmpty()) return series
         val chatId = series.cover.chatId
         val own = series.episodes.flatMap { it.copies }
-        val pool = (own + found.filter { it.chatId == chatId })
+        val pool = (own + series.packs.map { it.item } + found.filter { it.chatId == chatId })
             .distinctBy { it.id }
             .sortedWith(FeedMerge.newestFirst)
         val ownIds = own.mapTo(HashSet()) { it.id }
