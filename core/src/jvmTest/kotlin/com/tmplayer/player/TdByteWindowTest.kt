@@ -790,6 +790,92 @@ class TdByteWindowTest {
         override suspend fun deleteFile(fileId: Int) = Unit
     }
 
+    /**
+     * A download that runs and brings 1 MB elsewhere at each look. A cancel is told at once and a
+     * new ask only at the next look, as TDLib does. The window at [start] grows by [step] a look,
+     * and after an ask it holds [afterAsk] bytes from the place asked.
+     */
+    private class BusyElsewhereCalls(
+        private val disk: File,
+        private val start: Long = 0,
+        private val step: Long = 0,
+        private val afterAsk: Long = 0,
+    ) : TdFileCalls {
+        private val updates = MutableSharedFlow<UpdateFile>(extraBufferCapacity = 64)
+        override val fileUpdates: Flow<UpdateFile> = updates
+        val log = CopyOnWriteArrayList<String>()
+        private var offset = start
+        private var prefix = 0L
+        private var held = 0L
+        private var active = true
+
+        @Synchronized
+        private fun snap(id: Int) = TdFile(
+            id, disk.length(), disk.length(), LocalFile(disk.path, true, true, active, false, offset, prefix, held),
+            RemoteFile("r$id", "u$id", false, true, disk.length()),
+        )
+
+        override suspend fun getFile(fileId: Int): TdCallResult<TdFile> {
+            synchronized(this) {
+                held += 1L shl 20
+                prefix += step
+            }
+            return TdCallResult.Ok(snap(fileId))
+        }
+
+        override suspend fun getFileDownloadedPrefixSize(fileId: Int, offset: Long): Long = 0
+
+        override suspend fun downloadFile(fileId: Int, priority: Int, offset: Long, limit: Long, synchronous: Boolean): TdCallResult<TdFile> {
+            log.add("ask $offset")
+            synchronized(this) {
+                this.offset = offset
+                prefix = afterAsk
+                active = true
+            }
+            return TdCallResult.Ok(snap(fileId))
+        }
+
+        override suspend fun cancelDownloadFile(fileId: Int, onlyIfPending: Boolean) {
+            log.add("cancel")
+            synchronized(this) { active = false }
+            updates.tryEmit(UpdateFile(snap(fileId)))
+            // Long enough for the window to take the update in before the read goes on.
+            delay(50)
+        }
+
+        override suspend fun deleteFile(fileId: Int) = Unit
+    }
+
+    private fun waitAt(calls: BusyElsewhereCalls, id: Int, target: Long) = runBlocking {
+        fastClock()
+        try {
+            val window = TdByteWindow(calls, Any())
+            window.watch(id)
+            window.lookUp()
+            assertTrue(window.awaitBytesAt(target) > 0)
+            window.close()
+        } finally {
+            slowClock()
+        }
+    }
+
+    @Test
+    fun `one nudge is one cancel and one ask`() {
+        val disk = File(dir, "nudge.mkv").apply { RandomAccessFile(this, "rw").use { it.setLength(200 * MB) } }
+        val calls = BusyElsewhereCalls(disk, afterAsk = 2 * MB)
+        waitAt(calls, 37, MB)
+        assertEquals(listOf("cancel", "ask $MB"), calls.log.toList())
+    }
+
+    @Test
+    fun `a download climbing to the read is not nudged`() {
+        val disk = File(dir, "climb.mkv").apply { RandomAccessFile(this, "rw").use { it.setLength(200 * MB) } }
+        // 1.5 MB to go at 4 KB a look: far more than 3 s of the fake clock.
+        val calls = BusyElsewhereCalls(disk, step = 4L * 1024)
+        waitAt(calls, 38, 3 * MB / 2)
+        assertEquals(emptyList<String>(), calls.log.toList())
+    }
+
     /** The stream's clock is a counter: 20 ms per look. Polls come every 2 ms. */
     private fun fastClock() {
         val ticks = AtomicLong(0)
