@@ -17,6 +17,7 @@ import { ChatPicture } from './ChatPicture'
 import { SponsorQuiet } from './SponsorCards'
 import { stableCards, tileCard, VideoList, type CardData } from './VideoList'
 import { useVideoSearch } from './videoSearch'
+import { createSettle } from './searchPace'
 import { useFolders } from './FoldersRow'
 import { FolderPicker } from './FolderPicker'
 import { FolderMenu } from './FolderMenu'
@@ -127,7 +128,12 @@ export function Chats() {
     }
     // The videos that match, under the chats: from two letters and a pause (the words reach the address after it). A folder
     // searches its own chats' names only, as Telegram cannot search a folder.
-    const videoWords = () => (!folder() && query().length >= 2 ? query() : undefined)
+    // The chats are ranked as soon as the words reach the address; Telegram is asked after the longer rest.
+    const wanted = () => (!folder() && query().length >= 2 ? query() : undefined)
+    const [videoWords, setVideoWords] = createSignal(wanted())
+    const videoSettle = createSettle((q) => setVideoWords(q || undefined), 250)
+    createEffect(on(wanted, (q) => (q ? videoSettle.type(q) : videoSettle.now('')), { defer: true }))
+    onCleanup(videoSettle.cancel)
     // "Search my other chats", once for these words.
     const [everyChatFor, setEveryChatFor] = createSignal('')
     const videos = useVideoSearch(videoWords, () => everyChatFor() === videoWords())

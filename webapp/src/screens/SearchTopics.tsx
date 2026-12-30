@@ -1,4 +1,4 @@
-import { createEffect, createSignal, Index, onCleanup, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, Index, onCleanup, Show } from 'solid-js'
 import { A } from '@solidjs/router'
 import { call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
@@ -31,9 +31,12 @@ export function SearchTopics(props: { words: string | undefined; everyChat: bool
     const [failed, setFailed] = createSignal<unknown>(null)
     const [again, setAgain] = createSignal(0)
     const [busy, setBusy] = createSignal(false)
+    // Memos, so the same words over the same chats ask nothing again.
+    const asked = createMemo(() => props.words?.trim())
+    const chats = createMemo(() => JSON.stringify(props.everyChat ? null : addedView()))
     createEffect(() => {
-        const words = props.words?.trim()
-        const added = props.everyChat ? null : addedView()
+        const words = asked()
+        const added = JSON.parse(chats()) as number[] | null
         again()
         setFailed(null)
         if (!words) {

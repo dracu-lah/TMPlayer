@@ -96,11 +96,12 @@ export function SearchPalette(props: PaletteProps) {
     const [chats] = createResource(() => call('chats', [false], { onEvent: (e) => void setPartial((e as ChatsEvent).chats) }))
     const list = () => (chats.error ? partial() : (chats() ?? partial())).filter((c) => addedShows(c.id))
     const [ranked] = createResource(
-        () => (props.words()?.trim() && chats() ? props.words()!.trim() : false),
+        // Chats are ranked on this device, so they follow the box and do not wait for the words to settle.
+        () => (props.text().trim() && chats() ? props.text().trim() : false),
         (q) => api.rankChats(q),
     )
     const matchingChats = createMemo(() => {
-        const words = props.words()?.trim()
+        const words = props.text().trim()
         const ids = ranked.latest
         if (!words || !ids) return []
         const byId = new Map(list().map((c) => [c.id, c]))
@@ -217,7 +218,9 @@ export function SearchPalette(props: PaletteProps) {
             case 'Enter': {
                 e.preventDefault()
                 const row = rowById(selected())
-                if (row) pick(row, command)
+                // A video or a way on from the words before is not opened: Enter searches the typed ones at once.
+                const stale = typed() !== (props.words()?.trim() ?? '') && (row?.kind === 'video' || row?.kind === 'action')
+                if (row && !stale) pick(row, command)
                 else props.onSubmit()
                 return
             }
