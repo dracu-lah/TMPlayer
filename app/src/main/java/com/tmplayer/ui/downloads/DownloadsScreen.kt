@@ -2493,7 +2493,8 @@ internal fun DownloadCard(
                             facts,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            // Two: one line cut a part loaded video's state to "Partly loade..." on a phone.
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
