@@ -350,6 +350,13 @@ fun main(args: Array<String>) {
         application(exitProcessOnExit = false) {
             val windowState = remember { WindowMemory.load() }
             LaunchedEffect(windowState) { WindowMemory.follow(windowState) }
+            // Sleep or a locked screen ends what a PIN opened, with or without a player.
+            DisposableEffect(Unit) {
+                val watch = com.tmplayer.desktop.os.SleepWatch.start { event ->
+                    javax.swing.SwingUtilities.invokeLater { com.tmplayer.desktop.os.lockWhenAway(event) }
+                }
+                onDispose { watch.close() }
+            }
             // The window's state is the open profile's (HX88): a switch builds it again, so no page,
             // chat, player or search of one profile is ever drawn for the next. With one profile it
             // is made once, as before. Full screen is the window's, and carries over.
