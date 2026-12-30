@@ -96,28 +96,14 @@ class ChatChipsTest {
     }
 
     @Test
-    fun `a filter narrows the chats inside a folder, and the pair is written as one key an older build reads as All`() {
+    fun `a filter narrows the chats inside a folder`() {
         val inFolder = chats.map { if (it.id == 3L || it.id == 5L) it.copy(folderIds = listOf(7), isArchived = it.id == 5L) else it }
         val archived = filterChats(inFolder, chatsSection, emptySet(), "", ChatFilter.Archived, ChatSort.Recent, folder = 7)
         assertEquals(listOf(5L), archived.map { it.id })
-        val choice = ChatPageChoice(ChatFilter.Unread, folder = 7)
-        assertEquals("folder:7+Unread", choice.key)
-        assertEquals(choice, ChatPageChoice.decode(choice.key))
-        assertEquals(ChatFilter.All, ChatFilter.decode(choice.key))
-        assertEquals(ChatPageChoice(folder = 7), ChatPageChoice.decode("folder:7+nonsense"))
-        assertEquals(ChatPageChoice(), ChatPageChoice.decode("folder:+Unread"))
     }
 
     @Test
-    fun `the chosen chip is written as one key, a folder by its id, and garbage reads back as All`() {
-        assertEquals(ChatPageChoice(folder = 7), ChatPageChoice.decode(ChatPageChoice(folder = 7).key))
-        assertEquals(ChatPageChoice(ChatFilter.Archived), ChatPageChoice.decode(ChatPageChoice(ChatFilter.Archived).key))
-        // An older build reads a folder's key as All (ChatFilter.decode), never a crash.
-        assertEquals(ChatFilter.All, ChatFilter.decode(ChatPageChoice(folder = 7).key))
-        for (bad in listOf(null, "", "folder:", "folder:abc", "folder:7:Movies", "folder:99999999999", "nonsense")) {
-            assertEquals(bad, ChatPageChoice(), ChatPageChoice.decode(bad))
-        }
-        // A folder deleted in Telegram leaves the page on All chats.
+    fun `a folder deleted in Telegram leaves the page on All chats`() {
         assertEquals(7, ChatPageChoice(folder = 7).folderIn(listOf(ChatFolderSummary(7, "Movies"))))
         assertEquals(null, ChatPageChoice(folder = 7).folderIn(listOf(ChatFolderSummary(8, "Family"))))
     }
@@ -169,22 +155,18 @@ class ChatChipsTest {
 
     @Test
     fun `unknown or missing names fall back to the defaults`() {
-        assertEquals(ChatFilter.All, ChatFilter.decode(null))
-        assertEquals(ChatFilter.All, ChatFilter.decode("Recent"))
         assertEquals(ChatSort.Recent, ChatSort.decode("sideways"))
         assertEquals(HistoryTab.Continue, HistoryTab.decode(null))
     }
 
+    // The chip is not among them: it lasts one visit (ChatPageVisitTest), so an old choice never hides chats.
     @Test
-    fun `the chosen chip, order and History tab are remembered in SettingsStore`() = runBlocking {
+    fun `the order and History tab are remembered in SettingsStore`() = runBlocking {
         val dir = Files.createTempDirectory("chips")
         try {
             val store = SettingsStore(SettingsStore.openDataStore(dir.toFile().resolve(SettingsStore.FILE_NAME)))
-            assertEquals(ChatFilter.All, ChatFilter.decode(store.chatFilter.first()))
-            store.setChatFilter(ChatFilter.Channels.name)
             store.setChatSort(ChatSort.Name.name)
             store.setHistoryTab(HistoryTab.Watched.name)
-            assertEquals(ChatFilter.Channels, ChatFilter.decode(store.chatFilter.first()))
             assertEquals(ChatSort.Name, ChatSort.decode(store.chatSort.first()))
             assertEquals(HistoryTab.Watched, HistoryTab.decode(store.historyTab.first()))
         } finally {

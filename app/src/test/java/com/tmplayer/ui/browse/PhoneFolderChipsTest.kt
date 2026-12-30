@@ -1,6 +1,9 @@
 package com.tmplayer.ui.browse
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -18,8 +21,6 @@ import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.components.UiState
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -53,12 +54,12 @@ class PhoneFolderChipsTest {
 
     @After
     fun tearDown() {
-        runBlocking { settings().setChatFilter(ChatFilter.All.name) }
+        ChatPageVisit.app.reset()
         Motion.reduced = false
     }
 
-    private fun open(count: Int, stored: String = ChatFilter.All.name) {
-        runBlocking { settings().setChatFilter(stored) }
+    private fun open(count: Int, chosen: ChatPageChoice = ChatPageChoice()) {
+        ChatPageVisit.app.choice = chosen
         FormFactor.override(false)
         Motion.reduced = true
         rule.setContent {
@@ -83,18 +84,18 @@ class PhoneFolderChipsTest {
         repeat(4) { Thread.sleep(30); rule.waitForIdle() }
     }
 
-    private fun stored(): String = runBlocking { settings().chatFilter.first() }.orEmpty()
+    private fun chosen(): ChatPageChoice = ChatPageVisit.app.choice
 
     @Test
     fun `the filters are one chip that narrows the chosen folder`() {
-        open(2, stored = "folder:1")
+        open(2, ChatPageChoice(folder = 1))
         rule.onNodeWithText(L.browseFilterUnread).assertDoesNotExist()
         rule.onNodeWithText(L.foldersVideosIn("Shelf 1")).assertExists()
         rule.onNodeWithContentDescription(L.searchFilters).performClick()
         settle()
         rule.onNodeWithText(L.browseFilterUnread).performClick()
         settle()
-        assertEquals("folder:1+Unread", stored())
+        assertEquals(ChatPageChoice(ChatFilter.Unread, folder = 1), chosen())
     }
 
     @Test
@@ -112,6 +113,41 @@ class PhoneFolderChipsTest {
         settle()
         rule.onAllNodes(hasText("Shelf 9"))[rule.onAllNodes(hasText("Shelf 9")).fetchSemanticsNodes().lastIndex].performClick()
         settle()
-        assertEquals("folder:9", stored())
+        assertEquals(ChatPageChoice(folder = 9), chosen())
+    }
+
+    @Test
+    fun `the chip stays while the page is left and built again, as after opening a chat`() {
+        var shown by mutableStateOf(true)
+        FormFactor.override(false)
+        Motion.reduced = true
+        ChatPageVisit.app.choice = ChatPageChoice(folder = 1)
+        rule.setContent {
+            TMPlayerTheme {
+                if (shown) {
+                    BrowseScreen(
+                        state = UiState.Content(BrowseData(chats)),
+                        favorites = emptySet(),
+                        continueWatching = emptyList(),
+                        onRetry = {},
+                        folders = listOf(ChatFolderSummary(1, "Shelf 1", "Custom")),
+                        onOpenChat = {},
+                        onResumeMedia = {},
+                        onOpenSettings = {},
+                        picked = BrowseSection.of(BrowseTab.Chats),
+                    )
+                }
+            }
+        }
+        settle()
+        shown = false
+        settle()
+        shown = true
+        settle()
+        rule.onNodeWithText(L.foldersVideosIn("Shelf 1")).assertExists()
+        ChatPageVisit.app.appLeft(nowMs = 1_000)
+        ChatPageVisit.app.appBack(nowMs = 200_000)
+        settle()
+        rule.onNodeWithText(L.foldersVideosIn("Shelf 1")).assertDoesNotExist()
     }
 }

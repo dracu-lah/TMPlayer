@@ -432,6 +432,7 @@ object ExternalPlayRouter {
             ExternalStreams.close(context)
             return failed(context, item, L.externalNotHanded(app = app.label), fallback)
         }
+        com.tmplayer.ui.browse.ChatPageVisit.app.handedOver()
         Log.i(TAG, "launch pkg=${app.packageName} ok")
         if (viaDefault && !runCatchingCancellable { settings.externalHintSeenNow() }.getOrDefault(true)) {
             val _ = runCatchingCancellable { settings.markExternalHintSeen() }.logFailure("ExternalPlayRouter", "settings.markExternalHintSeen")

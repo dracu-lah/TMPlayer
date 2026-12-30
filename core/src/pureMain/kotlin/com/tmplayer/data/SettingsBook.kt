@@ -266,10 +266,6 @@ class SettingsBook(private val kv: KeyValueStore) : AllowedChatsSource, Correcti
 
     // ---- layouts, chips and sorting --------------------------------------------------------------
 
-    val chatFilter: Flow<String?> = read { it.string(CHAT_FILTER) }
-
-    suspend fun setChatFilter(name: String) = kv.edit { it[CHAT_FILTER] = name }
-
     val chatSort: Flow<String?> = read { it.string(CHAT_SORT) }
 
     suspend fun setChatSort(name: String) = kv.edit { it[CHAT_SORT] = name }
@@ -515,7 +511,6 @@ class SettingsBook(private val kv: KeyValueStore) : AllowedChatsSource, Correcti
         const val LOCK_ON_OPEN = "app_lock_on_open"
         const val KIDS_LOCK = "kids_lock"
         const val KIDS_CHATS = "kids_chats"
-        const val CHAT_FILTER = "chat_filter"
         const val CHAT_SORT = "chat_sort"
         const val HISTORY_TAB = "history_tab"
         const val MIN_SIZE = "min_size_bytes"

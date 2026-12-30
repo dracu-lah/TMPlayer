@@ -170,6 +170,20 @@ class FolderPageTest {
     }
 
     @Test
+    fun `the folder route stays for the visit, and a new shell starts on All chats and All`() {
+        shell.showFolderChats(5)
+        shell.chatFilter = ChatFilter.Unread
+        shell.go(Destination.Home)
+        shell.go(Destination.Chats)
+        assertEquals(5, shell.chatFolder)
+        assertEquals(ChatFilter.Unread, shell.chatFilter)
+        com.tmplayer.ui.browse.ChatPageVisit.app.appLeft(nowMs = 1_000)
+        com.tmplayer.ui.browse.ChatPageVisit.app.appBack(nowMs = 200_000)
+        assertNull(shell.chatFolder)
+        assertEquals(ChatFilter.All, shell.chatFilter)
+    }
+
+    @Test
     fun `the side list shows counts and picks a folder`() = runComposeUiTest {
         val folders = listOf(ChatFolderSummary(5, "Recipes"), ChatFolderSummary(6, "Woodwork"))
         var picked: Int? = null
