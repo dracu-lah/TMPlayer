@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -414,6 +415,33 @@ class PhoneSearchTest {
         rule.onNodeWithText("Videos in your chats (3)").assertExists()
         rule.onNodeWithTag("search-clear-filters").assertExists()
         rule.onNodeWithText("Harbour Lights").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w873dp-h393dp-land-night-xxhdpi")
+    fun `on its side the best match stands whole above the field, facts and Play beside the picture`() {
+        open(
+            "harbour",
+            found = GlobalSearchState(
+                groups = listOf(
+                    ResultGroup("video:1", listOf(video(1, "Harbour.2020.1080p.mkv"), video(11, "Harbour.2020.720p.mkv", 3))),
+                    ResultGroup("video:3", listOf(video(3, "Night Harbour 2021 1080p.mkv", 2))),
+                    ResultGroup("video:4", listOf(video(4, "Harbour at Dawn 2019 2160p.mkv", 2))),
+                    ResultGroup("video:5", listOf(video(5, "Harbour Notes 2018 720p.mkv", 3))),
+                ),
+                chats = mapOf(1L to ChatBrief.of(ChatSummary(1, "Weekend Club", null, 0, ChatKind.Channel))),
+                endReached = true,
+            ),
+        )
+        rule.waitForIdle()
+        shot("search-best-sideways.png")
+        val card = rule.onNodeWithTag("search-top-result")
+        val whole = card.getUnclippedBoundsInRoot()
+        val field = rule.onNodeWithTag("search-filters-button").getUnclippedBoundsInRoot()
+        assertTrue("card foot ${whole.bottom} runs under the field at ${field.top}", whole.bottom <= field.top)
+        val play = rule.onNodeWithTag("search-top-play", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("Play is not beside the picture: ${play.left}", play.left > whole.left + (whole.right - whole.left) / 3)
+        rule.onNodeWithTag("search-top-play").assertIsDisplayed()
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickOn() {

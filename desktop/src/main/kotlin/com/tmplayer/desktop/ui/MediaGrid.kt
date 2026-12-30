@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.CardNameRoom
 import com.tmplayer.ui.components.movesList
 import com.tmplayer.ui.browse.rememberLateShelf
 import com.tmplayer.ui.browse.CalmPage
@@ -527,7 +528,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
             // everything loaded, the empty state with Clear filters takes the grid's place.
             val filterLabel = com.tmplayer.ui.browse.videoFiltersLabel(shownFilter, shownFacets, s)
             val hidesAll = filterLabel != null && arranged.isEmpty() && sortedAll.isNotEmpty()
-            val filterNote = (filterLabel != null && !hidesAll && (screened.hidden > 0 || screened.unknown > 0 || sortedAll.size > arranged.size)) ||
+            val filterNote = (filterLabel != null && !hidesAll && (screened.hidden > 0 || sortedAll.size > arranged.size)) ||
                 (filterPaused && filtersOn && grouping)
             if (hidesAll) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -575,12 +576,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     val hidden = sortedAll.size - arranged.size
                                     Text(
-                                        when {
-                                            filterPaused -> s.gridFilterPaused
-                                            screened.unknown > 0 && hidden > 0 -> "${s.gridFilterHidden(hidden)}. ${s.gridFilterUnknown(screened.unknown)}"
-                                            screened.unknown > 0 -> s.gridFilterUnknown(screened.unknown)
-                                            else -> s.gridFilterHidden(hidden)
-                                        },
+                                        if (filterPaused) s.gridFilterPaused else s.gridFilterHidden(hidden),
                                         color = Tone.muted,
                                     )
                                     if (filterPaused) {
@@ -1593,16 +1589,18 @@ internal fun Poster(
         }
         // The name cleaned of its release tags, a film of several copies by the film's own name
         // (see SeriesShelf.tileTitle); the detail pane keeps the whole file name.
+        val nameRoom = remember { CardNameRoom() }
         if (titleBelow && !onArt) {
             val title = spokenTitle
             if (poster) {
-                Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, modifier = with(nameRoom) { Modifier.nameBox() }, onTextLayout = nameRoom::read)
             } else {
                 Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Text(
             com.tmplayer.ui.components.factsLine(subtitle),
+            modifier = with(nameRoom) { Modifier.underName() },
             style = if (poster) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
             color = ink,
             maxLines = 1,

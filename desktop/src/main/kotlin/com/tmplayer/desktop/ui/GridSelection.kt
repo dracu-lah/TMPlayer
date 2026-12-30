@@ -218,7 +218,6 @@ internal fun SelectionBar(
     val undoToast = com.tmplayer.ui.components.rememberActionToast()
     // Mark as watched (true) or unwatched (false) for the ticked posters, waiting for its one confirm (GitHub 59).
     var markAsk by remember { mutableStateOf<Boolean?>(null) }
-    val mixNote = remember(items, archives) { com.tmplayer.data.SelectionMix.of(items, archives).note }
     markAsk?.let { watched ->
         val chosen = tickedItems(items, selection.ids, shows)
         if (chosen.isEmpty()) markAsk = null else ConfirmDialog(
@@ -265,13 +264,6 @@ internal fun SelectionBar(
                     downloadSelected(state.downloads, state.settings, chosen, title, index)?.let { toast(it) }
                 }
             }) { Text(s.browseDownloadSelected) }
-        }
-        if (mixNote != null) {
-            com.tmplayer.ui.components.DismissibleNote(
-                com.tmplayer.data.CardIds.NOTE_SELECTION_MIX,
-                mixNote,
-                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-            )
         }
       }
     }

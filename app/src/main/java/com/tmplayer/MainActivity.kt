@@ -2918,11 +2918,8 @@ private fun ShellLaunchEffects(
     // ever clear them.
     LaunchedEffect(Unit) {
         val removed = runCatchingCancellable { settings.pruneBrokenHistory() }.getOrDefault(0)
-        if (removed > 0) {
-            toast(
-                s.mainPrunedHistory(count = removed),
-            )
-        }
+        // Cards nobody could see: a log line, nothing for the viewer to act on.
+        if (removed > 0) com.tmplayer.platform.Logger.i("History", "removed $removed entries that can no longer be opened")
     }
     LaunchedEffect(Unit) {
         com.tmplayer.data.GoneVideos.follow(

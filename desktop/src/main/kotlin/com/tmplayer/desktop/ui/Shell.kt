@@ -528,11 +528,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     val toast = rememberToast()
     LaunchedEffect(Unit) {
         val removed = runCatchingCancellable { state.settings.pruneBrokenHistory() }.getOrDefault(0)
-        if (removed > 0) {
-            toast(
-                s.continuePruned(removed),
-            )
-        }
+        if (removed > 0) com.tmplayer.platform.Logger.i("History", "removed $removed entries that can no longer be opened")
     }
     // A kept video Telegram says is gone for good leaves Continue watching, Watched and Watch
     // later, unless its download still plays, and the window says so (HX21), as on the phone.

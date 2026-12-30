@@ -107,7 +107,7 @@ class ListingHeaderTest {
     @Config(qualifiers = TV)
     fun aNoteAndTheCourseOnTvStandApartAndDownGoesToPlay() {
         show(tv = true) {
-            FilterNote(hidden = 3, unknown = 0, paused = false, onShowThem = {}, onFilterAgain = {}, onClear = {})
+            FilterNote(hidden = 3, paused = false, onShowThem = {}, onFilterAgain = {}, onClear = {})
             com.tmplayer.ui.browse.CourseHeader(course, COURSE, {})
         }
         val clear = hasText("Clear filter") and hasClickAction()

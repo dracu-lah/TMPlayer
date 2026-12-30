@@ -54,7 +54,7 @@ internal fun FixVideoSheet(
     val save: () -> Unit = {
         if (state.takeSave()) onSave()
     }
-    ChoiceSheet(title = s.fixTitle, onDismiss = onDismiss, onClose = onDismiss, ignoreRelease = !touch, fullScreen = true) {
+    ChoiceSheet(title = s.fixTitle, onDismiss = onDismiss, onClose = onDismiss, ignoreRelease = !touch, fullScreen = true, keepOnOutsidePress = state.fix.changed) {
         ChoiceList {
             ChoiceSection(s.fixName)
             SheetTextField(

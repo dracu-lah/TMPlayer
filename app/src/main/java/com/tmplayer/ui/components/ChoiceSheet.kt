@@ -107,6 +107,8 @@ fun ChoiceSheet(
     fullScreen: Boolean = false,
     /** A wider panel than the 560/640 dp default, for a picker that sets its choices in two columns. */
     panelMax: Dp? = null,
+    /** True while something typed would be lost: a press beside the panel is passed over. */
+    keepOnOutsidePress: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Inside a panel that shows pickers as pages of its own (the player's More), the page is
@@ -120,7 +122,7 @@ fun ChoiceSheet(
     // A tablet has the room for the floating panel; only a phone's short side goes full screen.
     val screen = LocalConfiguration.current
     val filled = fullScreen && touch && minOf(screen.screenWidthDp, screen.screenHeightDp).dp < FULL_SCREEN_BELOW
-    FloatingWindow(onDismiss = onDismiss, ignoreRelease = ignoreRelease, immersive = filled) {
+    FloatingWindow(onDismiss = onDismiss, ignoreRelease = ignoreRelease, immersive = filled, keepOnOutsidePress = keepOnOutsidePress) {
         if (filled) {
             FullScreenChoiceSheet(title, note, onClose ?: onDismiss, wide = maxWidth >= WIDE_FROM, closeLabel = closeLabel, content = content)
             return@FloatingWindow

@@ -131,8 +131,9 @@ private object TopMessages {
  * notice slot under the screen header, at the end, inside the 5 per cent margin; Back closes it
  * and the remote walking its pills holds the timer. How long it stays is [ToastTiming] (4 s, 8 s
  * with an action, 10 s at most, longer on a television), a newer message replacing the one
- * showing, except while the remote is in it: then the new one waits its turn. Put once over the
- * whole app.
+ * showing, except while the remote is in it: then the new one waits its turn. A line with no
+ * button and no fault to tell never replaces one that has a button (Undo): the newest such line
+ * waits until that card has gone. Put once over the whole app.
  */
 @Composable
 fun BoxScope.TopMessageHost(
@@ -142,9 +143,12 @@ fun BoxScope.TopMessageHost(
     var shown by remember { mutableStateOf<TopMessage?>(null) }
     // Messages that arrived while the remote was in the card: replacing it would lose its action.
     val waiting = remember { mutableStateListOf<TopMessage>() }
+    // The plain line waiting behind a card with a button: one at most.
+    var later by remember { mutableStateOf<TopMessage?>(null) }
     LaunchedEffect(suppressed) {
         if (suppressed) {
             shown = null
+            later = null
             waiting.clear()
         }
     }
@@ -174,6 +178,8 @@ fun BoxScope.TopMessageHost(
     // The remote walking the card's pills holds the timer; leaving starts the full length again.
     var held by remember { mutableStateOf(false) }
     val show: (TopMessage) -> Unit = { message ->
+        // A newer plain line makes the waiting one old news.
+        if (message.action == null) later = null
         shown = message
         last = message
         serial++
@@ -182,7 +188,12 @@ fun BoxScope.TopMessageHost(
     }
     LaunchedEffect(Unit) {
         TopMessages.flow.collect { message ->
-            if (held || waiting.isNotEmpty()) waiting.add(message) else show(message)
+            val plain = message.action == null && message.kind != ToastKind.Error
+            when {
+                held || waiting.isNotEmpty() -> waiting.add(message)
+                plain && shown?.action != null -> later = message
+                else -> show(message)
+            }
         }
     }
     LaunchedEffect(Unit) {
@@ -205,7 +216,8 @@ fun BoxScope.TopMessageHost(
     // is already back where it was.
     var cardUp by remember { mutableStateOf(false) }
     LaunchedEffect(shown == null, cardUp, waiting.size) {
-        if (shown == null && !cardUp && waiting.isNotEmpty()) show(waiting.removeAt(0))
+        if (shown != null || cardUp) return@LaunchedEffect
+        if (waiting.isNotEmpty()) show(waiting.removeAt(0)) else later?.let { later = null; show(it) }
     }
     if (!touch) {
         // A television: the notice slot under the header, end aligned, inside the safe area.
