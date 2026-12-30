@@ -70,6 +70,14 @@ class LinuxSessionBusLiveTest {
                 run("busctl", "--user", "get-property", session.busName, MprisMapping.OBJECT_PATH, MprisMapping.PLAYER, "PlaybackStatus")
                     .contains("\"Playing\""),
             )
+            assertTrue(
+                run("busctl", "--user", "get-property", session.busName, MprisMapping.OBJECT_PATH, MprisMapping.PLAYER, "CanGoNext")
+                    .contains("true"),
+            )
+            assertTrue(
+                run("busctl", "--user", "get-property", session.busName, MprisMapping.OBJECT_PATH, MprisMapping.ROOT, "DesktopEntry")
+                    .contains(LinuxNotificationText.DESKTOP_ENTRY),
+            )
             val meta = run("playerctl", "-p", "tmplayer", "metadata", "--format", "{{title}}|{{mpris:length}}|{{status}}")
             assertEquals("Live test episode|1440000000|Playing", meta.trim())
             val position = run("playerctl", "-p", "tmplayer", "position").trim().toDouble()

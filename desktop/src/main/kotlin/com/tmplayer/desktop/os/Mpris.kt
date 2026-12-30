@@ -62,6 +62,8 @@ object MprisMapping {
         "CanRaise" to true,
         "HasTrackList" to false,
         "Identity" to IDENTITY,
+        // The launcher's file name, so the media panel shows its icon and name.
+        "DesktopEntry" to LinuxNotificationText.DESKTOP_ENTRY,
         "SupportedUriSchemes" to emptyList<String>(),
         "SupportedMimeTypes" to emptyList<String>(),
     )
@@ -119,6 +121,7 @@ internal interface MprisStringListType : TypeRef<List<String>>
 @DBusProperty(name = "CanRaise", type = Boolean::class, access = Access.READ, emitChangeSignal = EmitChangeSignal.CONST)
 @DBusProperty(name = "HasTrackList", type = Boolean::class, access = Access.READ, emitChangeSignal = EmitChangeSignal.CONST)
 @DBusProperty(name = "Identity", type = String::class, access = Access.READ, emitChangeSignal = EmitChangeSignal.CONST)
+@DBusProperty(name = "DesktopEntry", type = String::class, access = Access.READ, emitChangeSignal = EmitChangeSignal.CONST)
 @DBusProperty(name = "SupportedUriSchemes", type = MprisStringListType::class, access = Access.READ, emitChangeSignal = EmitChangeSignal.CONST)
 @DBusProperty(name = "SupportedMimeTypes", type = MprisStringListType::class, access = Access.READ, emitChangeSignal = EmitChangeSignal.CONST)
 internal interface MprisRoot : DBusInterface {

@@ -224,6 +224,8 @@ private val blankCursor: PointerIcon by lazy {
  * @param onPlayingItemChanged called with each item once it has opened, including episodes the
  *   player moved on to by itself.
  * @param onEngine hands the engine out once it exists, for the dev harness's scripted runs.
+ * @param onEpisodeControls whether there is an episode either side, and how to move there, for the
+ *   OS media controls; sent again when the answer changes.
  * @param detailsOpen start with the Playback details panel up (the harness's `--details`).
  * @param menuOpen start with the menu open at that page, by its name in [MenuPage] (the harness's `--menu`).
  * @param downloads the download queue, held while "Still watching?" is up. Null leaves it be.
@@ -270,6 +272,7 @@ fun PlayerScreen(
     episodesOpen: Boolean = false,
     /** The screen was locked or unlocked, for the OS media controls to hold off ([PlayerHost]). */
     onLockedChanged: (Boolean) -> Unit = {},
+    onEpisodeControls: (EpisodeControls) -> Unit = {},
     /** Start locked, with the Unlock button up: the render test's. */
     lockedAtStart: Boolean = false,
     /** "Not enough space": close the player for Downloads with Free up space up. Null hides it. */
@@ -295,6 +298,7 @@ fun PlayerScreen(
         settings, prefs, watched, bookmarks, onBack, fullscreen, onToggleFullscreen, onMiniPlayer, onToggleAlwaysOnTop,
         onQuit, onPlayingItemChanged, onEngine, downloads, idleLimitMs, screenshotDir, engineFactory, backdrop,
         loaderThumbnail, onlinePreset, onLockedChanged, onFreeUpSpace, onOpenElsewhere,
+        onEpisodeControls,
         undoToast = com.tmplayer.ui.components.rememberActionToast(),
     )
     session.Gather()
@@ -518,6 +522,7 @@ private class PlayerSession(
     val onLockedChanged: (Boolean) -> Unit,
     val onFreeUpSpace: (() -> Unit)?,
     val onOpenElsewhere: ((MediaItem, Long) -> Unit)?,
+    val onEpisodeControls: (EpisodeControls) -> Unit,
     val undoToast: com.tmplayer.ui.components.ActionToaster,
 ) {
     // ---- remembered for the whole screen (PlayerUi) ----------------------------------------------
@@ -706,6 +711,7 @@ private class PlayerSession(
     val holdSpeed get() = holdSpeedState.value
     var showControls = false
     lateinit var dispatchNowState: androidx.compose.runtime.State<(PlayerAction) -> Unit>
+    lateinit var skipNowState: androidx.compose.runtime.State<(PlayerAction) -> Unit>
     val dispatchNow get() = dispatchNowState.value
     lateinit var wheelSeeksNowState: androidx.compose.runtime.State<Boolean>
     val wheelSeeksNow get() = wheelSeeksNowState.value
@@ -1638,6 +1644,13 @@ private class PlayerSession(
         refocus()
     }
 
+    /** Next or Previous from the media controls, under the same rules as the key ([playerKey]). */
+    fun skipEpisode(action: PlayerAction) {
+        if (screenLocked || phase != Phase.Playing) return
+        noteInput()
+        dispatch(action)
+    }
+
     /** A key while locked: Enter held for [PlayerLock.HOLD_MS] unlocks, any other press shows how. */
     fun lockedKey(event: androidx.compose.ui.input.key.KeyEvent) {
         val unlockKey = PlayerLock.isUnlockKey(event.key)
@@ -1751,6 +1764,9 @@ private class PlayerSession(
             if (phase != Phase.Playing && action !in OUTSIDE_PLAYBACK) return false
             val playKey = action == PlayerAction.TogglePlay || action == PlayerAction.Play || action == PlayerAction.Pause
             if (playKey && !MediaKeyEcho.claim(MediaKeyEcho.Source.Keyboard)) return true
+            // A remote's own Next and Previous are media keys too.
+            val skip = echoPressOf(action)
+            if (skip != null && !MediaKeyEcho.claim(MediaKeyEcho.Source.Keyboard, skip)) return true
             dispatchNow(action)
             return true
         }
@@ -1768,6 +1784,10 @@ private class PlayerSession(
         // The same key may already have reached the player through the media session.
         val playKey = event.key == Key.MediaPlayPause || event.key == Key.MediaPlay || event.key == Key.MediaPause
         if (playKey && !MediaKeyEcho.claim(MediaKeyEcho.Source.Keyboard)) return true
+        // Page Down and N are never the media session's, so they are never an echo of it.
+        val mediaSkip = event.key == Key.MediaNext || event.key == Key.MediaPrevious
+        val skip = if (mediaSkip) echoPressOf(action) else null
+        if (skip != null && !MediaKeyEcho.claim(MediaKeyEcho.Source.Keyboard, skip)) return true
         dispatchNow(action)
         return true
     }
@@ -3464,6 +3484,12 @@ private fun PlayerSession.Controls() {
     }
 
     dispatchNowState = rememberUpdatedState(this::dispatch)
+    skipNowState = rememberUpdatedState(this::skipEpisode)
+    val hasPrevious = episodes.previous != null
+    val hasNext = episodes.next != null
+    LaunchedEffect(hasPrevious, hasNext) {
+        onEpisodeControls(EpisodeControls(hasPrevious, hasNext) { skipNowState.value(it) })
+    }
     wheelSeeksNowState = rememberUpdatedState(desktop.wheelSeeks)
 
     // The Unlock button: up on each move, click or key, and gone a moment after the last, but
@@ -3660,6 +3686,16 @@ internal fun resumeState(tracks: List<MediaTrack>, speed: Float): ResumeState {
 internal fun seriesKeyOf(item: MediaItem): String {
     val name = item.fileName.ifBlank { item.title }
     return MediaName.parse(name).title.ifBlank { name }
+}
+
+/** The episodes either side of the video, and [skip], which takes Next or Previous episode. */
+class EpisodeControls(val previous: Boolean = false, val next: Boolean = false, val skip: (PlayerAction) -> Unit = {})
+
+/** The kind of press [MediaKeyEcho] files a Next or Previous episode under; null for anything else. */
+private fun echoPressOf(action: PlayerAction): MediaKeyEcho.Press? = when (action) {
+    PlayerAction.NextEpisode -> MediaKeyEcho.Press.Next
+    PlayerAction.PreviousEpisode -> MediaKeyEcho.Press.Previous
+    else -> null
 }
 
 /** Actions that still mean something while the loading or error sheet is up. */
