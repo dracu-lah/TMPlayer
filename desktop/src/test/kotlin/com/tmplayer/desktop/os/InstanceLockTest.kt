@@ -115,40 +115,133 @@ class InstanceLockTest {
     }
 
     @Test
-    fun `a holder stuck without a window is ended and the later launch takes over`() {
-        val java = File(System.getProperty("java.home"), "bin/java").absolutePath
-        val child = ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), StuckHolder::class.java.name, tmp.root.absolutePath)
-            .redirectErrorStream(true)
-            .start()
+    fun `a holder stuck without a window is ended and the later launch takes over`() = withStuckHolder { child ->
+        val later = InstanceLock(tmp.root, stuckAfterMs = 0)
         try {
-            // Wait for the child to take the lock and write its pid.
-            val pid = File(tmp.root, "instance.pid")
-            val deadline = System.currentTimeMillis() + 20_000
-            while (!pid.isFile && System.currentTimeMillis() < deadline) Thread.sleep(100)
-            // The message is built only on failure: reading the child's output waits for it to end, and it sleeps for a minute.
-            if (!pid.isFile) {
-                child.destroyForcibly().waitFor()
-                fail("child never took the lock: " + child.inputStream.bufferedReader().readText().take(500))
-            }
+            assertTrue(later.acquire(emptyList()) { })
+            assertFalse(child.isAlive)
+        } finally {
+            later.close()
+        }
+    }
 
-            val later = InstanceLock(tmp.root, stuckAfterMs = 0)
+    @Test
+    fun `a stuck copy in another AppImage mount is ended`() = withStuckHolder { child ->
+        val later = InstanceLock(tmp.root, stuckAfterMs = 0, facts = mounted(child))
+        try {
+            assertTrue(later.acquire(emptyList()) { })
+            assertFalse(child.isAlive)
+        } finally {
+            later.close()
+        }
+    }
+
+    @Test
+    fun `another program, another user or a reused process id is left running`() = withStuckHolder { child ->
+        val refused = listOf(
+            mounted(child) { it.copy(command = "/usr/bin/java") },
+            mounted(child) { it.copy(user = "somebody-else") },
+            mounted(child) { it.copy(started = java.time.Instant.now().plusSeconds(60)) },
+        )
+        for (facts in refused) {
+            val later = InstanceLock(tmp.root, stuckAfterMs = 0, facts = facts)
             try {
-                assertTrue(later.acquire(emptyList()) { })
-                assertFalse(child.isAlive)
+                assertFalse(later.acquire(emptyList()) { })
+                assertTrue(child.isAlive)
             } finally {
                 later.close()
             }
+        }
+    }
+
+    @Test
+    fun `a copy in another mount that does not answer is left running`() = withStuckHolder { child ->
+        val later = InstanceLock(tmp.root, stuckAfterMs = 0, facts = mounted(child))
+        // Without its socket nothing says whether its window is up.
+        assertTrue(later.socketFile.delete())
+        try {
+            assertFalse(later.acquire(emptyList()) { })
+            assertTrue(child.isAlive)
+        } finally {
+            later.close()
+        }
+    }
+
+    @Test
+    fun `a copy in another mount whose window is up is handed to and left running`() = withStuckHolder("ready") { child ->
+        val later = InstanceLock(tmp.root, stuckAfterMs = 0, facts = mounted(child))
+        try {
+            assertFalse(later.acquire(emptyList()) { })
+            assertTrue(child.isAlive)
+        } finally {
+            later.close()
+        }
+    }
+
+    @Test
+    fun `only the launcher of a mount or an extracted AppImage may stand for another`() {
+        val start = java.time.Instant.parse("2026-01-01T00:00:00Z")
+        fun facts(command: String?, user: String? = "me") = InstanceLock.ProcessFacts(command, user, start)
+        fun ends(holder: String?, self: String, starting: Boolean = true, ageMs: Long = 61_000) =
+            InstanceLock.mayEnd(facts(holder), facts(self), starting, start.plusSeconds(1), start.plusMillis(ageMs), 60_000)
+
+        val tail = "usr/lib/tmplayer/bin/TMPlayer"
+        val mount = "/tmp/.mount_TMPlaybebMEH/$tail"
+        assertTrue(ends("/tmp/.mount_TMPlaybIjnDl/$tail", mount))
+        assertTrue(ends("/var/tmp/appimage_extracted_0a1b2c/$tail", mount))
+        assertFalse(ends("/opt/tmplayer/bin/TMPlayer", mount))
+        assertFalse(ends("/home/me/.mount_x/bin/TMPlayer", mount))
+        assertFalse(ends("/tmp/.mount_Other/usr/lib/other/bin/TMPlayer", mount))
+        assertFalse(ends("/tmp/.mount_TMPlaybIjnDl/$tail (deleted)", mount))
+        assertFalse(ends("/tmp/.mount_TMPlaybIjnDl/$tail", "/opt/tmplayer/bin/TMPlayer"))
+        assertFalse(ends(null, mount))
+        assertFalse(ends("/tmp/.mount_TMPlaybIjnDl/$tail", mount, starting = false))
+        assertFalse(ends("/tmp/.mount_TMPlaybIjnDl/$tail", mount, ageMs = 59_000))
+        assertFalse(InstanceLock.mayEnd(facts(mount, null), facts(mount + "x", null), true, start, start.plusSeconds(99), 0))
+    }
+
+    /** The real processes' facts, as if each ran from a mount of its own; [change] spoils the holder's. */
+    private fun mounted(
+        child: Process,
+        change: (InstanceLock.ProcessFacts) -> InstanceLock.ProcessFacts = { it },
+    ): (ProcessHandle) -> InstanceLock.ProcessFacts = { process ->
+        val holder = process.pid() == child.pid()
+        val facts = InstanceLock.ProcessFacts.of(process)
+            .copy(command = "/tmp/.mount_TMPlay${if (holder) "A" else "B"}/usr/lib/tmplayer/bin/TMPlayer")
+        if (holder) change(facts) else facts
+    }
+
+    /** Runs [check] against a child of this test that holds the lock; no other process is ever ended. */
+    private fun withStuckHolder(vararg args: String, check: (Process) -> Unit) {
+        val java = File(System.getProperty("java.home"), "bin/java").absolutePath
+        val child = ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), StuckHolder::class.java.name, tmp.root.absolutePath, *args)
+            .redirectErrorStream(true)
+            .start()
+        try {
+            // Wait for the child to take the lock, write its pid and listen.
+            val pid = File(tmp.root, "instance.pid")
+            val socket = InstanceLock.socketPath(tmp.root, "instance")
+            val deadline = System.currentTimeMillis() + 20_000
+            while (!(pid.isFile && pid.length() > 0 && socket.exists()) && System.currentTimeMillis() < deadline) Thread.sleep(100)
+            // The message is built only on failure: reading the child's output waits for it to end, and it sleeps for a minute.
+            if (!socket.exists()) {
+                child.destroyForcibly().waitFor()
+                fail("child never took the lock: " + child.inputStream.bufferedReader().readText().take(500))
+            }
+            check(child)
         } finally {
             child.destroyForcibly()
         }
     }
 }
 
-/** A first launch that takes the lock and never shows a window. */
+/** A first launch that takes the lock and never shows a window, unless told to say it has one. */
 object StuckHolder {
     @JvmStatic
     fun main(args: Array<String>) {
-        InstanceLock(File(args[0])).acquire(emptyList()) { }
+        val lock = InstanceLock(File(args[0]))
+        lock.ready = args.getOrNull(1) == "ready"
+        lock.acquire(emptyList()) { }
         Thread.sleep(60_000)
     }
 }
