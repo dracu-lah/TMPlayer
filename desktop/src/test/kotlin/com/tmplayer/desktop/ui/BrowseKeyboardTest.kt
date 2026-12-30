@@ -28,6 +28,9 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
@@ -51,10 +54,13 @@ class BrowseKeyboardTest {
     private val settings = SettingsStore(
         SettingsStore.openDataStore(Files.createTempDirectory("tm-keys").resolve(SettingsStore.FILE_NAME).toFile()),
     )
+    private val asked = mutableListOf<DownloadRequest>()
     private val shell = ShellState(
         settings,
         object : DownloadRunner {
-            override fun download(request: DownloadRequest) = Unit
+            override fun download(request: DownloadRequest) {
+                asked += request
+            }
             override fun cancel(fileId: Int) = Unit
             override fun pause(fileId: Int) = Unit
         },
@@ -270,13 +276,33 @@ class BrowseKeyboardTest {
         onNode(poster(0)).performMouseInput { rightClick() }
         waitForIdle()
         onNodeWithText("Copy link").assertDoesNotExist()
+        onNodeWithText("Download", substring = true).assertDoesNotExist()
         onNodeWithText(com.tmplayer.i18n.L.detailOpenDetails).performClick()
         waitForIdle()
         onNodeWithText("Play").assertExists()
         // Under Play the everyday actions are the bar (Watch later, Watched, More), found by their tags.
         onNodeWithTag(com.tmplayer.ui.browse.PRIORITY_ACTION_TAG_PREFIX + "MarkWatched").assertExists()
         onNodeWithTag(com.tmplayer.ui.browse.PRIORITY_ACTION_TAG_PREFIX + "more-overflow").assertExists()
-        for (gone in listOf("Download", "Copy link", "Copy Telegram link", "Open with", "Open in another player", "Select videos")) {
+        // Download stands there greyed out: a click, Enter and Space each only say why.
+        val why = com.tmplayer.i18n.L.downloadsNotSavable
+        val download = onNodeWithTag(com.tmplayer.ui.browse.PRIORITY_ACTION_TAG_PREFIX + "Download")
+        download.assertIsNotEnabled().assertContentDescriptionEquals("${com.tmplayer.i18n.L.gridDownload}. $why")
+        fun saysWhyAndSavesNothing() {
+            waitForIdle()
+            assertEquals(1, onAllNodes(isDialog()).fetchSemanticsNodes().size)
+            onNodeWithText(com.tmplayer.i18n.L.commonClose).performClick()
+            waitForIdle()
+            assertEquals(0, onAllNodes(isDialog()).fetchSemanticsNodes().size)
+            assertEquals(emptyList<DownloadRequest>(), asked)
+        }
+        download.performClick()
+        saysWhyAndSavesNothing()
+        for (key in listOf(Key.Enter, Key.Spacebar)) {
+            download.requestFocus()
+            download.performKeyInput { pressKey(key) }
+            saysWhyAndSavesNothing()
+        }
+        for (gone in listOf("Copy link", "Copy Telegram link", "Open with", "Open in another player", "Select videos")) {
             onNodeWithText(gone, substring = true).assertDoesNotExist()
             onNode(androidx.compose.ui.test.hasContentDescription(gone, substring = true)).assertDoesNotExist()
         }
