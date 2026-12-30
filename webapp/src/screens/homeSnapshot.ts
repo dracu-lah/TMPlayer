@@ -68,7 +68,8 @@ const ROW = z.object({
     tiles: z.array(z.unknown()),
 })
 
-const FILE = z.object({ v: z.literal(SNAPSHOT_VERSION), at: finite, selfId: z.nullable(finite), rows: z.array(z.unknown()) })
+// `hero`: whether Home drew a carousel then, so that its room is held (or not) from the first frame. Old files have none.
+const FILE = z.object({ v: z.literal(SNAPSHOT_VERSION), at: finite, selfId: z.nullable(finite), hero: z.optional(z.unknown()), rows: z.array(z.unknown()) })
 
 type StoredTile = z.infer<typeof TILE>
 
@@ -114,7 +115,7 @@ function thin(tile: Tile): StoredTile {
  * shorter row at a time until it fits. Only rows built from Telegram are kept: a named list's row is
  * built in the page from the lists it already keeps.
  */
-export function snapshotOf(page: HomePage, now: number = Date.now()): string | null {
+export function snapshotOf(page: HomePage, now: number = Date.now(), hero: boolean | null = null): string | null {
     const rows = page.rows.filter((r) => r.kind !== 'list' && r.tiles.length > 0)
     if (!rows.length) return null
     let perRow = MAX_CARDS
@@ -138,13 +139,24 @@ export function snapshotOf(page: HomePage, now: number = Date.now()): string | n
                 },
             ]
         })
-        const out = JSON.stringify({ v: SNAPSHOT_VERSION, at: now, selfId: page.selfId, rows: kept })
+        const out = JSON.stringify({ v: SNAPSHOT_VERSION, at: now, selfId: page.selfId, ...(hero === null ? {} : { hero }), rows: kept })
         if (out.length <= MAX_BYTES) return out
         // Too big: keep fewer cards in each row and try again.
         perRow = Math.floor(perRow * 0.6)
         if (perRow < 1) return null
     }
     return null
+}
+
+/** Whether the last visit drew a carousel; null when the file does not say (no file, an old one, noise). */
+export function heroOf(raw: unknown): boolean | null {
+    if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_BYTES * 4) return null
+    try {
+        const hero = (JSON.parse(raw) as { hero?: unknown } | null)?.hero
+        return typeof hero === 'boolean' ? hero : null
+    } catch {
+        return null
+    }
 }
 
 /** What the viewer's size limits let through, as the apps' SizeFilter.matches: a file of no known size always passes, the top is no ceiling. */

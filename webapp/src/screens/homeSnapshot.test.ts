@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_AGE_MS, MAX_BYTES, MAX_CARDS, pageOf, sizeMatches, snapshotOf, SNAPSHOT_VERSION } from './homeSnapshot.ts'
+import { MAX_AGE_MS, MAX_BYTES, MAX_CARDS, pageOf, sizeMatches, heroOf, snapshotOf, SNAPSHOT_VERSION } from './homeSnapshot.ts'
 import type { HomePage, HomeRow, Tile } from '../tg/types.ts'
 
 const MB = 1024 * 1024
@@ -168,4 +168,10 @@ test('a thousand garbage shapes never throw', () => {
         const s = shapes[i % shapes.length]
         assert.doesNotThrow(() => pageOf(typeof s === 'string' ? s : JSON.stringify(s), ALL))
     }
+})
+
+test('the carousel flag: kept, absent on an old file, and noise says nothing', () => {
+    assert.equal(heroOf(JSON.stringify({ v: 2, at: 1, selfId: null, rows: [], hero: false })), false)
+    assert.equal(heroOf(JSON.stringify({ v: 2, at: 1, selfId: null, rows: [], hero: true })), true)
+    for (const bad of [null, 7, '', 'nope', 'null', '[]', '{"v":2}', '{"hero":"no"}', '{"hero":{}}']) assert.equal(heroOf(bad), null, String(bad))
 })
