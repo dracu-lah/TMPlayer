@@ -12,6 +12,7 @@ import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.desktop.os.MediaKeyEcho
+import com.tmplayer.desktop.os.MiniPlayerWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -2236,6 +2237,7 @@ private class PlayerSession(
         LaunchedEffect(videoBox, status.videoWidth, status.videoHeight, status.scale) {
             if (zoom.changed) applyZoom(zoom, say = false)
         }
+        LaunchedEffect(status.videoWidth, status.videoHeight) { MiniPlayerWindow.shape(status.videoWidth, status.videoHeight) }
         val casting = activeEngine as? com.tmplayer.desktop.cast.CastPlaybackEngine
         if (casting == null) {
             (engine.local as? MpvPlaybackEngine)?.let { mpv ->
@@ -2278,12 +2280,25 @@ private class PlayerSession(
                 if (!p.ignoreClicks) p.togglePlay()
                 p.refocus()
             },
-            onDoubleClick = { if (!p.ignoreClicks) p.onToggleFullscreen() },
+            // In the mini player a double click goes back to full size.
+            onDoubleClick = {
+                if (!p.ignoreClicks) {
+                    if (MiniPlayerWindow.shown) p.dispatch(PlayerAction.MiniPlayer) else p.onToggleFullscreen()
+                }
+            },
             onRightClick = { at -> p.menu = if (p.menu?.panel == true) null else MenuAt(MenuPage.Main, MenuAt.Anchor.Cursor, at) },
             onMouseBack = onBack,
             scope = scope,
-            canPan = { p.zoom.zoomed && p.zoomAllowed() },
-            onPan = { delta -> p.zoomFrame()?.let { frame -> p.applyZoom(p.zoom.panBy(delta.x, delta.y, frame), say = false) } },
+            // In the mini player a drag on the picture moves the window instead.
+            canPan = { MiniPlayerWindow.shown || p.zoom.zoomed && p.zoomAllowed() },
+            onPanStart = { if (MiniPlayerWindow.shown) MiniPlayerWindow.dragStart() },
+            onPan = { delta ->
+                if (MiniPlayerWindow.shown) {
+                    MiniPlayerWindow.drag()
+                } else {
+                    p.zoomFrame()?.let { frame -> p.applyZoom(p.zoom.panBy(delta.x, delta.y, frame), say = false) }
+                }
+            },
             onHold = { on -> p.hold(on) },
             onHoldSlide = { travel -> p.holdSlide(travel) },
         )
@@ -2360,6 +2375,7 @@ private class PlayerSession(
             },
             castButton = { if (handOffAllowed) CastButton(castPresence) },
             subtitlesButton = com.tmplayer.cast.CAST_SUBTITLES || activeEngine !is com.tmplayer.desktop.cast.CastPlaybackEngine,
+            mini = MiniPlayerWindow.shown,
         ) }
     }
 
