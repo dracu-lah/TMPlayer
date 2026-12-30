@@ -1125,7 +1125,6 @@ export const PAGE_STRINGS = [
     'web.report_stutter_detail',
     'web.stutter_marked',
     // WB19 Series page: gap rows, episode rows, missing episodes.
-    'detail.missing_badge',
     'detail.not_in_chat',
     'series.episode',
     'series.episode_range',
