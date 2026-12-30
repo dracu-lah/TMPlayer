@@ -4381,7 +4381,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onTapAt = { x, y -> !locked && !inPictureInPicture && controls?.actOnHiddenTap(x, y) == true },
                 onTogglePlay = ::togglePlaybackFromPicture,
                 isOnChrome = { x, y ->
-                    controls?.isOnChrome(x, y) == true || isOnNextUpCard(x, y) || isOnSkipPill(x, y) || isOnUndoChip(x, y) ||
+                    controls?.isOnChrome(x, y) == true || isOnNextUpCard(x, y) || isOnSkipPill(x, y) ||
                         feedback?.isOnZoomChip(x, y) == true || feedback?.isOnShapeChip(x, y) == true || feedback?.isOnBrightnessPill(x, y) == true
                 },
                 systemEdges = ::systemGestureEdges,
@@ -10277,6 +10277,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             PlayerKeyMap.Kind.Jump -> if (once && !jumpToTenth(action.value)) return false
             PlayerKeyMap.Kind.Mute -> if (once) toggleKeyMute()
             PlayerKeyMap.Kind.SubtitlesToggle -> if (once) toggleCaptions()
+            PlayerKeyMap.Kind.UndoSeek -> if (once) undoSeek()
             PlayerKeyMap.Kind.Details -> if (once && player != null) showPlaybackDetails()
             PlayerKeyMap.Kind.Sheet -> if (once) openKeyboardKeys()
             else -> return false
@@ -11239,7 +11240,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         loopHandler.postDelayed(undoExpiry, (offer.untilMs - now).coerceAtLeast(0))
     }
 
-    /** The chip's tap, or Up on a television: back to where the viewer was before the jump. */
+    /** Up on a television, or Shift+Backspace on a keyboard: back to where the viewer was before the jump. */
     private fun undoSeek() {
         val exo = playing ?: return
         val back = seekUndo.take(SystemClock.elapsedRealtime()) ?: return
@@ -11247,14 +11248,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         undoChip?.hide(taken = true)
         exo.seekTo(back)
         showGestureFeedback(Translator.messages.formatter.clock(back))
-    }
-
-    private fun isOnUndoChip(rawX: Float, rawY: Float): Boolean {
-        val chip = undoChip?.view ?: return false
-        if (chip.visibility != View.VISIBLE) return false
-        val at = IntArray(2)
-        chip.getLocationInWindow(at)
-        return rawX >= at[0] && rawX < at[0] + chip.width && rawY >= at[1] && rawY < at[1] + chip.height
     }
 
     /** The Chapters page's OK (WP-26): play from the start of the chapter chosen, and say which it is. */
@@ -12285,11 +12278,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             pill.onLostFocus = { controls?.focusBar() }
             pill.onFocused = { controls?.poke() }
         }
-        undoChip = UndoSeekChip(
+        // A television alone draws "Back to": on a touch screen a thumb took it by mistake after
+        // seeking. The offer itself stands everywhere, for a keyboard's Shift+Backspace.
+        undoChip = if (!FormFactor.isTv(this)) null else UndoSeekChip(
             root = findViewById(R.id.player_root),
             below = findViewById(R.id.overlay_container),
-            tv = FormFactor.isTv(this),
-            onUndo = ::undoSeek,
         )
         suggestChip = SubtitleOfferChip(
             root = findViewById(R.id.player_root),

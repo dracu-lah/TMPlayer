@@ -2,7 +2,6 @@ package com.tmplayer.player
 
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -18,18 +17,16 @@ import com.tmplayer.ui.theme.Motion
  * digit, a chapter step, a slip on the bar or a skip took them somewhere else.
  *
  * Bottom left, opposite the skip pill and the next-up card, and drawn the same way, so the corner
- * offers read as one family. A phone taps it. A television never focuses it, as it never focuses
- * the skip pill: the activity hands it Up instead, a key that otherwise only raises the row, and
- * the second line says so. Left, Right and OK keep their meanings.
+ * offers read as one family. A television's alone: it is never focused, as the skip pill is not:
+ * the activity hands it Up instead, a key that otherwise only raises the row, and the second line
+ * says so. Left, Right and OK keep their meanings. A touch screen draws none.
  *
- * It slides in from its edge, sinks a little under a finger and goes once taken or after a few
- * seconds; under Subtle it only fades.
+ * It slides in from its edge and goes once taken or after a few seconds; under Subtle it only
+ * fades.
  */
 class UndoSeekChip(
     root: FrameLayout,
     below: View,
-    private val tv: Boolean,
-    onUndo: () -> Unit,
 ) {
     private val context = root.context
     private val density = context.resources.displayMetrics.density
@@ -37,37 +34,25 @@ class UndoSeekChip(
 
     private val label = TextView(context).apply {
         setTextColor(context.getColor(R.color.text_primary))
-        textSize = if (tv) 18f else 15f
+        textSize = 18f
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
 
     private val hint = TextView(context).apply {
         setTextColor(context.getColor(R.color.accent))
-        textSize = playerSp(tv, 13f)
+        textSize = playerSp(true, 13f)
         maxLines = 1
         text = L.playerBackToUp
-        visibility = if (tv) View.VISIBLE else View.GONE
     }
 
     val view: LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         background = context.getDrawable(R.drawable.bg_player_chip)
-        setPadding(px(22), px(if (tv) 12 else 11), px(22), px(if (tv) 10 else 11))
+        setPadding(px(22), px(12), px(22), px(10))
         visibility = View.GONE
         isFocusable = false
-        if (!tv) {
-            isClickable = true
-            setOnClickListener { onUndo() }
-            setOnTouchListener { v, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> if (v.fullMotion()) v.moveTo(Motion.Role.Press, entering = true).scaleX(PRESSED).scaleY(PRESSED).start()
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.moveTo(Motion.Role.Press, entering = false).scaleX(1f).scaleY(1f).start()
-                }
-                false
-            }
-        }
         addView(label)
         addView(hint)
     }

@@ -346,8 +346,8 @@ class TvRowFocusTest {
         next.show("S01E02", 8)
         val skip = SkipPill(root, below, tv, onSkip = {})
         skip.show(SkipSegment(SkipKind.Intro, 0, 60_000))
-        val undo = UndoSeekChip(root, below, tv, onUndo = {})
-        undo.show(300_000L)
+        val undo = UndoSeekChip(root, below).takeIf { tv }
+        undo?.show(300_000L)
         // The corner column's chips (the download figure and the rebuffer chip) as they appear.
         (root.findViewById<View>(R.id.top_right_stack) as ViewGroup).let { g ->
             for (i in 0 until g.childCount) g.getChildAt(i).visibility = View.VISIBLE
@@ -360,7 +360,7 @@ class TvRowFocusTest {
         )
         root.layout(0, 0, dm.widthPixels, dm.heightPixels)
         idle()
-        return Screen(root, listOf(next.view, skip.view, undo.view))
+        return Screen(root, listOfNotNull(next.view, skip.view, undo?.view))
     }
 
     /** Every drawn control: a leaf view that is shown, has size and is no full-screen scrim, tint or surface. */

@@ -58,10 +58,8 @@ class PlayerSubtleMotionTest {
     @Test
     fun `the offers come in where they stand and do not sink under a finger`() {
         val below = View(root.context).also { root.addView(it) }
-        val undo = UndoSeekChip(root, below, tv = false) {}
+        val undo = UndoSeekChip(root, below)
         undo.show(60_000L)
-        assertStill(undo.view)
-        press(undo.view)
         assertStill(undo.view)
         undo.hide(taken = true)
         assertStill(undo.view)
