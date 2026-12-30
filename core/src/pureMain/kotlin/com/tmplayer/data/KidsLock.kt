@@ -257,4 +257,6 @@ data class AppLockSettings(
     val kidsChats: Set<Long> = emptySet(),
     /** The PIN stands in for a settings file that could not be read: no PIN opens it. */
     val standIn: Boolean = false,
+    /** The Chats tab as it works now ([ChatsTab.effective]). */
+    val chatsTab: ChatsTab = ChatsTab.Shown,
 )

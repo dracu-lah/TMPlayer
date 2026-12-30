@@ -26,6 +26,7 @@ import { randomScope } from '../ui/videoFilter'
 import { playRandomOf } from './randomPlay'
 import type { VideoItem } from '../tg/types'
 import { couldNotCheck, tabList } from '../ui/finalWords'
+import { chatsHidden } from '../ui/chatsMode'
 
 /** How many videos a tab asks Telegram about at most: the ones further back wait for their own page. */
 const ASK_AT_MOST = 60
@@ -301,7 +302,9 @@ export function HistoryPage() {
                 </Match>
                 <Match when={state() === 'empty'}>
                     <EmptyState icon={meta().icon} title={meta().empty()}>
-                        <A class="outline-button" href="/chats">{t('browse.go_to_chats')}</A>
+                        <Show when={!chatsHidden()} fallback={<A class="outline-button" href="/added-chats">{t('picker.choose_chats')}</A>}>
+                            <A class="outline-button" href="/chats">{t('browse.go_to_chats')}</A>
+                        </Show>
                     </EmptyState>
                 </Match>
                 <Match when={days().length}>

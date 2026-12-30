@@ -19,10 +19,11 @@ import { LanguageBlock } from './Language'
 import { Rewind, TvMsone, TvPreviewPictures } from './Playback'
 import { SignOut } from './SignOut'
 import { VersionFooter } from '../../ui/VersionFooter'
-import { ProfileMenuButton, RemoveAllButton } from '../../ui/Profiles'
+import { PinRows, ProfileMenuButton, RemoveAllButton } from '../../ui/Profiles'
 import { Install, StorageBlock } from './Storage'
 import { chosenDetail, FastChoices, LayoutChoices, LICENCES, ThemeChoices } from './shared'
 import { Icon } from '../../ui/Icon'
+import { ChatsTabRow } from '../../ui/ChatsTabRow'
 
 /** The pages of the TV's Settings, in the apps' order (ui/settingsMap.ts PAGE_IDS): the ones the web has rows for. */
 const RAIL: { id: PageId; title: () => string }[] = [
@@ -133,9 +134,11 @@ export function TvSettings() {
                             <p class="muted small">{t('auth.unofficial')}</p>
                             <a class="link" href="https://tmplayer.org/legal" target="_blank" rel="noopener">{t('login.legal')}</a>
                             <ProfileMenuButton />
+                            <PinRows />
                             <SignOut />
                             <RemoveAllButton />
                         </div>
+                        <ChatsTabRow />
                         <TvSwitch id="sync" row="resume_sync" title={t('syncplace.switch')} on={syncOn()} onText={t('settings.resume_sync_on')} offText={t('settings.resume_sync_off')} onPick={(on) => void setSyncOn(on)} />
                         <p class="muted small">{t('syncplace.privacy')}</p>
                         <TvSwitch id="show-sensitive" row="show_sensitive" title={t('settings.show_sensitive')} on={settings().showSensitive} onText={accountContent()?.canChange === false ? t('settings.show_sensitive_account') : t('settings.show_sensitive_detail')} offText={t('settings.show_sensitive_detail')} onPick={(on) => setSetting('showSensitive', on)} />

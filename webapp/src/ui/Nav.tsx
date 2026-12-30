@@ -29,6 +29,7 @@ import { nameArt } from './colour'
 import { me } from '../session'
 import { t } from '../i18n'
 import { form } from '../form'
+import { chatsHidden } from './chatsMode'
 import { isMac } from './shellKeys'
 import { resumes, starredIds, watchedList } from '../store'
 import { activeId, activeProfile, many, openPicker, photoOf, photosVersion } from '../accounts'
@@ -68,7 +69,9 @@ const shortcutTitle = (label: string, key: string) => (form() === 'desktop' && k
 
 export function Nav() {
     const location = useLocation()
-    const chosen = () => PLACES.findIndex((p) => p.on(location.pathname))
+    // Chats hidden: the others close up.
+    const places = () => (chatsHidden() ? PLACES.filter((p) => p.href !== '/chats') : PLACES)
+    const chosen = () => places().findIndex((p) => p.on(location.pathname))
     const inProfile = () => YOURS.test(location.pathname)
     const name = () => accountName(me()?.name, activeProfile()?.name)
     // "Account, Asha", or "Account" while no name is known: what a screen reader and the tooltip say.
@@ -88,9 +91,9 @@ export function Nav() {
     onMount(() => onCleanup(onGlobal(document, 'keydown', onKey)))
     return (
         <nav class="nav" id="main-nav" aria-label="TMPlayer">
-            <div class="nav-cells nav-pill" style={{ '--i': Math.max(0, chosen()) }}>
+            <div class="nav-cells nav-pill" style={{ '--i': Math.max(0, chosen()), '--n': places().length + 1 }}>
                 <span class="nav-highlight" classList={{ shown: chosen() >= 0 }} aria-hidden="true" />
-                <For each={PLACES}>
+                <For each={places()}>
                     {(p, i) => (
                         <A class="nav-cell" href={p.href} aria-current={chosen() === i() ? 'page' : undefined} title={shortcutTitle(p.label(), p.key)}>
                             <span class="nav-glyph">

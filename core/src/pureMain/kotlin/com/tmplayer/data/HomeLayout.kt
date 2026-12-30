@@ -171,10 +171,11 @@ data class HomeLayout(
         /**
          * Where a start goes for the stored [openOn]: [OPEN_HOME], [OPEN_CHATS] or a folder id.
          * A folder that is not in [present], is [hidden], or has nothing the kids lock shows
-         * ([locked]) starts on Home.
+         * ([locked]) starts on Home. So does [OPEN_CHATS] unless the Chats tab is shown
+         * ([chatsShown]): no PIN pad at launch, and the saved value stays.
          */
-        fun startTarget(openOn: Int, present: Set<Int>, hidden: Set<Int>, locked: Boolean): Int = when {
-            openOn == OPEN_CHATS -> OPEN_CHATS
+        fun startTarget(openOn: Int, present: Set<Int>, hidden: Set<Int>, locked: Boolean, chatsShown: Boolean = true): Int = when {
+            openOn == OPEN_CHATS -> if (chatsShown) OPEN_CHATS else OPEN_HOME
             openOn > 0 && openOn in present && openOn !in hidden && !locked -> openOn
             else -> OPEN_HOME
         }

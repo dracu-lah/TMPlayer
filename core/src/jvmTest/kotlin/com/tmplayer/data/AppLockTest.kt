@@ -136,6 +136,33 @@ class AppLockTest {
     }
 
     @Test
+    fun `removing the PIN shows a Chats tab that asked, and keeps a hidden one`() = runBlocking {
+        for ((chosen, left) in listOf(ChatsTab.Pin to ChatsTab.Shown, ChatsTab.Hidden to ChatsTab.Hidden)) {
+            settings.setPin("1234")
+            settings.setChatsTab(chosen)
+            assertEquals(chosen, settings.appLock.first().chatsTab)
+
+            settings.removePin()
+            assertEquals(left, settings.appLock.first().chatsTab)
+            // A new PIN does not bring the asking back: the value itself is gone.
+            settings.setPin("1234")
+            assertEquals(left, settings.appLock.first().chatsTab)
+
+            settings.setChatsTab(chosen)
+            settings.clearAppLock()
+            settings.setPin("1234")
+            assertEquals(left, settings.appLock.first().chatsTab)
+            settings.setChatsTab(ChatsTab.Shown)
+        }
+    }
+
+    @Test
+    fun `asking with no PIN reads as shown`() = runBlocking {
+        settings.setChatsTab(ChatsTab.Pin)
+        assertEquals(ChatsTab.Shown, settings.appLock.first().chatsTab)
+    }
+
+    @Test
     fun `signing out, here or from another device, clears the lock`() = runBlocking {
         settings.setPin("1234")
         settings.setKidsLock(true)

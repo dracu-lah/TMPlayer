@@ -20,6 +20,7 @@ import {
     cleanPhoto,
     defaultBook,
     find,
+    followStep,
     isCurrent,
     isDeviceKey,
     lockLeft,
@@ -542,4 +543,20 @@ test('a pending PIN reset keeps the profile to go back to, only when it exists',
     assert.deepEqual(B.readPending('{"kind":"pinReset","id":"main","from":"main"}', book), { kind: 'pinReset', id: 'main', from: 'main' })
     assert.deepEqual(B.readPending('{"kind":"pinReset","id":"main","from":"zzzzzz"}', book), { kind: 'pinReset', id: 'main' })
     assert.deepEqual(B.readPending('{"kind":"pinReset","id":"main","from":7}', book), { kind: 'pinReset', id: 'main' })
+})
+
+test('a running page follows the stored book: a PIN it holds no unlock for locks it', async () => {
+    const { book, locked } = await lockedPair()
+    assert.equal(followStep(book, ADOPTED, null), 'stay')
+    assert.equal(followStep(book, locked, null), 'lock')
+    assert.equal(followStep(book, locked, ADOPTED), 'lock')
+    assert.equal(followStep(book, locked, locked), 'stay')
+    // Removed there: nothing is asked of a page that locked before.
+    assert.equal(followStep(setPin(book, locked, null), locked, null), 'stay')
+    assert.equal(followStep(removeProfile(book, locked), locked, locked), 'reload')
+    // One account asks the same.
+    const one = setPin(defaultBook(), ADOPTED, await makePin('1111', crypto, 2000))
+    assert.equal(followStep(one, ADOPTED, null), 'lock')
+    assert.equal(followStep(one, ADOPTED, ADOPTED), 'stay')
+    assert.ok(pickerAtLaunch(one))
 })

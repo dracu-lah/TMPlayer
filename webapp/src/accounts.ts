@@ -6,6 +6,7 @@
 // caches) can outlive it. The rules are ui/accountBook.ts; what the buttons do is accountFlows.ts.
 import { createSignal, untrack } from 'solid-js'
 import * as B from './ui/accountBook'
+import { lockChats } from './ui/chatsTab'
 
 const BOOK_KEY = 'tmplayer-accounts'
 /** sessionStorage: the profile this tab chose (or switched to). */
@@ -164,6 +165,7 @@ export function unlock(id: string) {
 }
 /** Locks again: a switch away, a sign out, a remove, an add, a minute hidden. */
 export function relock() {
+    lockChats()
     token = null
     releaseHold?.()
     releaseHold = null
@@ -459,11 +461,23 @@ export async function heldElsewhere(id: string, evenThisOne = false): Promise<bo
     }
 }
 
-// Another tab changed the book: this one follows, and a tab whose profile was removed there starts again.
-if (typeof window !== 'undefined')
+/** Follows the book as stored now, which another tab may have written. */
+function followBook() {
+    const next = freshBook()
+    // No PIN any more: the unlock of the old one goes, so a PIN set later is asked here.
+    if (!B.find(next, activeId)?.pin) relock()
+    const step = B.followStep(next, activeId, unlockedId())
+    if (step === 'reload') location.reload()
+    else if (step === 'lock' && !pendingWork && !untrack(locked)) lockNow()
+}
+
+// Another tab changed the book: this one follows. A page the browser kept (back/forward) heard none of
+// those changes, so it reads the book when it is shown again.
+if (typeof window !== 'undefined') {
     window.addEventListener('storage', (e) => {
-        if (e.key !== BOOK_KEY && e.key !== null) return
-        const next = readStored()
-        setBookSignal(next)
-        if (!B.find(next, activeId)) location.reload()
+        if (e.key === BOOK_KEY || e.key === null) followBook()
     })
+    window.addEventListener('pageshow', (e) => {
+        if (e.persisted) followBook()
+    })
+}

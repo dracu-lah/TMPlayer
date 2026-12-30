@@ -26,6 +26,8 @@ import { StoragePage } from './settings/Storage'
 import { Support } from './settings/Support'
 import { paymentsOff } from '../ui/sponsor'
 import { TvSettings } from './settings/Tv'
+import { activeProfile } from '../accounts'
+import { pinsWork } from '../accountFlows'
 import { dot } from '../ui/dot'
 import { VersionFooter, VersionMark } from '../ui/VersionFooter'
 
@@ -60,6 +62,7 @@ function rowContext(): RowContext {
         installable: !installed() && !!(installPrompt() || iosBrowser),
         storageEstimate: typeof navigator !== 'undefined' && typeof navigator.storage?.estimate === 'function',
         noPayments: paymentsOff(),
+        noPin: !pinsWork() || activeProfile()?.state !== 'ok',
     }
 }
 

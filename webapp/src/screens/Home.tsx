@@ -37,6 +37,7 @@ import { mergePendingRows, sameKeys } from './stableCards'
 import { form } from '../form'
 import type { HomePage, HomeRow, HomeView, Tile } from '../tg/types'
 import { folderIsEmpty } from '../ui/finalWords'
+import { chatsMode } from '../ui/chatsMode'
 
 /** The TV layout's carousel, in the TV chunk (plan 8.5). */
 const TvHero = lazy(() => import('../tv').then((m) => ({ default: m.TvHero })))
@@ -185,7 +186,8 @@ export function Home() {
     createEffect(() => {
         if (openedOn || !visible().length) return
         openedOn = true
-        if (settings().openOn === -1) navigate('/chats')
+        // Saved as the start page while the tab is hidden or asks: Home, with no pad at launch.
+        if (settings().openOn === -1) (chatsMode() === 'shown' && navigate('/chats'))
         else if (visible().some((f) => f.id === settings().openOn)) navigate(`/folder/${settings().openOn}`)
     })
     // Home's rows and the named lists' rows (HX43) in the viewer's order (Settings > Home): a list's row moves like any other.

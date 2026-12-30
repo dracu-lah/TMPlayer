@@ -8,7 +8,7 @@ import { onGlobal } from './ui/globalInput'
 import { enterPage } from './ui/pageEnter'
 import { createEffect, createMemo, createSignal, ErrorBoundary, lazy, Match, on, onCleanup, onMount, Show, Switch, type Component, type ParentProps } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
-import { A, Route, Router, useLocation, useNavigate, useIsRouting } from '@solidjs/router'
+import { A, Route, Router, useBeforeLeave, useLocation, useNavigate, useIsRouting } from '@solidjs/router'
 import { api, errorText, onUpgrades, sessionHere, useHere } from './tg/rpc'
 import { linkLine, online, unreachable, watchReach } from './net'
 import { back, entryState, me, sessionEndedElsewhere, setMe } from './session'
@@ -17,12 +17,15 @@ import { signInFirst } from './ui/accountBook'
 import { holdClose, openModal } from './ui/confirmCore'
 import { afterSessionRead, attachSignedIn, cleanStaleProfiles, pinResetting, sessionUnreadable, showCarriedNotice } from './accountFlows'
 import { loadSubmaker } from './submakerBase'
-import { chatsGated as gated, followUpgrades, loadSettings, setChatsGateWaived } from './store'
+import { addedMode, chatsGated as gated, followUpgrades, loadSettings, setChatsGateWaived } from './store'
 import { openSync, stopSync } from './sync'
 import { followFolders } from './screens/followFolders'
 import { SyncConflictAsk } from './ui/SyncConflict'
 import { form, holdForm } from './form'
 import { Home } from './screens/Home'
+import { ChatsGate } from './ui/ChatsGate'
+import { chatsHidden, chatsWay, passChatsPin } from './ui/chatsMode'
+import { inVisit, lockChats } from './ui/chatsTab'
 import { Nav } from './ui/Nav'
 import { Toaster } from './ui/Toast'
 import { SaveStatus } from './ui/SaveStatus'
@@ -199,6 +202,22 @@ function Shell(props: ParentProps) {
         // A group upgraded to a supergroup: what was chosen for it follows to the new id.
         if (user) onUpgrades((links) => void followUpgrades(links, user.id))
     })
+    // A visit to Chats ends on any other page: the next one asks for the PIN again.
+    createEffect(() => {
+        if (!inVisit(location.pathname)) lockChats()
+    })
+    // A press on the bar, a key or a link asks over the page it was made on: Cancel stays there. The
+    // address alone (typed, reloaded, Back) is met by the route's own gate (ui/ChatsGate.tsx).
+    useBeforeLeave((e) => {
+        if (e.defaultPrevented || typeof e.to !== 'string' || chatsWay() !== 'ask') return
+        const path = e.to.split(/[?#]/)[0]
+        if (path !== '/chats' && !(path === '/added-chats' && addedMode() !== 'unanswered')) return
+        e.preventDefault()
+        void passChatsPin(new AbortController().signal).then(
+            (ok) => ok && e.retry(true),
+            () => {},
+        )
+    })
     // Every other page, not only the one after signing in: a visitor already signed in who never
     // chose (an answer left open before choosing was required) meets the gate on their next visit.
     createEffect(() => {
@@ -240,6 +259,7 @@ function Shell(props: ParentProps) {
             path: () => location.pathname,
             go: (path) => navigate(path),
             back: () => back(navigate),
+            chatsHidden,
             searchLabel: () => t('browse.search_chat'),
             listen: (onKey) => onGlobal(window, 'keydown', onKey),
         })
@@ -386,19 +406,22 @@ function Shell(props: ParentProps) {
     )
 }
 
+const ChatsRoute = () => <ChatsGate page={Chats} />
+const ChooseChatsRoute = () => <ChatsGate page={AddChats} choosing />
+
 export function App() {
     return (
         <Router root={Shell}>
             <Route path="/" component={Home} />
             <Route path="/signin" component={SignIn} />
-            <Route path="/chats" component={Chats} />
+            <Route path="/chats" component={ChatsRoute} />
             <Route path="/folder/:id" component={Folder} />
             <Route path="/chat/:chatId" component={Chat} />
             <Route path="/chat/:chatId/info" component={ChatInfo} />
             <Route path="/search" component={Search} />
             <Route path="/open" component={OpenLink} />
             <Route path="/recent" component={Recent} />
-            <Route path="/added-chats" component={AddChats} />
+            <Route path="/added-chats" component={ChooseChatsRoute} />
             <Route path="/setup/chats" component={SetupChats} />
             <Route path="/video/:chatId/:messageId" component={Detail} />
             <Route path="/watch/:chatId/:messageId" component={Watch} />

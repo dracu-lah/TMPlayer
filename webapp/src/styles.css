@@ -430,7 +430,7 @@ input:not([type=range]):not([type=radio]):not([type=checkbox]):focus { border-co
 @media (max-height: 500px) and (orientation: landscape) {
   .nav { bottom: calc(10px + env(safe-area-inset-bottom)); }
   .nav-cells { --cell-w: 44px; --cell-h: 44px; }
-  .nav-pill { flex: 0 0 auto; width: calc(5 * 44px + 4 * 4px + 18px); --cell-h: 44px; padding: 6px; }
+  .nav-pill { flex: 0 0 auto; width: calc(var(--n) * 44px + (var(--n) - 1) * 4px + 18px); --cell-h: 44px; padding: 6px; }
   .nav-pill .nav-highlight { inset-inline-start: 6px; top: 6px; width: calc((100% - 12px - (var(--n) - 1) * var(--gap)) / var(--n)); }
   .nav-label { display: none; }
   .page { --clearance: calc(72px + env(safe-area-inset-bottom)); }
