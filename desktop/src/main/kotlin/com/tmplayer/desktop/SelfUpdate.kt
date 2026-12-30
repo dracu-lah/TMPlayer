@@ -5,6 +5,7 @@ import com.tmplayer.data.ReleaseVersion
 import com.tmplayer.data.UpdateFeed
 import com.tmplayer.data.UpdateWords
 import com.tmplayer.desktop.os.ChildEnvironment
+import com.tmplayer.desktop.os.ClassArchive
 import com.tmplayer.desktop.os.OsInfo
 import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Translator
@@ -231,19 +232,7 @@ class SelfUpdate(
         val fresh = staged.listFiles()?.singleOrNull { it.isDirectory } ?: error(L.updateBadZip)
         val old = File(parent, current.name + ".old")
         val script = File(workDir, "update.ps1")
-        script.writeText(
-            """
-            |${'$'}ErrorActionPreference = 'Stop'
-            |Wait-Process -Id ${OsInfo.pid} -Timeout 60 -ErrorAction SilentlyContinue
-            |Start-Sleep -Milliseconds 500
-            |if (Test-Path '${psQuote(old.absolutePath)}') { Remove-Item -Recurse -Force '${psQuote(old.absolutePath)}' }
-            |Rename-Item '${psQuote(current.absolutePath)}' '${psQuote(old.name)}'
-            |Move-Item '${psQuote(fresh.absolutePath)}' '${psQuote(current.absolutePath)}'
-            |Remove-Item -Recurse -Force '${psQuote(staged.absolutePath)}' -ErrorAction SilentlyContinue
-            |Remove-Item -Recurse -Force '${psQuote(old.absolutePath)}' -ErrorAction SilentlyContinue
-            |Start-Process '${psQuote(File(current, exe.name).absolutePath)}'
-            |""".trimMargin(),
-        )
+        script.writeText(portableScript(OsInfo.pid, current, old, fresh, staged, exe.name))
         pendingHelper = powershell(script)
     }
 
@@ -338,7 +327,7 @@ class SelfUpdate(
     /** Starts this app again once the current process is gone (Linux; Windows uses its script). */
     private fun relaunchCommand(): List<String>? {
         if (!OsInfo.isLinux) return null
-        val target = appImage ?: appLauncher()?.absolutePath ?: return null
+        val target = appImage ?: appLauncher()?.let { ClassArchive.starter(it.absolutePath) } ?: return null
         return relaunch(OsInfo.pid, target)
     }
 
@@ -443,6 +432,23 @@ class SelfUpdate(
             val base = dir.absoluteFile.normalize().path
             return path.equals(base, ignoreCase = true) || path.startsWith(base + File.separator, ignoreCase = true)
         }
+
+        /**
+         * The portable zip's swap: waits for this process, puts [fresh] where [current] was and
+         * starts it there, in its own folder, which the class archive's names are relative to.
+         */
+        internal fun portableScript(pid: Long, current: File, old: File, fresh: File, staged: File, exe: String): String =
+            """
+            |${'$'}ErrorActionPreference = 'Stop'
+            |Wait-Process -Id $pid -Timeout 60 -ErrorAction SilentlyContinue
+            |Start-Sleep -Milliseconds 500
+            |if (Test-Path '${psQuote(old.absolutePath)}') { Remove-Item -Recurse -Force '${psQuote(old.absolutePath)}' }
+            |Rename-Item '${psQuote(current.absolutePath)}' '${psQuote(old.name)}'
+            |Move-Item '${psQuote(fresh.absolutePath)}' '${psQuote(current.absolutePath)}'
+            |Remove-Item -Recurse -Force '${psQuote(staged.absolutePath)}' -ErrorAction SilentlyContinue
+            |Remove-Item -Recurse -Force '${psQuote(old.absolutePath)}' -ErrorAction SilentlyContinue
+            |Start-Process '${psQuote(File(current, exe).absolutePath)}' -WorkingDirectory '${psQuote(current.absolutePath)}'
+            |""".trimMargin()
 
         /** `msi-update.ps1` with this update's values filled in. */
         internal fun msiScript(pid: Long, msi: File, exe: File, installDir: File, root: File, version: String): String {

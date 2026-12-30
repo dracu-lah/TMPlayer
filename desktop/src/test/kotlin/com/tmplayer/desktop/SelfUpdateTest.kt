@@ -221,6 +221,18 @@ class SelfUpdateTest {
     }
 
     @Test
+    fun `the zip update starts the new app in its own folder, spaces and quotes kept`() {
+        val current = File("/home/O'Brien/My Apps/TMPlayer")
+        val script = SelfUpdate.portableScript(
+            7, current, File("$current.old"), File("$current.new/TMPlayer"), File("$current.new"), "TMPlayer.exe",
+        )
+        val folder = current.absolutePath.replace("'", "''")
+        val last = script.trim().lines().last()
+        assertEquals("Start-Process '${File(folder, "TMPlayer.exe").path}' -WorkingDirectory '$folder'", last)
+        assertTrue(script.contains("Wait-Process -Id 7 "))
+    }
+
+    @Test
     fun `this build's installer version is the release numbering's`() {
         // desktop/build.gradle.kts writes the MSI and macOS version itself; it must agree with
         // ReleaseVersion, which the msi update script and the tests rely on.

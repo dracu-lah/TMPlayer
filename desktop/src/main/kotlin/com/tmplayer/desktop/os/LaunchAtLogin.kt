@@ -38,7 +38,9 @@ class LaunchAtLogin(
     fun state(): State {
         val self = selfCommand() ?: return State.Unavailable
         val entry = runCatching { backend.read() }.getOrNull() ?: return State.Off
-        return if (sameCommand(entry, self)) State.On else State.OtherCopy
+        // An entry an older version wrote names the launcher, not its start script: this copy still.
+        val own = sameCommand(entry, self) || sameCommand(ClassArchive.starter(entry), self)
+        return if (own) State.On else State.OtherCopy
     }
 
     /**
@@ -89,7 +91,7 @@ class LaunchAtLogin(
         ): String? {
             if (env["FLATPAK_ID"] != null || env["SNAP"] != null) return null
             env["APPIMAGE"]?.takeIf { it.isNotBlank() && File(it).isFile }?.let { return it }
-            return property("jpackage.app-path")?.takeIf { it.isNotBlank() && File(it).isFile }
+            return property("jpackage.app-path")?.takeIf { it.isNotBlank() && File(it).isFile }?.let(ClassArchive::starter)
         }
 
         /** For this OS, with the real places. */

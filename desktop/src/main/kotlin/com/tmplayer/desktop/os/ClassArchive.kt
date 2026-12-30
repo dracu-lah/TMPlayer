@@ -24,6 +24,16 @@ object ClassArchive {
     val training: Boolean get() = trainingMs != null
 
     /**
+     * What starts this copy again: the tarball's and the AUR package's start script where it lies
+     * beside [launcher], so that the new start has the archive too, else [launcher] itself.
+     */
+    fun starter(launcher: String): String =
+        File(File(launcher).parentFile, START_SCRIPT).takeIf { it.isFile && it.canExecute() }?.path ?: launcher
+
+    /** Written by desktop/packaging/linux/package.sh. */
+    private const val START_SCRIPT = "tmplayer-start"
+
+    /**
      * For the self-test: whether the archive beside the jars is in use, from the process's memory
      * map. Null where there is no archive, or no map to read (Windows and macOS).
      */
