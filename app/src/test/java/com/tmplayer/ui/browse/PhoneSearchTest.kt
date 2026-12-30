@@ -93,6 +93,7 @@ class PhoneSearchTest {
     @After
     fun tearDown() {
         Motion.reduced = false
+        IdleRows.forget()
     }
 
     /** The soft keyboard as the page asks for it: how often it was raised and how often put away. */
@@ -110,6 +111,7 @@ class PhoneSearchTest {
         continuing: List<com.tmplayer.data.ResumeRecord> = emptyList(),
         found: GlobalSearchState? = null,
         held: MutableList<Any> = mutableListOf(),
+        up: androidx.compose.runtime.State<Boolean> = mutableStateOf(true),
     ) {
         Motion.reduced = true
         words = start
@@ -119,7 +121,7 @@ class PhoneSearchTest {
                 var text by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
                 // The words as the page reads them, so the test can see what Back did to the field.
                 androidx.compose.runtime.SideEffect { words = text.text }
-                PhoneSearchScreen(
+                if (up.value) PhoneSearchScreen(
                     state = (found ?: GlobalSearchState()).copy(query = GlobalSearch.parse(text.text)),
                     text = text,
                     onText = { text = it },
@@ -238,6 +240,7 @@ class PhoneSearchTest {
             com.tmplayer.online.KnownMedia.note(listOf(film))
             val held = mutableListOf<Any>()
             open("", held = held)
+            awaitIdleRows()
             val card = rule.onAllNodes(
                 androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("search-browse-recent"))
                     .and(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)),
@@ -258,11 +261,88 @@ class PhoneSearchTest {
             rule.onNodeWithTag("search-browse-recent").assertDoesNotExist()
             // Home's rows load after the page opened (T3.52): the same page shows them, no reopening.
             rule.runOnUiThread { com.tmplayer.online.KnownMedia.note(listOf(video(1, "Harbour.2020.1080p.mkv"))) }
-            rule.waitForIdle()
+            awaitIdleRows()
             rule.onNodeWithTag("search-browse-recent").assertExists()
         } finally {
             com.tmplayer.online.KnownMedia.clear()
         }
+    }
+
+    private fun awaitIdleRows() = rule.waitUntil(10_000) {
+        rule.onAllNodes(androidx.compose.ui.test.hasTestTag("search-browse-recent")).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    /** Holds the rows' reading back until [run]. */
+    private class Held : kotlinx.coroutines.CoroutineDispatcher() {
+        private val queue = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+            queue.add(block)
+        }
+        fun run() {
+            while (true) (queue.poll() ?: return).run()
+        }
+    }
+
+    private fun release(held: Held) {
+        rule.waitForIdle()
+        rule.runOnUiThread { held.run() }
+        rule.waitForIdle()
+    }
+
+    private fun withIdleRows(test: (Held) -> Unit) {
+        val held = Held()
+        com.tmplayer.online.KnownMedia.clear()
+        IdleRows.forget()
+        IdleRows.dispatcher = held
+        try {
+            com.tmplayer.online.KnownMedia.note(listOf(video(1, "Harbour.2020.1080p.mkv")))
+            test(held)
+        } finally {
+            com.tmplayer.data.ChatGate.set(null)
+            com.tmplayer.online.KnownMedia.clear()
+        }
+    }
+
+    @Test
+    fun `the page is up before the idle rows are read`() = withIdleRows { held ->
+        open("")
+        rule.onNodeWithText("harbour lights").assertIsDisplayed()
+        rule.onNodeWithTag("search-browse-recent").assertDoesNotExist()
+        release(held)
+        rule.onNodeWithTag("search-browse-recent").assertExists()
+    }
+
+    @Test
+    fun `a second opening with the same videos shows the kept rows and reads nothing`() = withIdleRows { held ->
+        val up = mutableStateOf(true)
+        open("", up = up)
+        release(held)
+        assertEquals(1, IdleRows.reads)
+        up.value = false
+        rule.waitForIdle()
+        up.value = true
+        rule.waitForIdle()
+        rule.onNodeWithTag("search-browse-recent").assertExists()
+        release(held)
+        assertEquals(1, IdleRows.reads)
+    }
+
+    @Test
+    fun `the kids lock drops the kept rows before the new ones are read`() = withIdleRows { held ->
+        val up = mutableStateOf(true)
+        open("", up = up)
+        release(held)
+        rule.onNodeWithTag("search-browse-recent").assertExists()
+        rule.runOnUiThread { com.tmplayer.data.ChatGate.set(setOf(99L)) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("search-browse-recent").assertDoesNotExist()
+        up.value = false
+        rule.waitForIdle()
+        up.value = true
+        rule.waitForIdle()
+        rule.onNodeWithTag("search-browse-recent").assertDoesNotExist()
+        release(held)
+        rule.onNodeWithTag("search-browse-recent").assertDoesNotExist()
     }
 
     @Test
