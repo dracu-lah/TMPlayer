@@ -807,7 +807,7 @@ private val PANE_GAP = 24.dp
 private val PAGE_MAX = 760.dp
 
 /** A PIN being set, changed or removed from the App lock page. See the phone's `PinFlow`. */
-internal enum class DesktopPinFlow { Set, SetForKids, ChangeCheck, ChangeChoose, Remove }
+internal enum class DesktopPinFlow { Set, SetForKids, SetForChats, ChangeCheck, ChangeChoose, Remove }
 
 /**
  * The pad for [flow], in the page's place: Cancel and Esc go back to the page.
@@ -842,10 +842,11 @@ private fun PinFlowPad(
                         toast(s.lockPinRemovedToast, ToastKind.Success)
                     }
                 }
-                DesktopPinFlow.Set, DesktopPinFlow.ChangeChoose, DesktopPinFlow.SetForKids -> {
+                DesktopPinFlow.Set, DesktopPinFlow.ChangeChoose, DesktopPinFlow.SetForKids, DesktopPinFlow.SetForChats -> {
                     onNext(null)
                     scope.launch {
                         settings.setPin(pin)
+                        if (flow == DesktopPinFlow.SetForChats) settings.setChatsTab(com.tmplayer.data.ChatsTab.Pin)
                         if (flow == DesktopPinFlow.SetForKids) {
                             settings.setKidsLock(true)
                             if (appLock.kidsChats.isEmpty()) onKidsChats()

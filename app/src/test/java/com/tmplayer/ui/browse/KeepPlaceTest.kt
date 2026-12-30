@@ -157,7 +157,7 @@ class KeepPlaceTest {
                                         .focusable(),
                                 )
                             }
-                            item { KeepPlaceCard(onYes = yes, onNotNow = no, start = 16.dp, end = 16.dp) }
+                            item { KeepPlaceCard(onYes = yes, onNotNow = no, start = 16.dp, end = 16.dp, offerGate = com.tmplayer.ui.lock.KidsPinGate()) }
                         }
                     }
                 }
@@ -236,7 +236,7 @@ class KeepPlaceTest {
                         item {
                             Box(Modifier.size(120.dp).background(Tone.surface).focusRequester(above).testTag("last-row").focusable())
                         }
-                        if (state.visible) item { KeepPlaceCard(onYes = state::yes, onNotNow = state::notNow, start = 16.dp, end = 16.dp) }
+                        if (state.visible) item { KeepPlaceCard(onYes = state::yes, onNotNow = state::notNow, start = 16.dp, end = 16.dp, offerGate = com.tmplayer.ui.lock.KidsPinGate()) }
                     }
                 }
             }
@@ -300,7 +300,7 @@ class KeepPlaceTest {
     fun `composed for less than a second is not seen`() {
         var seen = 0
         rule.mainClock.autoAdvance = false
-        rule.setContent { TMPlayerTheme { KeepPlaceCard(onYes = {}, onNotNow = {}, start = 16.dp, end = 16.dp, onSeen = { seen++ }) } }
+        rule.setContent { TMPlayerTheme { KeepPlaceCard(onYes = {}, onNotNow = {}, start = 16.dp, end = 16.dp, onSeen = { seen++ }, offerGate = com.tmplayer.ui.lock.KidsPinGate()) } }
         rule.mainClock.advanceTimeBy(600)
         assertEquals(0, seen)
         rule.mainClock.advanceTimeBy(800)
@@ -313,7 +313,7 @@ class KeepPlaceTest {
         var used = 0
         val offer = com.tmplayer.data.SyncChats(all = false, ids = listOf(1L, 2L), at = 1L, device = "Living room TV")
         rule.setContent {
-            TMPlayerTheme { KeepPlaceCard(onYes = {}, onNotNow = {}, start = 16.dp, end = 16.dp, found = true, offer = offer, onUseOffer = { used++ }) }
+            TMPlayerTheme { KeepPlaceCard(onYes = {}, onNotNow = {}, start = 16.dp, end = 16.dp, found = true, offer = offer, onUseOffer = { used++ }, offerGate = com.tmplayer.ui.lock.KidsPinGate().apply { settle(com.tmplayer.data.AppLockSettings()) }) }
         }
         rule.onNodeWithText("Your other device already syncs. Use it here?").assertExists()
         rule.onNode(hasText("Use the 2 chats from Living room TV", substring = true) and hasClickAction()).performClick()
@@ -321,6 +321,36 @@ class KeepPlaceTest {
     }
 
     /** One look per device: none on mobile data, none without an answer, and the answer is kept. */
+    @Test
+    fun `taking the other device's chats waits for a set PIN, and Cancel keeps the card`() {
+        runBlocking { settings.setPin("1234") }
+        try {
+            var used = 0
+            val offer = com.tmplayer.data.SyncChats(all = false, ids = listOf(1L, 2L), at = 1L, device = "Living room TV")
+            rule.setContent {
+                TMPlayerTheme {
+                    val gate = com.tmplayer.ui.lock.rememberKidsPinGate(settings)
+                    KidsPinWindow(gate, settings)
+                    KeepPlaceCard(onYes = {}, onNotNow = {}, start = 16.dp, end = 16.dp, found = true, offer = offer, onUseOffer = { used++ }, offerGate = gate)
+                }
+            }
+            rule.waitForIdle()
+            val row = com.tmplayer.i18n.L.syncplaceOfferChats(2, "Living room TV")
+            rule.onNode(hasText(row, substring = true) and hasClickAction()).performClick()
+            rule.waitUntil(WRITE_MS) { rule.onAllNodesWithText(com.tmplayer.i18n.L.lockEnterPin).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText(com.tmplayer.i18n.L.commonCancel).performClick()
+            rule.waitForIdle()
+            rule.onNodeWithText(com.tmplayer.i18n.L.syncplaceCardFoundTitle).assertExists()
+            assertEquals(0, used)
+            rule.onNode(hasText(row, substring = true) and hasClickAction()).performClick()
+            rule.waitUntil(WRITE_MS) { rule.onAllNodesWithText(com.tmplayer.i18n.L.lockEnterPin).fetchSemanticsNodes().isNotEmpty() }
+            for (digit in "1234") rule.onNodeWithText(digit.toString()).performClick()
+            rule.waitUntil(WRITE_MS) { used == 1 }
+        } finally {
+            runBlocking { settings.removePin() }
+        }
+    }
+
     @Test
     fun `the other device is looked for once`() = runBlocking {
         var looks = 0

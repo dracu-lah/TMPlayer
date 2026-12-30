@@ -229,7 +229,11 @@ fun HomeEditHost(
                                 if (onHome) offerUndo(s.homeRowRemoved(tile.title)) { settings.setHomeFolder(tile.id, true) }
                             }
                         }
-                        line(s.pickerChooseChats) { guard { AddChatsRequest.ask() } }
+                        // No guard here: the picker asks for the PIN itself.
+                        line(s.pickerChooseChats) {
+                            edit.menu = null
+                            AddChatsRequest.ask()
+                        }
                         line(s.foldersOpenHere) { guard { scope.launch { settings.setOpenOn(tile.id) } } }
                         line(s.foldersHide) {
                             guard {

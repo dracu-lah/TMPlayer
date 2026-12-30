@@ -143,7 +143,7 @@ internal fun SignOutDialog(state: ShellState, onDismiss: () -> Unit, name: Strin
                 java.awt.EventQueue.invokeLater {
                     state.signingOut = false
                     if (result is com.tmplayer.data.SignOutResult.SignedOut) {
-                        state.showChats(com.tmplayer.ui.browse.BrowseSection.of(com.tmplayer.ui.browse.BrowseTab.Chats))
+                        state.showChatsUnasked()
                     }
                     onDismiss()
                 }
@@ -154,7 +154,7 @@ internal fun SignOutDialog(state: ShellState, onDismiss: () -> Unit, name: Strin
             try {
                 signOut(settings, deleteDownloads, state.watched, state.bookmarks)
                 withContext(Dispatchers.Main) {
-                    state.showChats(com.tmplayer.ui.browse.BrowseSection.of(com.tmplayer.ui.browse.BrowseTab.Chats))
+                    state.showChatsUnasked()
                 }
                 Td.logOut()
             } finally {

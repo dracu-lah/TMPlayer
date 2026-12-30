@@ -128,6 +128,29 @@ class BooksMatchStoresTest {
     }
 
     @Test
+    fun `the Chats tab is one value in both stores`() = runBlocking {
+        val file = WatchedStore.openDataStore(dir.resolve("settings-chats-tab.preferences_pb"))
+        val store = SettingsStore(file)
+        val kv = DataStoreKeyValueStore(file)
+        val book = SettingsBook(kv)
+
+        book.setPin("1234")
+        book.setChatsTab(ChatsTab.Pin)
+        assertEquals(ChatsTab.Pin, store.appLock.first().chatsTab)
+        book.removePin()
+        assertEquals(ChatsTab.Shown, store.appLock.first().chatsTab)
+        store.setPin("1234")
+        assertEquals(ChatsTab.Shown, book.appLock.first().chatsTab)
+
+        store.setChatsTab(ChatsTab.Hidden)
+        book.removePin()
+        assertEquals(ChatsTab.Hidden, book.appLock.first().chatsTab)
+        kv.edit { it[ChatsTab.KEY] = "nonsense" }
+        assertEquals(ChatsTab.Shown, store.appLock.first().chatsTab)
+        assertEquals(ChatsTab.Shown, book.appLock.first().chatsTab)
+    }
+
+    @Test
     fun `the settings book and the settings store read each other`() = runBlocking {
         val file = WatchedStore.openDataStore(dir.resolve("settings.preferences_pb"))
         val store = SettingsStore(file)

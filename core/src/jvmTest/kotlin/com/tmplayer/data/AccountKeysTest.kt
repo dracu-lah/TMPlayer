@@ -42,6 +42,7 @@ class AccountKeysTest {
     fun `a device key that starts like an account prefix stays the device's`() {
         assertFalse(AccountKeys.isAccount("audio_passthrough"))
         assertFalse(AccountKeys.isAccount("rewind_on_resume_ms"))
+        assertFalse("the Chats tab is the device's, as the PIN is", AccountKeys.isAccount(ChatsTab.KEY))
         assertTrue(AccountKeys.isAccount("resume_12_34"))
         assertTrue(AccountKeys.isAccount("resume_sync_file"))
         assertTrue(AccountKeys.isAccount("vsort_-1001"))

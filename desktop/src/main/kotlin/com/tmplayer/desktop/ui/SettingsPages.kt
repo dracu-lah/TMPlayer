@@ -750,6 +750,18 @@ internal fun PrivacyRows(state: ShellState, onPin: (DesktopPinFlow) -> Unit, onK
         }
     }
     Action(s.lockAllowedChats, s.lockAllowedChatsDetail(count = appLock.kidsChats.size), TmIcons.List) { onKidsChats() }
+    Group(com.tmplayer.ui.lock.ChatsTabWords.title)
+    com.tmplayer.ui.lock.ChatsTabRow(
+        modifier = Modifier.seekable(com.tmplayer.ui.lock.ChatsTabWords.title),
+        chosen = appLock.chatsTab,
+        onPick = { tab ->
+            if (tab == com.tmplayer.data.ChatsTab.Pin && !appLock.pinSet) {
+                onPin(DesktopPinFlow.SetForChats)
+            } else {
+                scope.launch { settings.setChatsTab(tab) }
+            }
+        },
+    )
     // 18+ videos stay blurred unless this is on AND Telegram's own account allows it (LG7); disabled with the reason when the account decides.
     val showSensitive by settings.showSensitive.collectAsState(initial = false)
     val locked = com.tmplayer.ui.components.SensitiveGate.accountLocked
@@ -978,7 +990,7 @@ internal fun ProfileRows(state: ShellState) {
                 flow?.removeAll(deleteDownloads = false) { result ->
                     if (result is com.tmplayer.data.SignOutResult.SignedOut) {
                         java.awt.EventQueue.invokeLater {
-                            state.showChats(com.tmplayer.ui.browse.BrowseSection.of(com.tmplayer.ui.browse.BrowseTab.Chats))
+                            state.showChatsUnasked()
                         }
                     }
                 }

@@ -422,6 +422,8 @@ internal fun HomeRowsView(
     // "Keep my place on all my devices?", asked under Continue watching (FQ12).
     val toast = com.tmplayer.ui.components.rememberToast()
     val keepPlace = com.tmplayer.ui.browse.rememberKeepPlaceCardState(state.settings, eligible = rows.isNotEmpty() && rowsReady, say = toast)
+    val offerGate = com.tmplayer.ui.lock.rememberKidsPinGate(state.settings)
+    KidsPinDialog(offerGate, state.settings)
     // The slim sponsor card under Continue watching, else under the first row (place 2, S4a): let in
     // by the shared rule once Home has rows (after 3 days of use, one ask a week at most), it counts
     // as that week's ask. It waits while "Keep my place" is asked, so a visit never has two questions.
@@ -677,7 +679,7 @@ internal fun HomeRowsView(
                                 com.tmplayer.ui.browse.KeepPlaceCard(
                                     onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = side, end = side,
                                     modifier = Modifier.padding(top = 16.dp), found = keepPlace.found, offer = keepPlace.offer,
-                                    onUseOffer = keepPlace::useOffer, onSeen = keepPlace::shown,
+                                    onUseOffer = keepPlace::useOffer, offerGate = offerGate, onSeen = keepPlace::shown,
                                 )
                             }
                             if (sponsorCard && sponsor != null && row.key == sponsorUnder) {
@@ -703,7 +705,7 @@ internal fun HomeRowsView(
                             com.tmplayer.ui.browse.KeepPlaceCard(
                                 onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = side, end = side,
                                 modifier = Modifier.padding(top = 16.dp), found = keepPlace.found, offer = keepPlace.offer,
-                                onUseOffer = keepPlace::useOffer, onSeen = keepPlace::shown,
+                                onUseOffer = keepPlace::useOffer, offerGate = offerGate, onSeen = keepPlace::shown,
                             )
                         }
                     }

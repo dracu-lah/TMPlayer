@@ -679,8 +679,10 @@ internal fun BrowseScreen(
         if (before != null && (before.isHome || before.onChatsPage)) openedFrom = sectionSeen
         sectionSeen = key
     }
+    // Once the visit to Chats is over, Back from a list opened there goes Home rather than asking again.
+    val chatsOpen = LocalChatsAccess.current.open
     BackHandler(enabled = isTouch() && !tab.isHome) {
-        val back = if (tab.onChatsPage) null else BrowseSection.decode(openedFrom)
+        val back = if (tab.onChatsPage) null else BrowseSection.decode(openedFrom)?.takeIf { chatsOpen || !it.onChatsPage }
         onPickTab(back ?: BrowseSection.of(BrowseTab.Home))
         query = ""
     }
@@ -1352,6 +1354,8 @@ private fun BrowseTv(
     var tvBarHasFocus by tvBarFocus
     // The search across every chat: the bar's Search, and the remote's search key.
     var tvSearchOpen by rememberSaveable { mutableStateOf(false) }
+    // The Search page ends a visit to Chats.
+    LaunchedEffect(tvSearchOpen) { if (tvSearchOpen) com.tmplayer.data.ChatsUnlock.lock() }
     // Away for more than two minutes, or restored into a new process: the search page is shut.
     SearchFreshness {
         tvSearchOpen = false
@@ -1408,12 +1412,13 @@ private fun BrowseTv(
     // Back from Settings (to the account picture, whose menu opened it) or Downloads, or a tab
     // picked on Downloads' bar: the remote stays on the bar, held there against the page
     // taking focus as it loads, until a key is pressed.
+    val chatsInBar = LocalChatsAccess.current.inBar
     val pressedSinceArrival = remember { booleanArrayOf(false) }
     LaunchedEffect(returnToRail) {
         if (returnToRail == null) return@LaunchedEffect
         val landing = when (returnToRail) {
             RailReturn.Profile -> profileFocus
-            RailReturn.ChooseChats -> chooseChatsFocus
+            RailReturn.ChooseChats -> if (tab.onChatsPage && chatsInBar) chooseChatsFocus else barFocus
             else -> barFocus
         }
         repeat(RETURN_HOLD_FRAMES) {
@@ -1662,6 +1667,28 @@ private fun BrowseDetailPanels(panels: BrowsePanels, menus: BrowseMenus) {
     }
 }
 
+/** The pad for what [gate] holds, in a window of its own. */
+@Composable
+internal fun KidsPinWindow(gate: com.tmplayer.ui.lock.KidsPinGate, settings: SettingsStore) {
+    if (gate.asking) {
+        com.tmplayer.ui.components.FloatingWindow(onDismiss = gate::drop) {
+            com.tmplayer.ui.lock.KidsPinPad(gate, settings, Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** "Add folder", behind the gate for chat changes. */
+@Composable
+internal fun rememberGatedFolderAdd(
+    settings: SettingsStore,
+    say: (String) -> Unit,
+    add: (FolderNoneAdded) -> Unit = { addWholeFolder(settings, it, say) },
+): (FolderNoneAdded) -> Unit {
+    val gate = com.tmplayer.ui.lock.rememberKidsPinGate(settings, chats = com.tmplayer.data.ChatsUnlock.unlocked)
+    KidsPinWindow(gate, settings)
+    return { folder -> gate.run { add(folder) } }
+}
+
 /** A chat's menu, its report, and the question before every favourite is cleared. */
 @Composable
 internal fun BrowseChatMenus(
@@ -1674,13 +1701,10 @@ internal fun BrowseChatMenus(
     onClearFavorites: () -> Unit,
 ) {
     val s = LocalStrings.current
-    val pinGate = com.tmplayer.ui.lock.rememberKidsPinGate()
-    if (pinGate.pending != null) {
-        val context = LocalContext.current
-        com.tmplayer.ui.components.FloatingWindow(onDismiss = pinGate::drop) {
-            com.tmplayer.ui.lock.KidsPinPad(pinGate, remember { SettingsStore(context.applicationContext) }, Modifier.fillMaxSize())
-        }
-    }
+    val context = LocalContext.current
+    val settings = remember { SettingsStore(context.applicationContext) }
+    val pinGate = com.tmplayer.ui.lock.rememberKidsPinGate(settings, chats = com.tmplayer.data.ChatsUnlock.unlocked)
+    KidsPinWindow(pinGate, settings)
     menus.chatMenu?.let { chat ->
         val favorite = chat.id in favorites
         TvMenu(
@@ -3943,7 +3967,7 @@ private fun TouchChatRow(
 }
 
 @Composable
-private fun EmptyTab(
+internal fun EmptyTab(
     tab: BrowseSection,
     query: String,
     filter: ChatFilter = ChatFilter.All,
@@ -4008,16 +4032,18 @@ private fun EmptyTab(
     // Chats for every other tab that fills from them.
     val folderToast = com.tmplayer.ui.components.rememberToast()
     when (com.tmplayer.ui.browse.emptyTabNext(tab, query, filter, history, folderRead, noneAdded != null)) {
-        com.tmplayer.ui.browse.EmptyTabNext.AddFolder ->
+        com.tmplayer.ui.browse.EmptyTabNext.AddFolder -> {
+            val addFolder = rememberGatedFolderAdd(remember { SettingsStore(context.applicationContext) }, folderToast)
             BigEmpty(
                 message,
                 icon = icon,
                 takeFocus = takeFocus,
                 actionLabel = s.browseAddFolder,
-                onAction = { noneAdded?.let { addWholeFolder(SettingsStore(context), it, folderToast) } },
+                onAction = { noneAdded?.let(addFolder) },
                 secondLabel = s.pickerChooseChats,
                 onSecondAction = { AddChatsRequest.ask() },
             )
+        }
         com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats ->
             // The remote stays in the search field: a button that took it here closed the keyboard on
             // the letter that stopped matching.
@@ -4031,7 +4057,15 @@ private fun EmptyTab(
         com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain ->
             BigEmpty(message, icon = icon, takeFocus = takeFocus, actionLabel = s.commonTryAgain, onAction = onRetryFolders, actionIcon = TmIcons.Refresh)
         com.tmplayer.ui.browse.EmptyTabNext.GoToChats ->
-            BigEmpty(message, icon = icon, takeFocus = takeFocus, actionLabel = onGoToChats?.let { s.browseGoToChats }, onAction = onGoToChats)
+        {
+            // With the Chats tab hidden there is no Chats to go to: the way on is Choose chats.
+            val inBar = LocalChatsAccess.current.inBar
+            BigEmpty(
+                message, icon = icon, takeFocus = takeFocus,
+                actionLabel = onGoToChats?.let { if (inBar) s.browseGoToChats else s.pickerChooseChats },
+                onAction = onGoToChats?.let { go -> if (inBar) go else ({ AddChatsRequest.ask() }) },
+            )
+        }
         com.tmplayer.ui.browse.EmptyTabNext.None -> BigEmpty(message, icon = icon, takeFocus = takeFocus)
     }
 }

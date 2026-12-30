@@ -1303,8 +1303,8 @@ fun DownloadsScreen(
                     BigEmpty(
                         L.downloadsEmptyDownloaded(folder = LegacyDownloads.FOLDER),
                         icon = TmIcons.Download,
-                        actionLabel = onBrowse?.let { L.browseGoToChats },
-                        onAction = onBrowse,
+                        actionLabel = onBrowse?.let { browseLabel() },
+                        onAction = browseAction(onBrowse),
                         secondLabel = onDownloadSeason?.let { L.downloadsEmptySeason },
                         onSecondAction = onDownloadSeason,
                         linkLabel = openDownloadsFolder?.let { L.downloadsOpenFolder },
@@ -1436,8 +1436,8 @@ fun DownloadsScreen(
                         BigEmpty(
                             L.downloadsEmptyDownloading,
                             icon = TmIcons.Download,
-                            actionLabel = onBrowse?.let { L.browseGoToChats },
-                            onAction = onBrowse,
+                            actionLabel = onBrowse?.let { browseLabel() },
+                            onAction = browseAction(onBrowse),
                             secondLabel = onDownloadSeason?.let { L.downloadsEmptySeason },
                             onSecondAction = onDownloadSeason,
                             compact = true,
@@ -1476,8 +1476,8 @@ fun DownloadsScreen(
                     BigEmpty(
                         L.downloadsEmptyDownloaded(folder = LegacyDownloads.FOLDER),
                         icon = TmIcons.Download,
-                        actionLabel = onBrowse?.let { L.browseGoToChats },
-                        onAction = onBrowse,
+                        actionLabel = onBrowse?.let { browseLabel() },
+                        onAction = browseAction(onBrowse),
                         secondLabel = onDownloadSeason?.let { L.downloadsEmptySeason },
                         onSecondAction = onDownloadSeason,
                         compact = true,
@@ -3252,3 +3252,12 @@ private val CARD_PAD = 16.dp
 
 /** Where words outside a card start, on the line the words inside the cards start on. */
 private val TEXT_EDGE = CARD_EDGE + CARD_PAD
+
+/** The empty page's way on: the chats, or Choose chats while the Chats tab is hidden. */
+@Composable
+private fun browseLabel(): String =
+    if (com.tmplayer.ui.browse.LocalChatsAccess.current.inBar) L.browseGoToChats else L.pickerChooseChats
+
+@Composable
+private fun browseAction(onBrowse: (() -> Unit)?): (() -> Unit)? =
+    if (com.tmplayer.ui.browse.LocalChatsAccess.current.inBar) onBrowse else onBrowse?.let { { com.tmplayer.ui.browse.AddChatsRequest.ask() } }

@@ -204,6 +204,7 @@ internal fun PhoneBrowse(
     val asked by SearchRequest.pending.collectAsState()
     LaunchedEffect(asked) {
         val text = SearchRequest.take() ?: return@LaunchedEffect
+        com.tmplayer.data.ChatsUnlock.lock()
         search.setChatsFirst(false)
         searchText = TextFieldValue(text, TextRange(text.length))
         search.submit(text)
@@ -266,6 +267,7 @@ internal fun PhoneBrowse(
     val chatsSection = if (tab.onChatsPage) tab else chatsPageOf(lastChats)
     // The pager while it is on screen, for the bar's highlight to follow a swipe.
     val pagerRef = remember { mutableStateOf<PagerState?>(null) }
+    val chatsOpen = LocalChatsAccess.current.open
     val barPosition: (() -> Float)? = if (swipePage(tab) != null) {
         remember(pagerRef, swipePage(tab)) {
             {
@@ -282,6 +284,8 @@ internal fun PhoneBrowse(
     // The chats page's Unread and Archived chips narrow its search's videos, as on TV and desktop.
     LaunchedEffect(searchState.chip, chats) { search.setOnlyChats(searchState.chip?.let { com.tmplayer.ui.browse.chipChatsOf(it, chats) }) }
     val openSearch = {
+        // The Search page ends a visit to Chats; the Chats page's own search is part of it.
+        com.tmplayer.data.ChatsUnlock.lock()
         // Back with the last query, all of it selected, so typing replaces it and the arrow keeps it.
         // Global search from the bar clears any Chats-page scope.
         search.setChatsFirst(false)
@@ -439,6 +443,7 @@ internal fun PhoneBrowse(
                 HomeChatsPager(
                     tab = tab,
                     chats = chatsSection,
+                    chatsOpen = chatsOpen,
                     onSettle = { section -> if (section != tab) onPickTab(section) },
                     onState = { pagerRef.value = it },
                     page = frame,
@@ -501,10 +506,13 @@ private fun decodeFilters(raw: String): SavedSearchFilters? {
     }.getOrNull()
 }
 
-/** Which page of the Home and Chats pager [section] is: 0 for Home, 1 for Chats or a folder, null for neither. */
-internal fun swipePage(section: BrowseSection): Int? = when {
+/**
+ * Which page of the Home and Chats pager [section] is: 0 for Home, 1 for Chats or a folder, null for
+ * neither. With the Chats page not [chatsOpen] there is no page 1.
+ */
+internal fun swipePage(section: BrowseSection, chatsOpen: Boolean = true): Int? = when {
     section.isHome -> HOME_PAGE
-    section.onChatsPage -> CHATS_PAGE
+    section.onChatsPage && chatsOpen -> CHATS_PAGE
     else -> null
 }
 
@@ -534,13 +542,14 @@ internal fun chatsPageOf(lastChats: String): BrowseSection =
 private fun HomeChatsPager(
     tab: BrowseSection,
     chats: BrowseSection,
+    chatsOpen: Boolean,
     onSettle: (BrowseSection) -> Unit,
     onState: (PagerState?) -> Unit,
     page: @Composable (BrowseSection) -> Unit,
 ) {
     val reduced = rememberReducedMotion() || Motion.reduced
     val shownMotion = com.tmplayer.ui.theme.rememberMotion()
-    val pager = rememberPagerState(initialPage = swipePage(tab) ?: HOME_PAGE) { SWIPE_PAGE_COUNT }
+    val pager = rememberPagerState(initialPage = swipePage(tab) ?: HOME_PAGE) { if (chatsOpen) SWIPE_PAGE_COUNT else 1 }
     DisposableEffect(pager) {
         onState(pager)
         onDispose { onState(null) }

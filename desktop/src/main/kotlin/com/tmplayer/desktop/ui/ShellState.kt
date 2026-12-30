@@ -1,9 +1,14 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.ChatsTab
+import com.tmplayer.data.ChatsUnlock
+import com.tmplayer.data.ChatsWay
 import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.i18n.L
 import com.tmplayer.ui.browse.AddChatsState
 import com.tmplayer.ui.browse.HistoryTab
 import com.tmplayer.ui.browse.ChatSort
+import com.tmplayer.ui.browse.ChatsDoor
 import com.tmplayer.ui.browse.ChatFilter
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Stable
@@ -40,7 +45,6 @@ import com.tmplayer.desktop.DesktopServices
 import com.tmplayer.desktop.DesktopWatchCache
 import com.tmplayer.desktop.SelfUpdate
 import com.tmplayer.desktop.os.OsInfo
-import com.tmplayer.i18n.L
 import com.tmplayer.ui.browse.BrowseSection
 import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.browse.NavGroup
@@ -152,7 +156,9 @@ class ShellState(
 
     /** Closes the panel, back to the page it was opened over. */
     fun closeModal() {
-        if (destination.isModal) go(underlay)
+        if (!destination.isModal) return
+        // Once the visit to Chats ended, closing goes Home rather than asking again and again.
+        if (underlay == Destination.Chats && !chatsOpen()) enter(Destination.Home) else go(underlay)
     }
 
     /**
@@ -171,6 +177,83 @@ class ShellState(
      * other page forgets it, so Settings asks again next time.
      */
     var settingsUnlocked by mutableStateOf(false)
+
+    /**
+     * The Chats tab setting as the shell last read it; null until then, when the Chats page is not
+     * drawn ([ChatsTabPage]). The doors take an unread one as shown.
+     */
+    var chatsTabRead by mutableStateOf<ChatsTab?>(null)
+
+    /**
+     * The start after two crashes in a row, which is on Chats: a hidden tab counts as shown for
+     * that run, since Home would crash again. A PIN is still asked, on the page itself.
+     */
+    var chatsCrashRun by mutableStateOf(false)
+        private set
+
+    /** The Chats tab as it works in this window. */
+    val chatsTab: ChatsTab
+        get() = (chatsTabRead ?: ChatsTab.Shown).let { if (chatsCrashRun && it == ChatsTab.Hidden) ChatsTab.Shown else it }
+
+    val chatsInBar: Boolean get() = chatsTab != ChatsTab.Hidden
+
+    private fun chatsOpen(): Boolean = ChatsTab.way(chatsTab, ChatsUnlock.unlocked.value) == ChatsWay.Open
+
+    /** The way to the Chats page that waits for the PIN, over the page that is up. */
+    private val chatsDoor = ChatsDoor()
+
+    val chatsAsking: Boolean get() = chatsDoor.asking
+
+    fun passChatsAsk() = chatsDoor.pass()
+
+    fun dropChatsAsk() = chatsDoor.drop()
+
+    /** The one way to the Chats page: [show] runs at once, after the PIN, or Home takes its place. */
+    private fun toChats(show: () -> Unit) {
+        chatsDoor.mode = chatsTab
+        chatsDoor.open(away = { enter(Destination.Home) }, show = show)
+    }
+
+    /** The launch after a crash loop. */
+    fun openAfterCrashLoop() {
+        chatsCrashRun = true
+        enter(Destination.Chats)
+    }
+
+    /**
+     * A chat named from outside the Chats page (a notice, a show): over Chats while that page may
+     * be open, else over Home, and never a pad. With no chat, the same page alone.
+     */
+    fun openChatFromAway(chat: ChatSummary?) {
+        enter(if (chatsOpen()) Destination.Chats else Destination.Home)
+        if (chat != null) openChat(chat)
+    }
+
+    /** The Chats page where it needs no PIN, else Home: for what moves the window by itself. */
+    fun showChatsUnasked() {
+        if (chatsOpen()) chatSection = BrowseSection.of(BrowseTab.Chats)
+        enter(if (chatsOpen()) Destination.Chats else Destination.Home)
+    }
+
+    /** An empty page's "Go to Chats", which is "Choose chats" while the tab is hidden. */
+    val goToChatsLabel: String get() = if (chatsInBar) L.browseGoToChats else L.pickerChooseChats
+
+    fun goToChats() {
+        if (chatsInBar) showChats(BrowseSection.of(BrowseTab.Chats)) else chooseChats()
+    }
+
+    /**
+     * A Chats page that may no longer be open (the window was put away, the setting changed) gives
+     * way to Home, under a chat or a panel too; what lies over it stays.
+     */
+    fun leaveClosedChats() {
+        if (chatsTabRead == null) return
+        val way = ChatsTab.way(chatsTab, ChatsUnlock.unlocked.value)
+        // The crash loop's page asks for the PIN itself.
+        if (way == ChatsWay.Open || chatsCrashRun && way == ChatsWay.Ask) return
+        if (destination == Destination.Chats) destination = Destination.Home
+        if (underlay == Destination.Chats) underlay = Destination.Home
+    }
 
     /** A sign out runs (SEC-08): both sign out hosts, the menu's and Settings' page, ask nothing more until it ends. */
     var signingOut by mutableStateOf(false)
@@ -242,8 +325,10 @@ class ShellState(
     /** The chat list, showing [section]. Saved Messages opens as the chat itself. */
     fun showChats(section: BrowseSection) {
         val show = {
-            chatSection = section
-            go(Destination.Chats)
+            toChats {
+                chatSection = section
+                enter(Destination.Chats)
+            }
         }
         if (section == SAVED) openSavedMessages(show) else show()
     }
@@ -435,6 +520,11 @@ class ShellState(
     }
 
     fun go(to: Destination) {
+        if (to == Destination.Chats) toChats { enter(to) } else enter(to)
+    }
+
+    private fun enter(to: Destination) {
+        chatsDoor.drop()
         openChat = null
         chatToRefocus = null
         folderPage = null
@@ -444,6 +534,8 @@ class ShellState(
         // A panel opened from another panel (Settings to Downloads) keeps the page under both.
         if (to.isModal && !destination.isModal) underlay = destination
         destination = to
+        // A chat and a panel over Chats belong to the visit; any other page ends it.
+        if (to != Destination.Chats && !(to.isModal && underlay == Destination.Chats)) ChatsUnlock.lock()
     }
 
     /** The Telegram folder whose page lies over the destination it was opened from; a chat opened from it lies over it. */
@@ -466,9 +558,12 @@ class ShellState(
 
     /** The Chats page on a folder's chats. */
     fun showFolderChats(folderId: Int) {
-        chatFilter = ChatFilter.All
-        chatFolder = folderId
-        showChats(BrowseSection.of(BrowseTab.Chats))
+        toChats {
+            chatFilter = ChatFilter.All
+            chatFolder = folderId
+            chatSection = BrowseSection.of(BrowseTab.Chats)
+            enter(Destination.Chats)
+        }
     }
 
     fun openChat(chat: ChatSummary) {
@@ -821,7 +916,7 @@ class ShellState(
                 true
             }
             command && event.key == Key.Two -> {
-                if (destination != Destination.Chats || openChat != null || folderPage != null) {
+                if (chatsInBar && (destination != Destination.Chats || openChat != null || folderPage != null)) {
                     showChats(if (chatSection.onChatsPage) chatSection else BrowseSection.of(BrowseTab.Chats))
                 }
                 true

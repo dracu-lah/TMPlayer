@@ -219,6 +219,8 @@ internal fun TvTopBar(
     downloadsShown: Boolean = false,
 ) {
     val s = LocalStrings.current
+    // A hidden Chats tab takes Choose chats with it.
+    val chats = LocalChatsAccess.current.inBar
     var profileOpen by remember { mutableStateOf(false) }
     // Menu from a place with no item action: the activity asks, the bar opens the menu.
     LaunchedEffect(Unit) { TvBarSignals.accountMenuAsked.collect { profileOpen = true } }
@@ -249,12 +251,12 @@ internal fun TvTopBar(
     val ownProfileFocus = remember { FocusRequester() }
     val downloadsFocus = remember { FocusRequester() }
     // Which item the shared requester sits on; every other one keeps its own.
-    val target = if (searchOpen) null else current
+    val target = if (searchOpen) null else current?.takeUnless { it == TvBarTab.Chats && !chats }
     fun focusOf(tab: TvBarTab, own: FocusRequester) = if (target == tab) currentFocus else own
     val searchRequester = if (searchOpen) currentFocus else searchFocus
     // Downloads is a page with a tab of its own, so it is not the picture's page (History and Favourites are).
     val onDownloads = downloadsShown && !searchOpen
-    val profileRequester = if (!searchOpen && current == null && !onDownloads) currentFocus else ownProfileFocus
+    val profileRequester = if (!searchOpen && target == null && !onDownloads) currentFocus else ownProfileFocus
     val downloadsRequester = if (onDownloads) currentFocus else downloadsFocus
 
     Box(
@@ -343,7 +345,7 @@ internal fun TvTopBar(
             ) {
                 BarTab(highlight, s.commonSearch, TmIcons.Search, searchOpen, onSearch, Modifier.focusRequester(searchRequester).tvReturnPoint(searchRequester))
                 BarTab(highlight, s.browseTabHome, TmIcons.Home, current == TvBarTab.Home && !searchOpen, onHome, Modifier.focusRequester(focusOf(TvBarTab.Home, homeFocus)).tvReturnPoint(focusOf(TvBarTab.Home, homeFocus)))
-                BarTab(highlight, s.browseTabChats, TmIcons.Chats, current == TvBarTab.Chats && !searchOpen, onChats, Modifier.focusRequester(focusOf(TvBarTab.Chats, chatsFocus)).tvReturnPoint(focusOf(TvBarTab.Chats, chatsFocus)))
+                if (chats) BarTab(highlight, s.browseTabChats, TmIcons.Chats, current == TvBarTab.Chats && !searchOpen, onChats, Modifier.focusRequester(focusOf(TvBarTab.Chats, chatsFocus)).tvReturnPoint(focusOf(TvBarTab.Chats, chatsFocus)))
                 // Downloads is a place of its own (R2, PL-16): its name written, after Chats, so Right
                 // from Chats reaches it and it shows how many are running.
                 BarTab(
@@ -354,7 +356,7 @@ internal fun TvTopBar(
                 // Watch later is no tab here (WP-14): it stays in the account menu and in History.
                 // Add or remove chats, after the quick entries: an action, not a page, so it is
                 // only an icon (named under the remote's focus) after the places.
-                if (onChooseChats != null) {
+                if (chats && onChooseChats != null) {
                     com.tmplayer.ui.components.ChooseChatsButton(
                         focus = chooseChatsFocus,
                         size = CLUSTER_ITEM,

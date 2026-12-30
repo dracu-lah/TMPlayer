@@ -229,6 +229,7 @@ object SettingsUnlock {
      */
     fun appLeft() {
         state.value = false
+        ChatsUnlock.lock()
         for (each in leaveListeners.value) { val _ = runCatching(each) }
     }
 
@@ -239,3 +240,21 @@ object SettingsUnlock {
     }
 }
 
+/**
+ * The PIN given for this visit to the Chats page, when the Chats tab asks for it ([ChatsTab.Pin]).
+ * Process wide as [SettingsUnlock] is. The shell ends the visit on leaving for another page or
+ * another profile; leaving the app ends it too ([SettingsUnlock.appLeft]).
+ */
+object ChatsUnlock {
+    private val state = MutableStateFlow(false)
+
+    val unlocked: StateFlow<Boolean> = state.asStateFlow()
+
+    fun unlock() {
+        state.value = true
+    }
+
+    fun lock() {
+        state.value = false
+    }
+}

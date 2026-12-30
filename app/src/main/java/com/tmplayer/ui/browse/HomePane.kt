@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.derivedStateOf
 import com.tmplayer.ui.theme.focusDrawn
@@ -271,6 +272,10 @@ internal fun HomePane(
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
+    val offerContext = LocalContext.current
+    val offerStore = remember { SettingsStore(offerContext.applicationContext) }
+    val offerGate = com.tmplayer.ui.lock.rememberKidsPinGate(offerStore)
+    KidsPinWindow(offerGate, offerStore)
     // Offline (R4): a press on a card that cannot play with no line opens its page, which says so,
     // instead of starting something that fails after the press.
     val offlineHome = LocalOfflineHome.current
@@ -1206,7 +1211,7 @@ internal fun HomePane(
                                 KeepPlaceCard(
                                     onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = start, end = rowEnd,
                                     modifier = Modifier.padding(top = 16.dp), found = keepPlace.found, offer = keepPlace.offer,
-                                    onUseOffer = keepPlace::useOffer, onSeen = keepPlace::shown,
+                                    onUseOffer = keepPlace::useOffer, offerGate = offerGate, onSeen = keepPlace::shown,
                                 )
                             }
                             // Under Continue watching, or under the first row when there is none.
@@ -1335,7 +1340,7 @@ internal fun HomePane(
                             KeepPlaceCard(
                                 onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = start, end = rowEnd,
                                 modifier = Modifier.padding(top = 16.dp), found = keepPlace.found, offer = keepPlace.offer,
-                                onUseOffer = keepPlace::useOffer, onSeen = keepPlace::shown,
+                                onUseOffer = keepPlace::useOffer, offerGate = offerGate, onSeen = keepPlace::shown,
                             )
                         }
                     }

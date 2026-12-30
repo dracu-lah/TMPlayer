@@ -262,7 +262,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class DemoSettings(val onSignIn: () -> Unit, val credits: String) {
     companion object {
         /** The search's rows the demo leaves out, besides the whole Account page. */
-        internal val HIDDEN = setOf("chosen_chats", "back_up", "restore", "kids_lock", "allowed_chats", "support", "sponsor_reminders", "msone")
+        internal val HIDDEN = setOf("chosen_chats", "back_up", "restore", "kids_lock", "chats_tab", "allowed_chats", "support", "sponsor_reminders", "msone")
     }
 }
 
@@ -378,6 +378,9 @@ private enum class PinFlow {
 
     /** A first PIN asked for by "Allowed chats only", which goes on once the PIN is set. */
     SetForKids,
+
+    /** A first PIN asked for by the Chats tab's "Asks for the PIN", which goes on once it is set. */
+    SetForChats,
 
     /** The current PIN, then [ChangeChoose]. */
     ChangeCheck,
@@ -2696,6 +2699,26 @@ fun SettingsScreen(
                                 onClick = { sheets.pickingKidsChats = true },
                             )
                         }
+                        item(key = "chats_tab") {
+                            Column {
+                                Text(
+                                    com.tmplayer.ui.lock.ChatsTabWords.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Tone.text,
+                                    modifier = Modifier.padding(top = 12.dp, start = if (touch) 16.dp else 4.dp),
+                                )
+                                com.tmplayer.ui.lock.ChatsTabRow(
+                                    chosen = appLock.chatsTab,
+                                    onPick = { tab ->
+                                        if (tab == com.tmplayer.data.ChatsTab.Pin && !appLock.pinSet) {
+                                            pinFlow = PinFlow.SetForChats
+                                        } else {
+                                            scope.launch { settings.setChatsTab(tab) }
+                                        }
+                                    },
+                                )
+                            }
+                        }
                         // 18+ videos stay blurred unless this is on AND Telegram's own account allows it (LG7); the
                         // row keeps its place, disabled with the reason, when the account decides.
                         item(key = "show_sensitive") {
@@ -3539,11 +3562,11 @@ fun SettingsScreen(
             settings = settings,
             purpose = when (flow) {
                 PinFlow.ChangeCheck, PinFlow.Remove -> PinPurpose.Check
-                PinFlow.Set, PinFlow.SetForKids, PinFlow.ChangeChoose -> PinPurpose.Choose
+                PinFlow.Set, PinFlow.SetForKids, PinFlow.SetForChats, PinFlow.ChangeChoose -> PinPurpose.Choose
             },
             title = when (flow) {
                 PinFlow.ChangeCheck, PinFlow.Remove -> s.lockEnterCurrent
-                PinFlow.Set, PinFlow.SetForKids, PinFlow.ChangeChoose -> s.lockNewPin
+                PinFlow.Set, PinFlow.SetForKids, PinFlow.SetForChats, PinFlow.ChangeChoose -> s.lockNewPin
             },
             onDone = { pin ->
                 when (flow) {
@@ -3555,10 +3578,11 @@ fun SettingsScreen(
                             toast(s.lockPinRemovedToast, ToastKind.Success, byPress = true)
                         }
                     }
-                    PinFlow.Set, PinFlow.ChangeChoose, PinFlow.SetForKids -> {
+                    PinFlow.Set, PinFlow.ChangeChoose, PinFlow.SetForKids, PinFlow.SetForChats -> {
                         close()
                         scope.launch {
                             settings.setPin(pin)
+                            if (flow == PinFlow.SetForChats) settings.setChatsTab(com.tmplayer.data.ChatsTab.Pin)
                             if (flow == PinFlow.SetForKids) {
                                 settings.setKidsLock(true)
                                 if (appLock.kidsChats.isEmpty()) sheets.pickingKidsChats = true

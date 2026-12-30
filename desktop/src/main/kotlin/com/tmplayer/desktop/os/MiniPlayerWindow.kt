@@ -122,6 +122,8 @@ class MiniPlayerWindow(
 
     fun enter() {
         if (active) return
+        // The window is put away from its pages: the visit to Chats ends, the video goes on.
+        com.tmplayer.data.ChatsUnlock.lock()
         saved = Saved(window.bounds, window.extendedState, window.isAlwaysOnTop, window.minimumSize)
         WindowMemory.freeze(WindowMemory.Hold.MiniPlayer, true)
         if (window.extendedState and Frame.MAXIMIZED_BOTH != 0) window.extendedState = Frame.NORMAL

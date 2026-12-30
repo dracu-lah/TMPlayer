@@ -215,7 +215,8 @@ internal enum class NavPlace { Home, Chats, Search, Downloads }
 /** The bar's lit button for where the window is. */
 internal fun navPlaceOf(state: ShellState): NavPlace? = when {
     state.paletteOpen -> NavPlace.Search
-    state.openChat != null -> NavPlace.Chats
+    // A chat over a bar with no Chats place lights Home.
+    state.openChat != null -> if (state.chatsInBar) NavPlace.Chats else NavPlace.Home
     else -> when (state.destination) {
         Destination.Home -> NavPlace.Home
         Destination.Chats -> NavPlace.Chats
@@ -261,7 +262,7 @@ private fun NavBar(
     // its name in the tooltip.
     // Drawn once the choice is read, so a compact bar never opens wide and shrinks.
     val compact = state.settings.compactNav.collectAsState(initial = null).value ?: return
-    val fitted = rememberFittedCell(listOf(s.browseTabHome, s.navChats, s.commonSearch, s.navDownloads), room)
+    val fitted = rememberFittedCell(listOfNotNull(s.browseTabHome, s.navChats.takeIf { state.chatsInBar }, s.commonSearch, s.navDownloads), room)
     val cell = if (compact) NavCellSize(COMPACT_ITEM, COMPACT_ITEM) else fitted
     // The highlight slides between places, but jumps with the cells when the setting changes them.
     var lastCell by remember { mutableStateOf(cell) }
@@ -284,7 +285,7 @@ private fun NavBar(
             Box(contentAlignment = Alignment.CenterStart) {
                 // One highlight that slides to the chosen place rather than blinking from one
                 // button to the next, so the bar shows where the page went.
-                val index = current?.ordinal
+                val index = current?.let { NavPlace.entries.filter { place -> place != NavPlace.Chats || state.chatsInBar }.indexOf(it) }
                 val x by animateDpAsState(
                     targetValue = (cell.width + NAV_GAP) * (index ?: 0),
                     animationSpec = if (resized) snap() else Motion.highlight(rememberMotion()),
@@ -307,9 +308,11 @@ private fun NavBar(
                 // beside it stay two shapes rather than running into one block.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NAV_GAP)) {
                     NavButton(TmIcons.Home, s.browseTabHome, "${COMMAND}1", current == NavPlace.Home) { state.go(Destination.Home) }
-                    NavButton(TmIcons.Chats, s.navChats, "${COMMAND}2", current == NavPlace.Chats) {
-                        val open = state.chatSection
-                        state.showChats(if (open.onChatsPage) open else BrowseSection.of(BrowseTab.Chats))
+                    if (state.chatsInBar) {
+                        NavButton(TmIcons.Chats, s.navChats, "${COMMAND}2", current == NavPlace.Chats) {
+                            val open = state.chatSection
+                            state.showChats(if (open.onChatsPage) open else BrowseSection.of(BrowseTab.Chats))
+                        }
                     }
                     NavButton(TmIcons.Search, s.commonSearch, "${COMMAND}K", current == NavPlace.Search) { state.paletteOpen = !state.paletteOpen }
                     // Downloads is a place of its own (R2), with the number running; the key opens it from anywhere.

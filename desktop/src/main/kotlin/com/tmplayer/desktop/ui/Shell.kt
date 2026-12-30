@@ -449,6 +449,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     LaunchedEffect(state) { state.settings.detailFirst.collect { state.detailFirst = it } }
     // New videos in the starred chats and the sponsor reminder, for as long as the app runs.
     DesktopChecks(state)
+    ChatsTabWatch(state)
     // Keys the removed support flow left in this profile's settings are dropped, once per profile shell.
     LaunchedEffect(state) { val _ = runCatchingCancellable { state.settings.retireOldKeys() } }
     // "Only my folders" is retired, and the folders themselves moved into Add chats (HX29): the
@@ -633,7 +634,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     val shownPage: @Composable (Destination) -> Unit = { destination ->
         when (destination) {
             Destination.Home -> HomePage(state, chats)
-            Destination.Chats -> ChatsPage(state, chats, favouritesOnly = false)
+            Destination.Chats -> ChatsTabPage(state) { ChatsPage(state, chats, favouritesOnly = false) }
             Destination.Favourites -> ChatsPage(state, chats, favouritesOnly = true)
             Destination.History -> HistoryPage(state)
             Destination.Downloads -> DownloadsPage(state)
@@ -742,7 +743,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         }
         // Over the page and over a show opened from the search, whose episodes open it too.
         DetailPaneHost(state)
-        if (state.shortcutsOpen && !state.playerUp) ShellShortcutsDialog(onClose = { state.shortcutsOpen = false })
+        if (state.shortcutsOpen && !state.playerUp) ShellShortcutsDialog(onClose = { state.shortcutsOpen = false }, chats = state.chatsInBar)
         if (state.paletteOpen && !state.playerUp) {
             ShellPalette(state, searchModel, chatsUi, onOpenSeries = { searchSeries = it })
         }

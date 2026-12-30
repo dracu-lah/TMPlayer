@@ -106,7 +106,8 @@ internal class FolderActions(
     /** A video held: its menu, the same as anywhere. */
     val hold: (MediaItem, String) -> Unit,
     /** Chats on this folder. */
-    val openChats: () -> Unit,
+    /** Null while the Chats tab is hidden: the chats are then not offered. */
+    val openChats: (() -> Unit)?,
     val chooseChats: () -> Unit,
     val changeIcon: () -> Unit,
     /** Adds or removes the folder's row on Home; null where Home has no folder rows. */
@@ -240,8 +241,8 @@ internal fun FolderRoute(
             open = if (detailFirst) ({ item, chat -> details.open(item to chat) }) else onPlay,
             resume = onResume,
             hold = { item, chat -> held = item to chat },
-            openChats = { onOpenChats(folderId) },
-            chooseChats = { guard { onChooseChats() } },
+            openChats = if (LocalChatsAccess.current.inBar) ({ onOpenChats(folderId) }) else null,
+            chooseChats = onChooseChats,
             changeIcon = { guard { choosingIcon = true } },
             setOnHome = { on -> guard { scope.launch { settings.setHomeFolder(folderId, on) } } },
             openHere = { guard { scope.launch { settings.setOpenOn(folderId) } } },
@@ -251,7 +252,7 @@ internal fun FolderRoute(
                 scope.launch { queueSeason(context, SettingsStore(context), request, byPress = true) { chat }?.let(onMessage) }
             },
             chatOpener = { id -> chats.firstOrNull { it.id == id }?.let { chat -> { onOpenChat(chat) } } },
-            addFolder = { addWholeFolder(settings, it, onMessage) },
+            addFolder = rememberGatedFolderAdd(settings, onMessage),
         ),
         rows = videoLayout == com.tmplayer.data.VideoLayout.Details,
     )
@@ -435,7 +436,7 @@ internal fun FolderScreen(
                     actions.setOnHome?.let { set ->
                         CopyChip(if (onHome) s.listsOnHome else s.foldersAddToHome, chosen = onHome, onClick = { set(!onHome) })
                     }
-                    CopyChip(s.browseChatsCount(page.chats.size), chosen = false, onClick = actions.openChats)
+                    actions.openChats?.let { CopyChip(s.browseChatsCount(page.chats.size), chosen = false, onClick = it) }
                     if (!empty) {
                         CopyChip(orderLabel, chosen = false, onClick = flipOrder)
                         CopyChip(s.gridFilterUnwatched, chosen = page.unwatched, onClick = { onUnwatched(!page.unwatched) })
@@ -450,10 +451,15 @@ internal fun FolderScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (!empty) playPill()
-                    Box(Modifier.focusRequester(chatsFocus)) {
-                        PillButton(s.browseChatsCount(page.chats.size), TmIcons.Chats, onClick = actions.openChats)
+                    actions.openChats?.let {
+                        Box(Modifier.focusRequester(chatsFocus)) {
+                            PillButton(s.browseChatsCount(page.chats.size), TmIcons.Chats, onClick = it)
+                        }
                     }
-                    PillButton(orderLabel, TmIcons.Sort, onClick = flipOrder)
+                    // With no chats pill, the order's takes the remote on a page with nothing to play.
+                    Box(if (actions.openChats == null) Modifier.focusRequester(chatsFocus) else Modifier) {
+                        PillButton(orderLabel, TmIcons.Sort, onClick = flipOrder)
+                    }
                     PillButton(s.gridFilterUnwatched, if (page.unwatched) TmIcons.Check else null) { onUnwatched(!page.unwatched) }
                     PillButton(s.commonSearch, TmIcons.Search, showLabel = false, onClick = actions.search)
                     PillButton(s.commonMore, TmIcons.MoreVert, showLabel = false) { menu = true }

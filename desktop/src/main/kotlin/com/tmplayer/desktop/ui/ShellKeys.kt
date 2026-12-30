@@ -31,11 +31,12 @@ import com.tmplayer.ui.theme.Tone
  */
 internal object ShellKeys {
 
-    fun groups(mac: Boolean): List<Pair<String, List<Pair<String, String>>>> {
+    /** [chats]: whether the Chats tab is in the bar, and so has its key. */
+    fun groups(mac: Boolean, chats: Boolean = true): List<Pair<String, List<Pair<String, String>>>> {
         val cmd = if (mac) L.keysCmd else L.keysCtrl
         return listOf(
             L.keysShellGroupGo to listOf(
-                L.keysShellRowHomeChats to "$cmd+1, $cmd+2",
+                if (chats) L.keysShellRowHomeChats to "$cmd+1, $cmd+2" else L.browseTabHome to "$cmd+1",
                 L.keysShellRowSettings to "$cmd+,",
                 L.keysShellRowDownloads to "$cmd+J",
                 L.keysShellRowChooseChats to "$cmd+Shift+A",
@@ -62,7 +63,7 @@ internal object ShellKeys {
 
 /** The sheet itself, a dialog like the others, scrolling when the window is short. */
 @Composable
-internal fun ShellShortcutsDialog(onClose: () -> Unit, mac: Boolean = com.tmplayer.desktop.os.OsInfo.isMac) {
+internal fun ShellShortcutsDialog(onClose: () -> Unit, mac: Boolean = com.tmplayer.desktop.os.OsInfo.isMac, chats: Boolean = true) {
     val s = LocalStrings.current
     TmAlertDialog(
         onDismissRequest = onClose,
@@ -74,7 +75,7 @@ internal fun ShellShortcutsDialog(onClose: () -> Unit, mac: Boolean = com.tmplay
                 Modifier.heightIn(max = 480.dp).bottomFade(scroll, 40.dp, FloatingTone.dialog).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ShellKeys.groups(mac).forEach { (name, rows) ->
+                ShellKeys.groups(mac, chats).forEach { (name, rows) ->
                     Column {
                         Text(name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 4.dp).semantics { heading() })
                         rows.forEach { (what, keys) ->

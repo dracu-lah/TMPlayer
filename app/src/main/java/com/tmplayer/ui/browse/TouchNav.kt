@@ -170,8 +170,16 @@ import com.tmplayer.ui.theme.rememberReducedMotion
  */
 internal enum class TouchDestination(val slot: Int) { Home(0), Chats(1), Downloads(3) }
 
-/** Which of the bar's slots carries the sliding highlight: [current]'s button, or none. */
-internal fun barHighlightIndex(current: TouchDestination?): Int? = current?.slot
+/**
+ * Which of the bar's slots carries the sliding highlight: [current]'s button, or none. Without a
+ * Chats button ([chats]) the ones after it stand a slot earlier.
+ */
+internal fun barHighlightIndex(current: TouchDestination?, chats: Boolean = true): Int? = when {
+    current == null || chats -> current?.slot
+    current == TouchDestination.Chats -> null
+    current == TouchDestination.Home -> current.slot
+    else -> current.slot - 1
+}
 
 /**
  * What the floating bar and the popover behind the picture show and do, the same on every page
@@ -865,10 +873,17 @@ private fun FloatingBar(
             // most 85 percent of the window and 520 dp on a tablet. First too narrow ("Downloads"
             // cut), then too big (90 percent, 76 dp high): user, 2026-11-25, "a bit too big".
             val s = LocalStrings.current
-            val sizing = rememberBarSizing(listOf(s.browseTabHome, s.browseTabChats, s.commonSearch, s.navDownloads), maxWidth + BAR_SIDE_MARGIN * 2, minOf(maxWidth, PILL_MAX_WIDTH) - 1.dp)
+            val sizing = rememberBarSizing(barLabels(LocalChatsAccess.current.inBar), maxWidth + BAR_SIDE_MARGIN * 2, minOf(maxWidth, PILL_MAX_WIDTH) - 1.dp)
             BarPill(sizing.width, sizing.slot, current, position, downloading, onHome, onChats, onSearch, onDownloads, searchShared, vertical = false, sizing = sizing)
         }
     }
+}
+
+/** The names under the bar's buttons, in their order. */
+@Composable
+private fun barLabels(chats: Boolean): List<String> {
+    val s = LocalStrings.current
+    return listOfNotNull(s.browseTabHome, s.browseTabChats.takeIf { chats }, s.commonSearch, s.navDownloads)
 }
 
 /** The pill itself: its four slots, the highlight under the chosen one and the caption size they share. */
@@ -897,8 +912,14 @@ internal fun BarPill(
     // The rail keeps its taller buttons and gaps; the horizontal pill is compact (user, 2026-11-25).
     val buttonHeight = if (vertical) RAIL_BUTTON_HEIGHT else BUTTON_HEIGHT
     val gap = if (vertical) BAR_SPACING else BAR_SLOT_GAP
-    // One caption size for the four, or none (icons only) when even the smallest does not fit.
-    val captionSize = if (sizing != null) sizing.caption else rememberBarCaptionSize(listOf(s.browseTabHome, s.browseTabChats, s.commonSearch, s.navDownloads), slot)
+    // A hidden Chats tab is left out and the others close up.
+    val chats = LocalChatsAccess.current.inBar
+    val count = if (chats) BAR_BUTTONS else BAR_BUTTONS - 1
+    val search = if (chats) 2 else 1
+    // The pager's pages are Home and Chats, which the slots only match while both are on the bar.
+    val following = position.takeIf { chats }
+    // One caption size for them all, or none (icons only) when even the smallest does not fit.
+    val captionSize = if (sizing != null) sizing.caption else rememberBarCaptionSize(barLabels(chats), slot)
     Box(
         Modifier
             // At least [width]: the four slots and their gaps round to whole pixels, which can add a
@@ -915,7 +936,7 @@ internal fun BarPill(
         Box(contentAlignment = if (vertical) Alignment.TopCenter else Alignment.CenterStart) {
             // One highlight under the chosen page, sliding to the next one rather than blinking
             // off under one button and on under another, so the bar shows where the page went.
-            val index = barHighlightIndex(current)
+            val index = barHighlightIndex(current, chats)
             val step = with(LocalDensity.current) { ((if (vertical) RAIL_BUTTON_HEIGHT else slot) + gap).toPx() }
             // Where the highlight stands, in buttons from the start: sprung to the chosen one, or,
             // while Home and Chats are on screen, following the pager (sprung only the first time,
@@ -923,14 +944,14 @@ internal fun BarPill(
             val place = remember { Animatable((index ?: 0).toFloat()) }
             val slide = com.tmplayer.ui.theme.rememberMotion()
             val spring = Motion.highlight<Float>(slide)
-            LaunchedEffect(index, position == null) {
-                if (position != null || index == null) return@LaunchedEffect
+            LaunchedEffect(index, following == null) {
+                if (following != null || index == null) return@LaunchedEffect
                 if (reduced) place.snapTo(index.toFloat()) else place.animateTo(index.toFloat(), spring)
             }
-            if (position != null) {
-                LaunchedEffect(position) {
+            if (following != null) {
+                LaunchedEffect(following) {
                     var first = true
-                    snapshotFlow { position() }.collectLatest { at ->
+                    snapshotFlow { following() }.collectLatest { at ->
                         val glide = first && slide == com.tmplayer.data.Effects.Full
                         first = false
                         if (glide) place.animateTo(at, spring) else place.snapTo(at)
@@ -969,10 +990,10 @@ internal fun BarPill(
             )
             val buttons: @Composable () -> Unit = {
                 BarButton(TmIcons.Home, s.browseTabHome, current == TouchDestination.Home, onHome, slot = slot, captionSize = captionSize, index = 0, vertical = vertical, height = buttonHeight)
-                BarButton(TmIcons.Chats, s.browseTabChats, current == TouchDestination.Chats, onChats, slot = slot, captionSize = captionSize, index = 1, vertical = vertical, height = buttonHeight)
+                if (chats) BarButton(TmIcons.Chats, s.browseTabChats, current == TouchDestination.Chats, onChats, slot = slot, captionSize = captionSize, index = 1, vertical = vertical, height = buttonHeight)
                 BarButton(
                     TmIcons.Search, s.commonSearch, false, onSearch,
-                    slot = slot, captionSize = captionSize, role = Role.Button, modifier = searchShared.testTag(BAR_SEARCH_TAG), index = 2, vertical = vertical, height = buttonHeight,
+                    slot = slot, captionSize = captionSize, role = Role.Button, modifier = searchShared.testTag(BAR_SEARCH_TAG), index = search, vertical = vertical, height = buttonHeight,
                 )
                 BarButton(
                     TmIcons.Download,
@@ -982,7 +1003,7 @@ internal fun BarPill(
                     slot = slot,
                     captionSize = captionSize,
                     badge = downloading,
-                    index = 3,
+                    index = search + 1,
                     vertical = vertical,
                     height = buttonHeight,
                 )
@@ -991,7 +1012,7 @@ internal fun BarPill(
             val group = Modifier
                 .selectableGroup()
                 .semantics {
-                    collectionInfo = if (vertical) CollectionInfo(BAR_BUTTONS, 1) else CollectionInfo(1, BAR_BUTTONS)
+                    collectionInfo = if (vertical) CollectionInfo(count, 1) else CollectionInfo(1, count)
                 }
             if (vertical) {
                 Column(group, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(gap)) { buttons() }
@@ -1255,9 +1276,11 @@ internal fun sizeBar(
     density: Density,
     measurer: androidx.compose.ui.text.TextMeasurer,
     base: androidx.compose.ui.text.TextStyle,
+    /** The buttons on the bar: one fewer while the Chats tab is hidden. */
+    count: Int = BAR_BUTTONS,
 ): BarSizing {
-    val fixed = PILL_PADDING * 2 + BAR_SLOT_GAP * (BAR_BUTTONS - 1)
-    val room = (minOf(cap, window * BAR_WIDTH_MAX_SHARE) - fixed) / BAR_BUTTONS
+    val fixed = PILL_PADDING * 2 + BAR_SLOT_GAP * (count - 1)
+    val room = (minOf(cap, window * BAR_WIDTH_MAX_SHARE) - fixed) / count
     for (step in BAR_CAPTION_STEPS_SP) {
         val style = base.copy(fontSize = step.sp, lineHeight = (step + 2).sp)
         val widest = with(density) {
@@ -1266,10 +1289,10 @@ internal fun sizeBar(
         }
         if (widest + BAR_CAPTION_SIDE * 2 > room) continue
         val slot = minOf(room, maxOf(BUTTON_WIDTH, widest + BAR_SLOT_SIDE * 2))
-        return BarSizing(slot * BAR_BUTTONS + fixed, slot, step.sp)
+        return BarSizing(slot * count + fixed, slot, step.sp)
     }
     val slot = minOf(room, BUTTON_WIDTH)
-    return BarSizing(slot * BAR_BUTTONS + fixed, slot, null)
+    return BarSizing(slot * count + fixed, slot, null)
 }
 
 @Composable
@@ -1278,7 +1301,7 @@ internal fun rememberBarSizing(labels: List<String>, window: Dp, cap: Dp): BarSi
     val capped = Density(density.density, density.fontScale.coerceAtMost(BAR_CAPTION_MAX_SCALE))
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val base = captionStyle()
-    return remember(labels, window, cap, capped, base) { sizeBar(labels, window, cap, capped, measurer, base) }
+    return remember(labels, window, cap, capped, base) { sizeBar(labels, window, cap, capped, measurer, base, labels.size) }
 }
 
 /**
