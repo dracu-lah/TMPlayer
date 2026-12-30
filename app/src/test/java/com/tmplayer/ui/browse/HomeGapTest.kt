@@ -85,6 +85,7 @@ class HomeGapTest {
     private var turn by mutableIntStateOf(0)
     private var rowTop = 0
     private var headingColour = 0
+    private var mutedColour = 0
     private var bar = false
 
     @After
@@ -121,6 +122,12 @@ class HomeGapTest {
                 disc(720f, 200f, 110f, 0xFFFFF2B0)
                 disc(420f, 1000f, 520f, 0xFFF2F6FA)
                 disc(950f, 1010f, 480f, 0xFFFFFFFF)
+            }
+            "warm" -> {
+                sky(0xFFFFF1DA, 0xFFF0C48C, 0xFFFFE0B4)
+                disc(760f, 200f, 110f, 0xFFFFF6E0)
+                disc(420f, 1000f, 520f, 0xFFF2CC98)
+                disc(950f, 990f, 480f, 0xFFFFDDAA)
             }
             "colour" -> {
                 sky(0xFF7A1FA2, 0xFFD81B60, 0xFFFF7043)
@@ -164,6 +171,7 @@ class HomeGapTest {
             key(turn) {
             com.tmplayer.ui.theme.TmMaterialTheme(dark = androidx.compose.foundation.isSystemInDarkTheme()) {
                 headingColour = Tone.text.toArgb()
+                mutedColour = Tone.muted.toArgb()
                 BoxWithConstraints(Modifier.fillMaxSize().background(Tone.background)) {
                     val under = 36.dp
                     val height = featuredHeight(maxWidth, maxHeight - under, androidx.compose.ui.platform.LocalDensity.current.fontScale, card = 139.dp, bar = 80.dp) + under
@@ -289,6 +297,67 @@ class HomeGapTest {
     fun `still loading keeps the same place for the row`() {
         show("dark", loading = true)
         shot("fade-loading")
+    }
+
+    /** The grey of the description against the ground at every line from the facts to Play. */
+    @Test
+    fun `facts and description read on a bright warm picture`() {
+        show("warm")
+        val bitmap = shot("fade-warm")
+        val hero = list.layoutInfo.visibleItemsInfo.first { it.key == FEATURED_KEY }.size
+        // The list is told the carousel is 20 dp shorter than it is drawn.
+        val foot = hero + px(20)
+        var worst = 21.0
+        for (y in foot - px(150) until foot - px(70) step 4) for (x in listOf(px(4), px(12), bitmap.width - px(8))) {
+            worst = minOf(worst, contrast(mutedColour, bitmap.getPixel(x, y)))
+        }
+        File("../build/device-test/home-gap/warm.txt").writeText("muted %.2f, heading %.2f".format(worst, bitmap.headingContrast()))
+        assertTrue("muted text on the warm picture: $worst", worst >= 4.5)
+    }
+
+    @Test
+    fun `the bar's fade lets a touch through to the list`() {
+        var taps = 0
+        rule.setContent {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().clickable { taps++ })
+                BarFade(96.dp, Modifier.align(Alignment.BottomCenter))
+            }
+        }
+        rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(centerX, height - 20f)) }
+        rule.waitForIdle()
+        assertEquals(1, taps)
+    }
+
+    @Test
+    fun `the bar over its fade`() {
+        bar = true
+        show("colour")
+        shot("bar-fade")
+    }
+
+    @Test
+    fun `a weak device's picture ends at the carousel`() {
+        show("bright")
+        val whole = shot("fade-bright").getPixel(px(300), rowTop + px(2))
+        Motion.lowEnd = true
+        show("bright")
+        val plain = shot("low-end")
+        assertTrue("nothing runs on", plain.getPixel(px(300), rowTop + px(2)) != whole)
+    }
+
+    /** The biggest step in brightness from one row of pixels to the next, under a sideways hero. */
+    @Test
+    @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-440dpi")
+    fun `on its side the picture fades out under the hero with no edge`() {
+        show("bright")
+        val bitmap = shot("side-edge")
+        fun light(x: Int, y: Int) = bitmap.getPixel(x, y).let { (android.graphics.Color.red(it) + android.graphics.Color.green(it) + android.graphics.Color.blue(it)) / 3 }
+        val foot = list.layoutInfo.visibleItemsInfo.first { it.key == FEATURED_KEY }.size
+        var most = 0
+        // Between the heading's words and See all, where nothing but the picture is drawn.
+        for (y in foot - px(8) until rowTop + px(40)) most = maxOf(most, kotlin.math.abs(light(px(620), y + 1) - light(px(620), y)))
+        assertTrue("step $most", most <= 4)
     }
 
     private fun scroll(to: Int): Bitmap {

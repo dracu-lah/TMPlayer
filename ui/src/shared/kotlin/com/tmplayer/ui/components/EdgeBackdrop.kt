@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.Space
 import kotlin.math.pow
 import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.data.Effects
@@ -227,7 +228,7 @@ fun EdgeBackdropOf(
                             Brush.horizontalGradient(*(if (rtl) stops.reversedStops(startCap) else stops.inStops(startCap)))
                         } else null
                         val foot = if (runOn > 0.dp && !wide) {
-                            Brush.verticalGradient(*runOnFoot(size.height, runOn.toPx()).map { (at, kept) -> at to Color.Black.copy(alpha = kept) }.toTypedArray())
+                            Brush.verticalGradient(*runOnFoot(size.height, runOn.toPx(), RUN_ON_HOLD.toPx() * fontScale).map { (at, kept) -> at to Color.Black.copy(alpha = kept) }.toTypedArray())
                         } else {
                             Brush.verticalGradient(*fadeOut(footReach(size.height, frameH)).reversedStops())
                         }
@@ -455,18 +456,20 @@ private fun footReach(pictureH: Float, frameH: Int): Float =
 
 /**
  * The foot mask of a picture [height] px tall whose last [runOn] px run on under the next heading,
- * as (position, how much of the picture stays). Above that it is the usual foot fade, which ends
- * [runOn] higher, except that it settles at [RUN_ON_KEEP] instead of nothing; below, it dies out.
- * The two are joined by a fourth power mean, so what the words stand on is what it always was.
+ * as (position, how much of the picture stays). One curve: whole at the top, settling to
+ * [RUN_ON_KEEP] where the words start ([hold] px over the carousel's foot), level from there to the
+ * foot, then dying out. Level, so grey text reads over a bright picture from the facts to Play, and
+ * no darker belt stands over a lighter foot.
  */
-internal fun runOnFoot(height: Float, runOn: Float): List<Pair<Float, Float>> {
+internal fun runOnFoot(height: Float, runOn: Float, hold: Float): List<Pair<Float, Float>> {
     fun ease(t: Float) = t.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
     val foot = (height - runOn).coerceAtLeast(1f)
+    val words = foot - hold.coerceIn(0f, foot * RUN_ON_HOLD_MOST)
+    val ramp = (foot * RUN_ON_RAMP).coerceAtLeast(1f)
     return (0..48).map { i ->
         val y = height * i / 48f
         val kept = if (y < foot) {
-            val usual = ease((foot - y) / (FOOT_FADE * foot))
-            (usual.pow(4) + RUN_ON_KEEP.pow(4)).pow(0.25f).coerceAtMost(1f)
+            RUN_ON_KEEP + (1f - RUN_ON_KEEP) * ease((words - y) / ramp)
         } else {
             RUN_ON_KEEP * ease((height - y) / (height - foot).coerceAtLeast(1f))
         }
@@ -474,8 +477,17 @@ internal fun runOnFoot(height: Float, runOn: Float): List<Pair<Float, Float>> {
     }
 }
 
-/** How much of the picture is left at the carousel's foot where it runs on ([runOnFoot]). */
-private const val RUN_ON_KEEP = 0.28f
+/** How much of the picture is left behind the words and at the carousel's foot where it runs on. */
+private const val RUN_ON_KEEP = 0.24f
+
+/** How far over the carousel's foot the facts start at font scale 1: facts, two lines and Play. */
+private val RUN_ON_HOLD = Space.of(38)
+
+/** The most of the carousel the level stretch may take, at the largest fonts in a short window. */
+private const val RUN_ON_HOLD_MOST = 0.5f
+
+/** The share of the carousel over which the picture comes down to the words' level. */
+private const val RUN_ON_RAMP = 0.34f
 
 /**
  * Measured with no height limit and laid at the top, reporting no more than the frame has: the
