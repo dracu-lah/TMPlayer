@@ -197,6 +197,7 @@ fun main(args: Array<String>) {
         // Warm bundled CJK/Indic/Arabic fallback fonts off the AWT EDT so frame 1 never stalls on font discovery.
         com.tmplayer.ui.theme.warmFallbackFonts()
         OnlineSubtitles.current = desktopOnlineSubtitles()
+        com.tmplayer.desktop.player.ChatSubtitleMemory.current = desktopChatSubtitleMemory()
         val settings = DesktopServices.settings
         // The interface size for a viewer who never chose one, from the screen (see UiScale.forScreen).
         settings.unchosenUiScale = unchosenUiScale()
@@ -858,6 +859,12 @@ internal fun desktopOnlineSubtitles(): OnlineSubtitles = OnlineSubtitles(
     appVersion = BuildInfo.VERSION,
     picks = com.tmplayer.online.SubtitlePicks(java.io.File(DesktopPaths.dataDir, "online-subtitle-picks.json")),
 ).also { online -> Background.scope.launch { val _ = runCatching { online.cache.prune() } } }
+
+/** The subtitle picked from a chat for a video, beside the online picks in the data directory. */
+internal fun desktopChatSubtitleMemory() = com.tmplayer.desktop.player.ChatSubtitleMemory(
+    picks = com.tmplayer.online.FileSubtitlePicks(java.io.File(DesktopPaths.dataDir, "file-subtitle-picks.json")),
+    folder = java.io.File(DesktopPaths.cacheDir, "chat-subtitles"),
+)
 
 /**
  * Posters and overviews with this build's TMDB key: the switches beside the settings in the data

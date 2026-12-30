@@ -810,11 +810,12 @@ private class PlayerSession(
      * kids lock, a missing key, a spent allowance say so in one line instead).
      */
     fun restoreRememberedSubtitle(opened: MediaItem) {
-        val online = OnlineSubtitles.current ?: return
-        if (online.picks == null || !hasMessage(opened)) return
+        if (!hasMessage(opened)) return
+        val online = OnlineSubtitles.current?.takeIf { it.picks != null }
         scope.launch {
             try {
                 val keys = com.tmplayer.online.SubtitlePicks.keysOf(opened)
+                if (online == null) return@launch restoreChatSubtitle(opened, keys)
                 var found = online.restorePick(keys, null, allowDownload = false)
                 if (found is OnlineSubtitles.Restored.Missing && online.inBuild && com.tmplayer.data.ChatGate.allowed.value == null) {
                     val target = SubtitleTarget(
@@ -826,7 +827,7 @@ private class PlayerSession(
                     found = online.restorePick(keys, target, allowDownload = true)
                 }
                 when (found) {
-                    OnlineSubtitles.Restored.None -> Unit
+                    OnlineSubtitles.Restored.None -> restoreChatSubtitle(opened, keys)
                     OnlineSubtitles.Restored.Off -> engine.selectTrack(TrackType.Subtitle, null)
                     is OnlineSubtitles.Restored.Ready ->
                         if (engine.addSubtitle(found.file.absolutePath)) showFlash(Flash.Kind.Text, L.tracksFileLoaded(found.label))
@@ -838,6 +839,20 @@ private class PlayerSession(
                 com.tmplayer.platform.JobFailures.handle("restoreSubtitle", e)
             }
         }
+    }
+
+    /** The subtitle picked from the chat for this video before, when no online pick or Off says otherwise. */
+    private suspend fun restoreChatSubtitle(opened: MediaItem, keys: List<String>) {
+        val memory = ChatSubtitleMemory.current ?: return
+        val restored = memory.restore(keys, opened.fileName.ifBlank { opened.title }, opened.caption) ?: return
+        // A fetch can outlast the video: the next one must not get this one's subtitle.
+        if (current.item.id != opened.id) return
+        if (engine.addSubtitle(restored.file.absolutePath)) showFlash(Flash.Kind.Text, L.tracksFileLoaded(restored.label))
+    }
+
+    /** The viewer chose another subtitle or Off: the one remembered from the chat does not come back. */
+    fun forgetChatSubtitle(video: MediaItem) {
+        ChatSubtitleMemory.current?.forget(com.tmplayer.online.SubtitlePicks.keysOf(video))
     }
 
     /** Play here: the video comes back to this computer where the TV left it. */
@@ -1178,6 +1193,7 @@ private class PlayerSession(
         engine.selectTrack(type, track?.id)
         rememberTracks(type, track)
         // HX25: Off is remembered for the video; a track chosen again ends an Off.
+        if (type == TrackType.Subtitle) forgetChatSubtitle(current.item)
         if (type == TrackType.Subtitle) OnlineSubtitles.current?.let { online ->
             val keys = com.tmplayer.online.SubtitlePicks.keysOf(current.item)
             if (track == null) online.rememberOff(keys) else online.forgetPick(keys)
@@ -1591,6 +1607,7 @@ private class PlayerSession(
         if (phase != Phase.Playing) return
         val name = java.io.File(path).name
         OnlineSubtitles.current?.forgetPick(com.tmplayer.online.SubtitlePicks.keysOf(current.item))
+        forgetChatSubtitle(current.item)
         if (engine.addSubtitle(path)) showFlash(Flash.Kind.Text, L.playerSubtitlesTrack(name)) else showFlash(Flash.Kind.Text, L.playerSubtitleLoadFailed(name))
     }
 
@@ -1924,8 +1941,15 @@ private class PlayerSession(
                             com.tmplayer.data.ChatSubtitleLoad.write(java.io.File(com.tmplayer.desktop.DesktopPaths.cacheDir, "chat-subtitles"), here.chatId, action.hit, loaded)
                         }
                         if (file != null) OnlineSubtitles.current?.forgetPick(com.tmplayer.online.SubtitlePicks.keysOf(here))
-                        if (file != null && engine.addSubtitle(file.absolutePath)) showFlash(Flash.Kind.Text, L.tracksFileLoaded(loaded.label))
-                        else showFlash(Flash.Kind.Text, L.playerSubtitleLoadFailed(loaded.label))
+                        if (file != null && engine.addSubtitle(file.absolutePath)) {
+                            showFlash(Flash.Kind.Text, L.tracksFileLoaded(loaded.label))
+                            ChatSubtitleMemory.current?.remember(
+                                com.tmplayer.online.SubtitlePicks.keysOf(here), here.chatId, action.hit, file,
+                                keepCopy = current.savable.value && action.hit.doc.canBeSaved,
+                            )
+                        } else {
+                            showFlash(Flash.Kind.Text, L.playerSubtitleLoadFailed(loaded.label))
+                        }
                     }
                 }
             }
@@ -2027,6 +2051,7 @@ private class PlayerSession(
                 // The same file reloads the one track in place; the finished file is another name.
                 if (engine.replaceSubtitle(file.absolutePath) && final) {
                     OnlineSubtitles.current?.rememberPick(com.tmplayer.online.SubtitlePicks.keysOf(item), hit, file)
+                    forgetChatSubtitle(item)
                     showFlash(Flash.Kind.Text, L.submakerDone(hit.translateTo))
                 }
             }
@@ -2446,6 +2471,7 @@ private class PlayerSession(
                 },
                 onPicked = { hit, file ->
                     OnlineSubtitles.current?.rememberPick(com.tmplayer.online.SubtitlePicks.keysOf(p.item), hit, file)
+                    p.forgetChatSubtitle(p.item)
                 },
                 onPickFile = { p.pickSubtitleFile() },
                 msone = onlineMsone,
