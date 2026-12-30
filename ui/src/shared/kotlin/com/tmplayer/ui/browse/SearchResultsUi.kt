@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -64,6 +65,7 @@ import com.tmplayer.ui.components.SkeletonBox
 import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.components.WideTitleCard
+import com.tmplayer.ui.theme.CardSize
 import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.i18n.LocalStrings
@@ -248,6 +250,8 @@ fun TopResultCard(
     artModifier: Modifier = Modifier,
     /** A touch hold on the picture; a remote's keys are the caller's, on [modifier]. */
     onHold: (() -> Unit)? = null,
+    /** The picture's most height when [sideBySide], for a screen on its side; unspecified takes half the width. */
+    artMaxHeight: Dp = Dp.Unspecified,
 ) {
     val s = LocalStrings.current
     val item = remember(group) { group.asItem() }
@@ -294,7 +298,10 @@ fun TopResultCard(
         .padding(12.dp)
     if (sideBySide) {
         Row(card, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            art(Modifier.weight(1f))
+            art(
+                if (artMaxHeight == Dp.Unspecified) Modifier.weight(1f)
+                else Modifier.weight(1f, fill = false).widthIn(max = artMaxHeight * CardSize.WideAspect),
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 factsLine()
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

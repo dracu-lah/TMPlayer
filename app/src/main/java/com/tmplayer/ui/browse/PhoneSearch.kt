@@ -308,6 +308,8 @@ internal fun PhoneSearchScreen(
         // A tablet's or an open foldable's results and field stand in a centred column (U17); zero on a phone.
         val gutter = com.tmplayer.ui.components.largePaneGutter(maxWidth)
         val tabletGrid = maxWidth >= 600.dp
+        // On its side the stacked card ran off the screen: its picture alone is taller than the room.
+        val bestBeside = if (maxWidth > maxHeight) maxHeight * 0.4f else androidx.compose.ui.unit.Dp.Unspecified
         Column(Modifier.fillMaxSize().imePadding()) {
             Box(Modifier.weight(1f).fillMaxWidth().bottomFade({ activeList.canScrollForward }, 20.dp, Tone.background)) {
             if (query.isBlank()) {
@@ -392,6 +394,7 @@ internal fun PhoneSearchScreen(
                         onSearchWord = { word -> onText(TextFieldValue(word, TextRange(word.length))); onSubmit() },
                         linkOnly = GlobalSearch.isLinkOnly(query),
                         tabletGrid = tabletGrid,
+                        bestBeside = bestBeside,
                         picking = ResultPicking(picks, progress, { briefs[it]?.title.orEmpty() }, onResultMenu),
                     )
                 }
@@ -882,6 +885,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
     picking: ResultPicking? = null,
     /** Tablet or open foldable: adaptive 2-column grid of 16:9 result cards (T3.50). */
     tabletGrid: Boolean = false,
+    /** A screen wider than tall: the best match's picture this high at most, facts and Play beside it. */
+    bestBeside: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
 ) {
     // Results first (SRCH): the best match over everything, then the chats, topics and titles,
     // then the rest of the videos, which page on at the foot of the list. Opened from the Chats
@@ -900,6 +905,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
                         onPlay = { onPlayCopy(best, best.lead) },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         onHold = picking?.let { { it.hold(best) } },
+                        sideBySide = bestBeside != androidx.compose.ui.unit.Dp.Unspecified,
+                        artMaxHeight = bestBeside,
                     )
                 }
             }
