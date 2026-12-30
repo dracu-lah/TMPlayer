@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -360,6 +362,16 @@ class HomeGapTest {
         assertTrue("step $most", most <= 4)
         val worst = bitmap.headingContrast()
         assertTrue("heading contrast on its side $worst", worst >= 4.5)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-440dpi")
+    fun `on its side a row of cards runs to the screen's edge`() {
+        show("bright")
+        val edge = rule.onRoot().fetchSemanticsNode().boundsInRoot.right
+        val rows = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)).fetchSemanticsNodes()
+        assertTrue(rows.isNotEmpty())
+        rows.forEach { assertEquals(edge, it.boundsInRoot.right, 1f) }
     }
 
     private fun scroll(to: Int): Bitmap {
