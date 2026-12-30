@@ -41,8 +41,11 @@ export async function playsPast(page: Page, seconds: number) {
 /** Opens a card's page (the video's detail), scrolling to it first: a virtual grid draws only the rows near the screen. */
 export async function openDetail(page: Page, name: string) {
     const card = page.locator('.card').filter({ hasText: name })
-    for (let i = 0; i < 30 && (await card.count()) === 0; i++) {
-        await page.evaluate(() => window.scrollBy(0, 300))
+    // Not before the list is drawn: a slow machine would spend every step on an empty page.
+    await expect(page.locator('.card').first()).toBeVisible()
+    for (let i = 0; i < 60 && (await card.count()) === 0; i++) {
+        // Past the end without it (the grid drawn late): from the top again.
+        await page.evaluate(() => (window.innerHeight + window.scrollY >= document.body.scrollHeight - 1 ? window.scrollTo(0, 0) : window.scrollBy(0, 300)))
         await page.waitForTimeout(100)
     }
     await card.click()

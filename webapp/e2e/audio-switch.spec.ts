@@ -31,17 +31,19 @@ async function listen(page: Page) {
 const tone = (page: Page) => page.evaluate(() => (window as unknown as { tone: () => number }).tone())
 const hears = (page: Page, hz: number, timeout = 8000) => expect.poll(async () => Math.abs((await tone(page)) - hz) < 60, { timeout, intervals: [50] }).toBe(true)
 
-/** The Audio list: its own button on a wide screen, under More on a phone. */
+/** The Audio list, by the bar's own button: the bar may be on its way in or out, so it is asked for until the list is there. */
 async function audioList(page: Page) {
-    await page.mouse.move(5, 5)
-    await video(page).dispatchEvent('pointermove')
     const own = page.getByRole('button', { name: /^Audio/ }).first()
-    if (!(await own.isVisible())) {
-        const more = page.getByRole('button', { name: /^More/ }).first()
-        if (!(await more.isVisible())) await page.locator('video').first().click({ force: true })
-        await more.click()
-    }
-    await own.click()
+    // The list of the pick before may still be closing.
+    await expect(track(page, 'ENG')).toBeHidden()
+    await expect(async () => {
+        if (await track(page, 'ENG').isVisible()) return
+        await page.mouse.move(5, 5)
+        await video(page).dispatchEvent('pointermove')
+        if (!(await own.isVisible())) await video(page).click({ force: true, timeout: 1000 })
+        await own.click({ timeout: 1000 })
+        await expect(track(page, 'ENG')).toBeVisible({ timeout: 1000 })
+    }).toPass({ timeout: 10_000 })
 }
 
 const track = (page: Page, language: 'ENG' | 'FRA') => page.getByRole('menuitemradio', { name: language }).or(page.getByRole('radio', { name: language })).first()
@@ -69,7 +71,7 @@ test.beforeEach(async ({ page, context }) => {
 })
 
 for (const ext of ['mkv', 'mp4'] as const) {
-    test(`another sound track is heard at once, at the same place (${ext})`, async ({ page }, info) => {
+    test(`another sound track is heard at once (${ext})`, async ({ page }, info) => {
         await open(page, ext)
         await audioList(page)
         // The browser that plays the MP4 itself gives it its first track only: the choice says so.
@@ -77,21 +79,34 @@ for (const ext of ['mkv', 'mp4'] as const) {
             expect(ext).toBe('mp4')
             return
         }
-        const before = await video(page).evaluate((v: HTMLVideoElement) => v.currentTime)
         const t0 = Date.now()
         await track(page, 'FRA').click()
         await hears(page, 1000)
         const took = (Date.now() - t0) / 1000
-        const after = await video(page).evaluate((v: HTMLVideoElement) => v.currentTime)
         info.annotations.push({ type: 'switch', description: `${took.toFixed(2)} s` })
-        console.log(`[audio-switch] ${info.project.name} ${ext}: French after ${took.toFixed(2)} s, ${before.toFixed(1)} s to ${after.toFixed(1)} s`)
+        console.log(`[audio-switch] ${info.project.name} ${ext}: French after ${took.toFixed(2)} s`)
         expect(took).toBeLessThan(WITHIN)
-        expect(after - before).toBeGreaterThan(-0.3)
-        expect(after - before).toBeLessThan(took + 0.5)
         await audioList(page)
         await expect(track(page, 'FRA')).toHaveAttribute('aria-checked', 'true')
     })
 }
+
+// Without the analyser: WebKit on Linux moves the clock on by a second at each seek while one listens.
+test('another sound track plays on from the same place', async ({ page }) => {
+    await openCard(page, 'Sound Matroska Pair')
+    await playsPast(page, 3)
+    await audioList(page)
+    const at = () => video(page).evaluate((v: HTMLVideoElement) => v.currentTime)
+    const before = await at()
+    const t0 = Date.now()
+    await track(page, 'FRA').click()
+    await audioList(page)
+    await expect(track(page, 'FRA')).toHaveAttribute('aria-checked', 'true')
+    await playsPast(page, before + 1.5)
+    const after = await at()
+    console.log(`[audio-switch] place ${before.toFixed(2)} to ${after.toFixed(2)} in ${((Date.now() - t0) / 1000).toFixed(2)} s`)
+    expect(after - before).toBeLessThan((Date.now() - t0) / 1000 + 0.5)
+})
 
 test('of two quick picks the second wins', async ({ page }) => {
     await open(page, 'mkv')
@@ -111,8 +126,11 @@ test('over a ManagedMediaSource the switch asks for the same second once, and re
     await page.reload()
     await open(page, 'mkv')
     await video(page).evaluate((v: HTMLVideoElement) => {
+        // How far each seek moves the picture.
         const seeks: number[] = []
-        v.addEventListener('seeking', () => seeks.push(v.currentTime))
+        let last = v.currentTime
+        v.addEventListener('timeupdate', () => v.seeking || (last = v.currentTime))
+        v.addEventListener('seeking', () => seeks.push(v.currentTime - last))
         Object.assign(window, { seeks })
     })
     await audioList(page)
@@ -122,5 +140,5 @@ test('over a ManagedMediaSource the switch asks for the same second once, and re
     await playsPast(page, before + 3)
     const seeks = await page.evaluate(() => (window as unknown as { seeks: number[] }).seeks)
     expect(seeks).toHaveLength(1)
-    expect(Math.abs(seeks[0] - before)).toBeLessThan(1)
+    expect(Math.abs(seeks[0])).toBeLessThan(0.6)
 })
