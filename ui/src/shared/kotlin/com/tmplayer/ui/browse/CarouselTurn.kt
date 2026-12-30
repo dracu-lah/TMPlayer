@@ -70,9 +70,6 @@ fun rememberHeroTurnMotion(): HeroTurnMotion =
 private const val TINT_SHARE = 0.20f
 private const val DARK_GROUND = 0.018f
 private const val LIGHT_GROUND = 0.80f
-private const val GLOW_SHARE = 0.55f
-private const val GLOW_DARK = 0.038f
-private const val GLOW_LIGHT = 0.68f
 
 /**
  * The page's colour behind a picture of mean colour [tint]: 20 per cent of it mixed into the
@@ -264,32 +261,6 @@ fun rememberHeroPageTint(source: BackdropSource?, drawn: Int): State<Color> {
     val ms = rememberHeroTurnMotion().tintMs
     val tint = rememberHeroTint(art?.picture, now = ms == 0, hidden = source != null && isCovered(source))
     return rememberGlidingTint(heroGround(tint, ground), ms)
-}
-
-/**
- * [tint] as a glow on the page under a phone's carousel: more of the colour than [heroGround]
- * takes, still dark (or light) enough that a heading reads at 4.5:1 and more on it.
- */
-fun heroGlowColour(tint: Color?, ground: Color): Color {
-    if (tint == null) return ground
-    val light = ground.luminance() > 0.5f
-    var share = GLOW_SHARE
-    while (share > 0f) {
-        val mixed = tint.copy(alpha = share).compositeOver(ground)
-        val l = mixed.luminance()
-        if (if (light) l >= GLOW_LIGHT else l <= GLOW_DARK) return mixed
-        share -= 0.01f
-    }
-    return ground
-}
-
-/** [rememberHeroPageTint] for the glow under the carousel: the same picture, gliding the same way. */
-@Composable
-fun rememberHeroPageGlow(source: BackdropSource?, drawn: Int): State<Color> {
-    val art = source?.let { rememberBackdropArt(it, drawn) }
-    val ms = rememberHeroTurnMotion().tintMs
-    val tint = rememberHeroTint(art?.picture, now = ms == 0, hidden = source != null && isCovered(source))
-    return rememberGlidingTint(heroGlowColour(tint, Tone.background), ms)
 }
 
 /** [tint] at the top going into [ground] at the foot, as one flat gradient, behind the content. It shows where the picture fades out. */

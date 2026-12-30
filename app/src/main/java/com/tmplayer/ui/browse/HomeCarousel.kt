@@ -1,8 +1,6 @@
 package com.tmplayer.ui.browse
 
-import androidx.compose.runtime.State
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.drawWithCache
+import com.tmplayer.ui.theme.Space
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.layout.layout
 import com.tmplayer.ui.theme.DOT_SEPARATOR
@@ -92,27 +90,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-/**
- * How an upright carousel meets the row under it (the empty band the user saw, 2026-12-30).
- * [Today] is the band as it was; [Tight] only brings the row up; [Fade] also runs the picture on
- * behind the row's heading; [Glow] instead goes on with a soft tint of the picture's own colour.
- * A wide carousel (a phone on its side, a tablet lying down) and a television's are [Today] always.
- */
-internal enum class HomeGap { Today, Tight, Fade, Glow }
-
-/** The version in use, one constant while the user chooses. Set only here and by the picture test. */
-internal var homeGap = HomeGap.Fade
-
 /** How much of the room under the dots the row below takes back: 44 dp down to 24 dp to its heading's letters. */
-private val HERO_GAP_TRIM = 20.dp
+private val HERO_GAP_TRIM = Space.X5
 
-/** How far [HomeGap.Fade]'s picture runs on below the carousel, behind the next heading. */
-private val HERO_RUN_ON = 80.dp
-
-/** Where [HomeGap.Glow]'s tint starts above the carousel's foot, peaks below it, and dies out. */
-private val GLOW_ABOVE = 150.dp
-private val GLOW_PEAK = 16.dp
-private val GLOW_BELOW = 150.dp
+/**
+ * How far an upright carousel's picture runs on below it, behind the next row's heading, so no empty
+ * band stands between them. A wide carousel (a phone on its side, a tablet lying down) and a
+ * television's end as they did, and so does a weak device's, which draws no taller a picture.
+ */
+private val HERO_RUN_ON = Space.of(20)
 
 /**
  * The phone's featured carousel at the top of Home: the newest five different titles in the starred
@@ -157,17 +143,12 @@ internal fun FeaturedCarousel(
      */
     held: (() -> Float)? = null,
 ) {
-    val gap = homeGap
-    val runOn = if (gap == HomeGap.Fade) HERO_RUN_ON else 0.dp
-    val trim = if (gap == HomeGap.Today) 0.dp else HERO_GAP_TRIM
-    val below = when (gap) {
-        HomeGap.Fade -> runOn + trim
-        HomeGap.Glow -> GLOW_BELOW + trim
-        else -> 0.dp
-    }
+    val runOn = if (Motion.lowEnd) 0.dp else HERO_RUN_ON
+    val trim = HERO_GAP_TRIM
+    val below = runOn + trim
     // 1 until the list is about to let the carousel go.
     fun Density.heldShare(): Float =
-        if (held == null || below <= 0.dp) 1f else (held() / below.toPx()).coerceIn(0f, 1f)
+        if (held == null || runOn <= 0.dp) 1f else (held() / below.toPx()).coerceIn(0f, 1f)
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
@@ -229,7 +210,6 @@ internal fun FeaturedCarousel(
         val up = picks[currentActual.coerceIn(0, count - 1)]
         val upSource = rememberHeroSource(up, chatTitle(up.item.chatId), rememberFeaturedMetaState(up).value)
         val tint = rememberHeroPageTint(upSource, com.tmplayer.ui.components.edgeDrawnWidth)
-        val glow = if (gap == HomeGap.Glow && !wide) rememberHeroPageGlow(upSource, com.tmplayer.ui.components.edgeDrawnWidth) else null
         val motion = rememberHeroTurnMotion()
         // A turn that cuts (Subtle, or a weak device) fades the new page in instead of sliding.
         val arriving = remember { Animatable(1f) }
@@ -321,7 +301,6 @@ internal fun FeaturedCarousel(
             Modifier
                 .fillMaxSize()
                 .heroTintGround(tint, Tone.background)
-                .then(if (glow != null) Modifier.heroGlow(glow, Tone.background) { heldShare() } else Modifier)
                 // Every sideways drag that starts anywhere on the carousel, Play included, stays
                 // with it rather than turning the outer Home and Chats pager.
                 .nestedScroll(KeepSideways)
@@ -404,35 +383,6 @@ internal fun FeaturedCarousel(
     }
 }
 
-/**
- * [HomeGap.Glow]: [tint] rising out of nothing at the carousel's foot and dying out below it,
- * drawn past its bounds so the rows stand over it. One flat gradient, no layer of its own.
- */
-private fun Modifier.heroGlow(tint: State<Color>, ground: Color, share: Density.() -> Float): Modifier = drawWithCache {
-    val top = size.height - GLOW_ABOVE.toPx()
-    val foot = size.height + GLOW_BELOW.toPx()
-    val peak = (GLOW_ABOVE + GLOW_PEAK) / (GLOW_ABOVE + GLOW_BELOW)
-    var of = Color.Unspecified
-    var brush: Brush? = null
-    onDrawBehind {
-        val now = tint.value
-        if (now == ground) return@onDrawBehind
-        if (now != of) {
-            of = now
-            brush = Brush.verticalGradient(*glowStops(now, peak), startY = top, endY = foot)
-        }
-        brush?.let { drawRect(it, Offset(0f, top), Size(size.width, foot - top), alpha = share()) }
-    }
-}
-
-/** Smoothstep up to [colour] at [peak] and down again, sampled so the eye finds no kink. */
-private fun glowStops(colour: Color, peak: Float): Array<Pair<Float, Color>> {
-    fun ease(t: Float) = t * t * (3f - 2f * t)
-    val up = (0..8).map { val t = it / 8f; t * peak to colour.copy(alpha = ease(t)) }
-    val down = (1..10).map { val t = it / 10f; (peak + (1f - peak) * t) to colour.copy(alpha = ease(1f - t)) }
-    return (up + down).toTypedArray()
-}
-
 private const val LOOP_CYCLES = 400
 
 /** Where a cut page fades in from: never from nothing, which would flash an empty frame. */
@@ -473,7 +423,7 @@ internal fun heroWordsAlpha(offset: Float, moving: Boolean): Float {
 private const val HERO_WORDS_FADE = 0.3f
 
 /** A little inside the 30 dp a horizontal pager lets drawing through past its top and foot. */
-private val PAGER_SPILL: Dp = 28.dp
+private val PAGER_SPILL: Dp = Space.of(7)
 
 /** The row of dots under Play: a 6 dp mark with room above and below. */
 private val DOTS_ROOM: Dp = 22.dp
@@ -507,7 +457,7 @@ private fun FeaturedPage(
     footRoom: Dp,
     bottomPad: Dp,
     wide: Boolean,
-    /** The room under the page its picture alone runs on into ([HomeGap.Fade]). */
+    /** The room under the page its picture alone runs on into ([HERO_RUN_ON]). */
     runOn: Dp,
     overviewLines: Int,
     isCurrent: Boolean,

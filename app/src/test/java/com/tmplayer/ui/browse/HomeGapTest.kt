@@ -8,6 +8,9 @@ import android.graphics.Shader
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -63,8 +66,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The band between a phone's carousel and the first row ([HomeGap]): every version drawn at the
- * user's phone's size over three made up pictures, into `build/device-test/home-gap/`.
+ * Where a phone's carousel meets the first row, and the fade behind the bottom bar, drawn at the
+ * user's phone's size over made up pictures, into `build/device-test/home-gap/`.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -77,7 +80,6 @@ class HomeGapTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val chosen = homeGap
     private var list = LazyListState()
     /** Each [show] is a composition of its own inside the one the rule allows. */
     private var turn by mutableIntStateOf(0)
@@ -87,9 +89,8 @@ class HomeGapTest {
 
     @After
     fun tearDown() {
-        homeGap = chosen
         Motion.reduced = false
-        barFade = false
+        Motion.lowEnd = false
         FormFactor.override(false)
         org.robolectric.RuntimeEnvironment.setFontScale(1f)
     }
@@ -148,8 +149,7 @@ class HomeGapTest {
     }
 
     /** Home's top as HomePane lays it: the carousel, then rows 24 dp apart. */
-    private fun show(gap: HomeGap, picture: String?, loading: Boolean = false) {
-        homeGap = gap
+    private fun show(picture: String?, loading: Boolean = false) {
         Motion.reduced = true
         // The first page's picture is kept last: the cache holds only a few this size.
         val others = listOf(
@@ -198,7 +198,7 @@ class HomeGapTest {
                     }
                     if (bar) {
                         val room = 16.dp + 4.dp + BUTTON_HEIGHT + 8.dp + 8.dp
-                        if (barFade) BarFade(room, Modifier.align(Alignment.BottomCenter))
+                        BarFade(room, Modifier.align(Alignment.BottomCenter))
                         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)) {
                             BarPill(
                                 width = 328.dp, slot = 76.dp, current = TouchDestination.Home, position = null, downloading = 0,
@@ -246,16 +246,15 @@ class HomeGapTest {
         return worst
     }
 
+    /** The first row's top against the carousel's own height: 20 dp of it given back. */
     private fun versions(picture: String, suffix: String = "") {
-        var today = 0
-        for (gap in HomeGap.entries) {
-            show(gap, picture)
-            val bitmap = shot("${gap.name.lowercase()}-$picture$suffix")
-            if (gap == HomeGap.Today) today = rowTop else assertEquals("the row comes up 20 dp", (today - px(20)).toFloat(), rowTop.toFloat(), 2f)
-            assertTrue("$gap: the picture is drawn", picture == "dark" || bitmap.getPixel(px(200), px(250)) != bitmap.getPixel(px(4), px(700)))
-            val worst = bitmap.headingContrast()
-            assertTrue("$gap over $picture$suffix: heading contrast $worst", worst >= 4.5)
-        }
+        show(picture)
+        val bitmap = shot("fade-$picture$suffix")
+        val hero = list.layoutInfo.visibleItemsInfo.first { it.key == FEATURED_KEY }.size
+        assertEquals((hero + list.layoutInfo.mainAxisItemSpacing).toFloat(), rowTop.toFloat(), 1f)
+        assertTrue("the picture is drawn", picture == "dark" || bitmap.getPixel(px(200), px(250)) != bitmap.getPixel(px(4), px(700)))
+        val worst = bitmap.headingContrast()
+        assertTrue("over $picture$suffix: heading contrast $worst", worst >= 4.5)
     }
 
     @Test fun `dark picture`() = versions("dark")
@@ -282,49 +281,14 @@ class HomeGapTest {
 
     @Test
     fun `no picture at all, and none yet`() {
-        show(HomeGap.Fade, null)
+        show(null)
         shot("fade-none")
     }
 
     @Test
     fun `still loading keeps the same place for the row`() {
-        show(HomeGap.Fade, "dark", loading = true)
+        show("dark", loading = true)
         shot("fade-loading")
-    }
-
-    @Test
-    @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-440dpi")
-    fun `on its side nothing changes`() {
-        show(HomeGap.Today, "colour")
-        val today = shot("today-side")
-        for (gap in listOf(HomeGap.Fade, HomeGap.Glow)) {
-            show(gap, "colour")
-            assertTrue("$gap", today.sameAs(rule.onRoot().captureToImage().asAndroidBitmap()))
-        }
-    }
-
-    @Test
-    fun `the bar with and without its fade`() {
-        bar = true
-        for (fade in listOf(false, true)) {
-            barFade = fade
-            show(HomeGap.Today, "colour")
-            shot(if (fade) "bar-fade" else "bar-today")
-        }
-    }
-
-    /** The biggest step in brightness from one row of pixels to the next, under a sideways hero. */
-    @Test
-    @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-440dpi")
-    fun `on its side the picture fades out under the hero with no edge`() {
-        show(HomeGap.Today, "bright")
-        val bitmap = shot("side-edge")
-        fun light(x: Int, y: Int) = bitmap.getPixel(x, y).let { (android.graphics.Color.red(it) + android.graphics.Color.green(it) + android.graphics.Color.blue(it)) / 3 }
-        val foot = list.layoutInfo.visibleItemsInfo.first { it.key == FEATURED_KEY }.size
-        var most = 0
-        // Between the heading's words and See all, where nothing but the picture is drawn.
-        for (y in foot - px(8) until rowTop + px(40)) most = maxOf(most, kotlin.math.abs(light(px(620), y + 1) - light(px(620), y)))
-        assertTrue("step $most", most <= 4)
     }
 
     private fun scroll(to: Int): Bitmap {
@@ -334,12 +298,12 @@ class HomeGapTest {
     }
 
     /** The most any colour channel changes, at the top of the list, between the two sides of letting the carousel go. */
-    private fun jump(gap: HomeGap): Int {
-        show(gap, "bright")
+    private fun jump(): Int {
+        show("bright")
         val hero = list.layoutInfo.visibleItemsInfo.first { it.key == FEATURED_KEY }
         val gone = hero.size + list.layoutInfo.mainAxisItemSpacing
         scroll(gone / 2)
-        shot("${gap.name.lowercase()}-scrolled")
+        shot("fade-scrolled")
         val before = scroll(gone - 1)
         val after = scroll(gone + 1)
         assertTrue("the carousel was let go", list.layoutInfo.visibleItemsInfo.none { it.key == FEATURED_KEY })
@@ -355,13 +319,7 @@ class HomeGapTest {
 
     @Test
     fun `scrolled away, the longer fade leaves without a jump`() {
-        val most = jump(HomeGap.Fade)
-        assertTrue("$most", most <= 12)
-    }
-
-    @Test
-    fun `scrolled away, the glow leaves without a jump`() {
-        val most = jump(HomeGap.Glow)
+        val most = jump()
         assertTrue("$most", most <= 12)
     }
 }

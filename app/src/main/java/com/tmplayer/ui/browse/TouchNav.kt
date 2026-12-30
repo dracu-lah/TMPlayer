@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.Space
 import androidx.compose.ui.graphics.Brush
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.asPaddingValues
@@ -458,7 +459,7 @@ internal fun TouchNavHost(
                     ) { content() }
                 }
 
-                if (barFade && barShown && !rail) BarFade(room, Modifier.align(Alignment.BottomCenter))
+                if (barShown && !rail) BarFade(room, Modifier.align(Alignment.BottomCenter))
 
                 CompositionLocalProvider(LocalBackdrop provides backdrop) {
 
@@ -874,11 +875,8 @@ private fun FloatingBar(
     }
 }
 
-/** A phone's lists fading into the page before they meet the bottom bar. Off while the user chooses. */
-internal var barFade = false
-
 /** How far over the bar's room [BarFade] starts. */
-private val BAR_FADE_ABOVE = 24.dp
+private val BAR_FADE_ABOVE = Space.X6
 
 /**
  * The page's ground coming up behind the bar ([room] high from the window's foot), so a line of
