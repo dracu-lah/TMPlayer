@@ -21,7 +21,7 @@ export async function loadLists() {
  * One edit, made over what is stored now and merged with it, so another tab's edit made meanwhile
  * is kept (the newest write wins per list and per line, as the apps merge them).
  */
-function editLists(change: (doc: Lists.ListsDoc, now: number) => Lists.ListsDoc) {
+function editLists(change: (doc: Lists.ListsDoc, now: number) => Lists.ListsDoc, undone?: (r: Lists.ListGone) => boolean) {
     const now = Date.now()
     const next = change(listsDoc(), now)
     if (next === listsDoc()) return
@@ -29,7 +29,9 @@ function editLists(change: (doc: Lists.ListsDoc, now: number) => Lists.ListsDoc)
     write(LISTS, next)
     if (!db) return
     void raw((st) => get<unknown>(LISTS, st)).then((there) => {
-        const merged = Lists.merge(Lists.readLists(there, now), listsDoc(), now)
+        const held = Lists.readLists(there, now)
+        // The copy read here may be the one from before this write, still holding the removals just undone.
+        const merged = Lists.merge(undone ? { ...held, removed: held.removed.filter((r) => !undone(r)) } : held, listsDoc(), now)
         if (JSON.stringify(merged) === JSON.stringify(listsDoc())) return
         setListsDoc(merged)
         write(LISTS, merged)
@@ -74,7 +76,10 @@ export function removeFromList(id: string, keys: readonly string[]): Lists.ListL
 
 /** Undo for `removeFromList`: the same lines back in their places (ui/lists.ts restoreLines). */
 export function restoreToList(lines: readonly Lists.ListLine[], syncedAt = 0) {
-    editLists((doc, now) => Lists.restoreLines(doc, lines, syncedAt, now))
+    editLists(
+        (doc) => Lists.restoreLines(doc, lines, syncedAt),
+        (r) => lines.some((l) => l.list === r.list && Lists.lineKey(l) === r.entry),
+    )
 }
 
 /** Videos gone from their chats (HX21) out of every list: the ones of `keys` that were in one. */

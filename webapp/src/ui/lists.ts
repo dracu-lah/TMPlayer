@@ -142,12 +142,14 @@ export function removeLines(doc: ListsDoc, list: string, keys: ReadonlySet<strin
 }
 
 /**
- * Undo for `removeLines`: the same lines back where they were. A list's order is its lines' times,
- * and a line has to be dated after its removal or a merge takes it off again (the stored copy, or a
- * synced device's), so the line and every line after it are dated anew, in the same order. Nothing
- * when the list has gone meanwhile; a line added again since, or one there is no room for, is left out.
+ * Undo for `removeLines`: the same lines back where they were. A list's order is its lines' times.
+ * A removal no sync has sent (dated after `syncedAt`) is known here only, so the line comes back with
+ * its own time and nothing else changes. A synced one has to be outdated, or a merge takes the line
+ * off again: the line is dated just past it, and the lines after it only as far as the order needs
+ * (up to the first one already later). Nothing when the list has gone meanwhile; a line added again
+ * since, or one there is no room for, is left out.
  */
-export function restoreLines(doc: ListsDoc, lines: readonly ListLine[], syncedAt: number, now: number): ListsDoc {
+export function restoreLines(doc: ListsDoc, lines: readonly ListLine[], syncedAt: number): ListsDoc {
     let next = doc
     for (const list of new Set(lines.map((l) => l.list))) {
         if (!next.lists.some((l) => l.id === list)) continue
@@ -156,14 +158,22 @@ export function restoreLines(doc: ListsDoc, lines: readonly ListLine[], syncedAt
         const room = Math.max(0, Math.min(MAX_PER_LIST - here.length, MAX_LINES - next.lines.length))
         const back = lines.filter((l) => l.list === list && !held.has(lineKey(l))).slice(0, room)
         if (!back.length) continue
-        const from = Math.min(...back.map((l) => l.at))
-        const tail = [...here, ...back].filter((l) => l.at >= from).sort(byAdded)
-        const keys = new Set(tail.map(lineKey))
+        const keys = new Set(back.map(lineKey))
         const off = (r: ListGone) => r.list === list && keys.has(r.entry)
-        const start = Math.max(now, syncedAt, ...next.removed.filter(off).map((r) => r.at), ...tail.map((l) => l.at)) + 1
+        const gone = new Map(next.removed.filter(off).map((r) => [r.entry, r.at]))
+        const sent = (l: ListLine) => (gone.get(lineKey(l)) ?? Infinity) <= syncedAt
+        const dated = new Map<string, ListLine>()
+        // The time of the line before, when it was moved: only a moved line pushes the ones after it.
+        let moved = -Infinity
+        for (const l of [...here, ...back].sort(byAdded)) {
+            const own = keys.has(lineKey(l)) && sent(l) ? gone.get(lineKey(l))! + 1 : l.at
+            const at = Math.max(own, moved + 1)
+            moved = at === l.at ? -Infinity : at
+            dated.set(lineKey(l), at === l.at ? l : { ...l, at })
+        }
         next = {
             ...next,
-            lines: [...next.lines.filter((l) => !(l.list === list && keys.has(lineKey(l)))), ...tail.map((l, i) => ({ ...l, at: start + i }))],
+            lines: [...next.lines.filter((l) => l.list !== list), ...dated.values()],
             removed: next.removed.filter((r) => !off(r)),
         }
     }
