@@ -879,6 +879,27 @@ class ShellState(
     val transientLayerOpen: Boolean
         get() = profileOpen || paletteOpen || detail != null || modalOpen
 
+    /** No paste opens a link: the app lock's pad is up, or nobody is signed in (Shell sets it). */
+    var linkPasteHeld = false
+
+    /** What the clipboard holds as text, or null. Read only on the viewer's own paste; a test sets its own. */
+    var clipboardText: () -> String? = {
+        java.awt.Toolkit.getDefaultToolkit().systemClipboard.getData(java.awt.datatransfer.DataFlavor.stringFlavor) as? String
+    }
+
+    /**
+     * Ctrl+V (Cmd+V) with no text field focused: a copied Telegram post or invite opens the search
+     * with it, exactly as a drop does. Anything else is left alone without a word.
+     */
+    private fun pasteLink(): Boolean {
+        if (playerUp || linkPasteHeld || transientLayerOpen || shortcutsOpen) return false
+        // Another program may hold the clipboard, or hold something that is no text.
+        val text = runCatching(clipboardText).getOrNull() ?: return false
+        val link = WindowDrop.classify(text, emptyList()) as? WindowDropKind.Link ?: return false
+        searchEverywhere(link.text)
+        return true
+    }
+
     /**
      * Keys nothing focused wanted: "/" to search (a text field keeps its own slash), and the back
      * keys, which unwind the [backStack] one rung at a time.
@@ -899,6 +920,10 @@ class ShellState(
         // Behind the gate (HX88, review P3): Back above is the gate's own (its panels hold the back
         // stack's top while the shell's pages are not drawn); nothing else of the hidden shell moves.
         if (!shellShown) return false
+        // Here and not among the preview keys: a text field that is being typed into takes its own paste first.
+        val paste = event.key == Key.V && !event.isShiftPressed && !event.isAltPressed &&
+            (if (OsInfo.isMac) event.isMetaPressed else event.isCtrlPressed)
+        if (paste && event.type == KeyEventType.KeyDown) return pasteLink()
         if (BigScreen.on && !playerUp && event.type == KeyEventType.KeyDown) {
             val plain = !event.isCtrlPressed && !event.isMetaPressed && !event.isAltPressed && !event.isShiftPressed
             val direction = when (event.key) {
