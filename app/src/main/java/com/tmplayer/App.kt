@@ -548,7 +548,7 @@ class App : Application() {
         }
 
         override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
-        override fun onActivityResumed(activity: android.app.Activity) = Unit
+        override fun onActivityResumed(activity: android.app.Activity) = com.tmplayer.ui.browse.ChatPageVisit.app.resumed()
         override fun onActivityPaused(activity: android.app.Activity) = Unit
         override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
         override fun onActivityDestroyed(activity: android.app.Activity) = Unit

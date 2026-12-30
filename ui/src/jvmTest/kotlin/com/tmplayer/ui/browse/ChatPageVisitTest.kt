@@ -36,4 +36,17 @@ class ChatPageVisitTest {
         visit.appBack(start + 150_000)
         assertEquals(ChatPageChoice(), visit.choice)
     }
+
+    @Test
+    fun `leaving for an outside player TMPlayer opened is not away, until the app is in use again`() {
+        val visit = visit()
+        visit.handedOver()
+        visit.appLeft(start)
+        visit.appBack(start + 3_600_000)
+        assertEquals(chosen, visit.choice)
+        visit.resumed()
+        visit.appLeft(start)
+        visit.appBack(start + 3_600_000)
+        assertEquals(ChatPageChoice(), visit.choice)
+    }
 }
