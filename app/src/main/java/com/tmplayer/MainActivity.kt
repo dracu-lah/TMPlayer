@@ -1461,6 +1461,7 @@ private fun Root() {
     val chatsDoor = remember { com.tmplayer.ui.browse.ChatsDoor() }
     chatsDoor.mode = chatsTab
     val pickedTab = remember(pickedTabKey, chatsAccess.open) { com.tmplayer.ui.browse.netted(BrowseSection.decode(pickedTabKey), chatsAccess) }
+    HideChatsFromRecents(chatsTab, screen is Screen.Chats && pickedTab?.onChatsPage == true || screen is Screen.AddChats && chatsUnlocked)
     // The Chats page's chip (a folder or one of Telegram's filters) last open, for the bar's Chats.
     var lastChatsKey by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(pickedTab) { if (pickedTab?.onChatsPage == true) lastChatsKey = pickedTabKey }
@@ -3250,7 +3251,7 @@ private fun ShellAsks(
 
 /** The launcher's shortcuts (WP-42): the press that opened the app, and keeping them in step. */
 @Composable
-private fun ShellShortcuts(
+internal fun ShellShortcuts(
     settings: SettingsStore,
     requestedScreen: String?,
     screenState: androidx.compose.runtime.MutableState<Screen>,
@@ -3519,7 +3520,7 @@ private fun ShellSetup(
 
 /** What moves the shell by itself at a start: the lock on Settings, the chat or page to open on, a notification press. */
 @Composable
-private fun ShellJumps(
+internal fun ShellJumps(
     settings: SettingsStore,
     chatList: androidx.compose.runtime.State<List<ChatSummary>>,
     chatsLoading: Boolean,

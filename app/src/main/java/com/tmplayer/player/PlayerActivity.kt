@@ -10516,6 +10516,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        // Left from the player: MainActivity stopped under it long ago, so the Chats visit ends here.
+        com.tmplayer.data.ChatsUnlock.lock()
         if (FormFactor.isTv(this)) return
         if (!hasPictureInPicture()) return
         if (!PictureInPictureRules.entersOnLeaveHint(
