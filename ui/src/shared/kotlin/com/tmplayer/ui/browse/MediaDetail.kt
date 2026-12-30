@@ -3,76 +3,46 @@ package com.tmplayer.ui.browse
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
-import com.tmplayer.ui.theme.trackedFor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.Bookmark
 import com.tmplayer.data.DetailAction
 import com.tmplayer.data.MediaFacts
 import com.tmplayer.data.MediaItem
-import com.tmplayer.data.MediaName
 import com.tmplayer.data.WatchPoint
 import com.tmplayer.i18n.Messages
-import com.tmplayer.ui.components.ArtBackdrop
-import com.tmplayer.ui.components.BackdropSource
-import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.icons.TmIcons
-import com.tmplayer.ui.theme.Scrims
-import com.tmplayer.ui.components.WatchedBadge
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
-import com.tmplayer.ui.online.MetaCastRow
 import com.tmplayer.ui.online.MetaCredit
-import com.tmplayer.ui.online.MetaFactsLines
-import com.tmplayer.ui.online.MoreLikeThisRow
-import com.tmplayer.ui.online.TrailerIcon
-import com.tmplayer.ui.online.TrailerHost
-import com.tmplayer.ui.online.TrailerQr
-import com.tmplayer.ui.online.rememberMetaExtras
-import com.tmplayer.ui.online.rememberTrailerLauncher
-import com.tmplayer.ui.online.MetaPicture
-import com.tmplayer.ui.online.rememberMeta
 import com.tmplayer.online.MetaMatch
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.OnlineMetadata
@@ -243,240 +213,6 @@ fun detailRow(
         DetailAction.CommentVideos -> DetailRow(action, s.detailCommentsVideos, TmIcons.Chats, onSelect = onSelect)
         DetailAction.ExportCopy -> DetailRow(action, s.keepExportGallery, TmIcons.Image, s.keepExportGalleryDetail, onSelect = onSelect)
         DetailAction.Report -> DetailRow(action, s.reportLabel, TmIcons.Warning, s.reportVideoDetail, onSelect = onSelect)
-    }
-}
-
-/**
- * The panel's body. Scrolls as a whole, and on a remote every block in it can be stood on, so the
- * D-pad reaches the facts and the synopsis below the actions instead of stopping at the last button.
- *
- * @param firstAction focused when the panel opens on a remote or a keyboard; null leaves focus be.
- * @param poster a picture to show instead of the video's own. Left null, the online match's is used.
- * @param overview words to show instead of the caption. Left null, the online match's are used.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun MediaDetailPanel(
-    item: MediaItem,
-    chatTitle: String,
-    watched: WatchPoint?,
-    finished: Boolean,
-    rows: List<DetailRow>,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    firstAction: FocusRequester? = null,
-    /** The television's narrow pane: a smaller poster beside the title. */
-    compactArt: Boolean = false,
-    poster: (@Composable () -> Unit)? = null,
-    overview: String? = null,
-    scroll: androidx.compose.foundation.ScrollState = rememberScrollState(),
-    /**
-     * Opens another video's detail, for "More like this". Null leaves that row out. The row only
-     * lists videos the viewer has in their chats.
-     */
-    onOpenItem: ((MediaItem) -> Unit)? = null,
-    /** This video's bookmarks, listed under the actions; see [DetailBookmarks]. */
-    bookmarks: List<Bookmark> = emptyList(),
-    onOpenBookmark: ((Bookmark) -> Unit)? = null,
-    /** Another copy chosen from the film's copies list; see [MediaDetailScreen]. */
-    onPickCopy: ((MediaItem) -> Unit)? = onOpenItem,
-    copyStarted: (MediaItem) -> Boolean = { false },
-    /**
-     * Only the everyday buttons under Play (watched, watch later, download, the trailer), and the
-     * rest (the chat, the corrections, share, open elsewhere) centred at the foot of the panel, as
-     * a phone's video page has them. The TV keeps one row.
-     */
-    actionsAtFoot: Boolean = false,
-) {
-    val s = LocalStrings.current
-    // The screen's one collector when it has one, rather than a second of its own.
-    val corrections by com.tmplayer.ui.components.rememberCorrections()
-    val parsed = remember(item, corrections) { com.tmplayer.data.SeriesShelf.episodeOf(item, corrections) }
-    val matchedState = com.tmplayer.ui.online.rememberMatchedState(item)
-    val matched = matchedState.value
-    val meta = matched?.info
-    // "small-shelf-part-1" reads as a title once its joiners are spaces; a name with spaces in it
-    // already chose its own punctuation and keeps it. A match's own title wins, in the UI language.
-    val heading = meta?.title?.takeIf { it.isNotBlank() }
-        ?: parsed.title.ifBlank { item.title }.let { if (' ' in it) it else it.replace(JOINERS, " ") }
-    val episodeLine = listOfNotNull(
-        parsed.episodeCode,
-        meta?.episode?.name?.takeIf { it.isNotBlank() },
-    ).joinToString("  ·  ")
-    val metaOverview = meta?.let { it.episode?.overview?.takeIf { o -> o.isNotBlank() } ?: it.overview.takeIf { o -> o.isNotBlank() } }
-    // The facts line, cast, trailer and "More like this": only for the panel's own online match,
-    // never where a platform passed its own picture and words.
-    val extras = rememberMetaExtras(meta.takeIf { poster == null && overview == null })
-    val trailers = rememberTrailerLauncher()
-    // The trailer's player, once for the page and outside its list: placed in the list's first
-    // item it was composed twice while the first paint's list handed over to the live one, and
-    // two players opened one over the other (sound over a black screen, 2026-10-22).
-    TrailerHost(trailers)
-
-    val cover = rememberCover(item)
-    // A record's item (opened from Continue watching, say) carries no thumbnail: its picture is
-    // looked up, as the card it was opened from did.
-    val art = rememberArtItem(item)
-    // The picture the viewer chose for this video ("Fix this video"), over any online poster.
-    val ownPoster = rememberOwnPosterUrl(item)
-    val wideUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.primaryUrl(meta, ownPoster) }
-    val posterUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.fallbackPosterUrl(meta, ownPoster) }
-    val source = remember(item.id, art, cover, wideUrl, posterUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wideUrl, posterUrl, gated = art, largeFileId = art.largeCoverFileId) }
-    val facts = remember(item) { MediaFacts.of(item) }
-    val online = OnlineMetadata.current
-    // Collected once here: read behind the conditions below, a collector started and stopped as
-    // the poster or the overview came and went.
-    val metaEnabled = online?.let { com.tmplayer.ui.components.rememberMetaSettings(it) }?.value?.enabled
-    val metadataOff = online != null && poster == null && overview == null && metaEnabled != true
-    // Why there is no poster, in one line with the action that fixes it (TS): never where the platform brought its own picture.
-    val posterWhy = rememberPosterWhy(item, matched = meta != null || poster != null || overview != null, settled = matchedState.settled)
-
-    Column(
-        modifier
-            .verticalScroll(scroll)
-            .padding(contentPadding),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                // 16:9 on every screen, the television's narrow pane included: a strip cut a
-                // video's frame down to its middle band, and every other picture of it is 16:9.
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(Corner.Medium))
-                .background(Tone.surfaceHigh),
-        ) {
-            if (poster != null) {
-                poster()
-            } else {
-                // The online picture, else the thumbnail as a soft field, else the generated cover.
-                ArtBackdrop(source, Modifier.fillMaxSize())
-            }
-            val fraction = when {
-                finished -> 1f
-                watched != null && watched.fraction > 0f -> watched.fraction
-                else -> 0f
-            }
-            if (fraction > 0f) {
-                Box(Modifier.matchParentSize().background(Scrims.tileFoot))
-                com.tmplayer.ui.components.ProgressLine(fraction, Modifier.align(Alignment.BottomCenter))
-            }
-            if (finished) WatchedBadge(Modifier.align(Alignment.TopEnd).padding(8.dp))
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
-            (ownPoster ?: meta?.posterUrl)?.let { url ->
-                Box(
-                    Modifier
-                        .width(if (compactArt) DETAIL_POSTER_TV * com.tmplayer.ui.theme.LocalCoverSize.current.factor else DETAIL_POSTER)
-                        .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(Corner.Small))
-                        .background(Tone.surfaceHigh),
-                ) {
-                    MetaPicture(url, Modifier.fillMaxSize(), maxWidth = 240, contentDescription = s.metadataPoster)
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (episodeLine.isNotEmpty()) {
-                    Text(episodeLine, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Tone.accent, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Text(
-                    heading,
-                    // The page's display size, a step down beside a poster in a pane this narrow.
-                    style = if (ownPoster != null || meta?.posterUrl != null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall.trackedFor(heading),
-                    fontWeight = FontWeight.Bold,
-                    color = Tone.text,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
-                )
-                // A match under another name or year, so a wrong one is seen.
-                matchedAsLine(meta, item, s)?.takeIf { metaEnabled == true }?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Tone.muted,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FactLine(
-                listOfNotNull(
-                    (item.titleYear ?: parsed.year ?: meta?.year)?.let { Fact(it.toString()) },
-                    item.durationSec.takeIf { it > 0 }?.let { Fact(s.formatter.duration(it.toLong())) },
-                    item.sizeBytes.takeIf { it > 0 }?.let { Fact(com.tmplayer.data.SplitPieces.sizeFact(item, s.formatter.size(it))) },
-                    chatTitle.takeIf { it.isNotBlank() }?.let { Fact(it) },
-                    Fact(s.detailWatchedLine, accent = true).takeIf { finished },
-                ),
-            )
-            // The picture and the sound the file declares (resolution first, then what a player saw): FormatFacts.
-            com.tmplayer.ui.components.FormatBadgeRow(com.tmplayer.ui.components.rememberFormatTags(item), explain = true)
-            // The file's own length is on the facts line already.
-            MetaFactsLines(extras, runtime = item.durationSec <= 0)
-            val startOverRow = rows.firstOrNull { it.action == DetailAction.StartOver }
-            ResumeLine(watched, finished, item.durationSec, onStartOver = startOverRow?.onSelect)
-            PiecesMissingLine(item)
-        }
-
-        // One bright pill for Play or Resume, then every other action as a round button.
-        rows.firstOrNull()?.let { primary ->
-            HeroPill(detailPrimaryLabel(primary, watched, finished, s), primary.icon, primary.onSelect, Modifier.fillMaxWidth(), focusRequester = firstAction)
-        }
-        val others = buildList {
-            addAll(rows.drop(1).filter { !actionsAtFoot || it.action in HEADLINE_ACTIONS })
-            extras?.trailer?.let { trailer -> add(DetailRow(DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = { trailers.open(trailer) })) }
-        }
-        if (others.isNotEmpty()) {
-            // Centred under Play on a phone, as on a video's page and a show's.
-            val centred = isTouch()
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp, if (centred) Alignment.CenterHorizontally else Alignment.Start),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                others.forEach { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), progress = it.progress, enabled = it.enabled, on = it.on) }
-            }
-        }
-        extras?.trailer?.let { trailer -> trailers.unopened?.takeIf { it == trailer }?.let { TrailerQr(it, Modifier.padding(vertical = 8.dp)) } }
-        // No poster: why, and the one thing that fixes it (this is also where "turn on posters" lives now).
-        if (poster == null && overview == null) {
-            posterWhy?.let { PosterWhyLine(it, onTurnOn = { online?.setEnabled(true) }, onFix = fixMatchOf(rows), modifier = Modifier.fillMaxWidth()) }
-        }
-
-        // A film the chat posted several times over: every copy by quality and size, one click away.
-        Versions(item, onPickCopy, chatTitle, copyStarted)
-        // Telegram's own lighter copies of the upload (CP80), when it made any.
-        TelegramQualityLine(item)
-
-        DetailBookmarks(bookmarks, onOpenBookmark)
-
-        DetailFacts(item, facts, s, overview ?: metaOverview, meta.takeIf { overview == null && metaOverview != null })
-
-        if (meta != null && extras != null) {
-            MetaCastRow(extras.cast)
-            MoreLikeThisRow(meta, extras, onOpenItem)
-            if (metaOverview == null && (extras.cast.isNotEmpty() || extras.genres.isNotEmpty())) MetaCredit(meta)
-        }
-
-        if (actionsAtFoot) {
-            // Things done now and then, out of the way of Play.
-            val rest = buildList {
-                addAll(rows.drop(1).filter { it.action !in HEADLINE_ACTIONS })
-            }
-            if (rest.isNotEmpty()) {
-                FlowRow(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    rest.forEach { RoundAction(it.label, it.roundIcon, it.onSelect, destructive = it.destructive, detail = it.detail, short = roundLabel(it, s), progress = it.progress, enabled = it.enabled, on = it.on) }
-                }
-            }
-        }
     }
 }
 
@@ -672,11 +408,7 @@ fun DetailActionRow(row: DetailRow, modifier: Modifier = Modifier) {
     }
 }
 
-/** How wide the side pane is on a television. */
-val DETAIL_PANE_WIDTH = 440.dp
 
-private val DETAIL_POSTER = 84.dp
-private val DETAIL_POSTER_TV = 72.dp
 private val FACT_LABEL = 112.dp
 
 /** Lines a long file name may take in a wide page's About block before it is cut. */

@@ -97,7 +97,7 @@ import com.tmplayer.ui.theme.trackedFor
 /*
  * A video's detail drawn for a large window: what the desktop's sheet (and a wide browser
  * window, which draws the desktop's screens) shows over the page. The phone keeps its own page
- * ([MediaDetailScreen]) and the television its pane ([MediaDetailPanel]).
+ * ([MediaDetailScreen]), as the television does.
  *
  * The order is a title page's: the backdrop across the top with the title logo (or the name, set
  * large) on its faded foot, the facts and the scores, Play or Resume as the one bright pill with
@@ -109,7 +109,7 @@ import com.tmplayer.ui.theme.trackedFor
  * moment for the caches, and what is still coming has its place held (DetailSlots.kt).
  */
 
-/** A video's detail for a large window; see the file's note. Same inputs as [MediaDetailPanel]. */
+/** A video's detail for a large window; see the file's note. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WideDetailPanel(
