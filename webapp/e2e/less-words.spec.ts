@@ -1,7 +1,7 @@
 // Less words, fewer slips (less-words T2): the Start over offer keeps off the player's buttons on a
 // phone and takes no press the moment it lands under a finger; lines that only repeated things are gone.
 import { expect, test, type Page } from '@playwright/test'
-import { leftPartWay, noSizeFloor } from './helpers'
+import { fakeCase, leftPartWay, noSizeFloor, openCard, openClips, playsPast } from './helpers'
 import { shotsDir } from './shots'
 
 async function resumed(page: Page) {
@@ -56,4 +56,16 @@ test('the card menu explains nothing under its rows, and Settings does not say t
     await page.goto('/settings')
     await expect(page.locator('.set-head h1')).toBeVisible()
     await expect(page.getByText('Changes save as you make them.')).toHaveCount(0)
+})
+
+test('picking a quality says nothing over the picture', async ({ page, context }) => {
+    await fakeCase(context, 'qualities')
+    await openClips(page)
+    await openCard(page, 'Native Clip')
+    await playsPast(page, 0.3)
+    await page.mouse.move(200, 200)
+    await page.locator('[data-shot="copies"]').click()
+    await page.getByText(/480p/).last().click()
+    await expect(page.locator('[data-shot="copies"]')).toContainText('480p')
+    await expect(page.getByText(/Now playing/)).toHaveCount(0)
 })

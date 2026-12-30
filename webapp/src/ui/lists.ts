@@ -142,15 +142,31 @@ export function removeLines(doc: ListsDoc, list: string, keys: ReadonlySet<strin
 }
 
 /**
- * Undo for `removeLines`: the same lines back with the times `at` gives them (one per line), their
- * removals dropped. Nothing when the list has gone meanwhile; a line added again since, or one the
- * list has no room for, is left out.
+ * Undo for `removeLines`: the same lines back where they were. A list's order is its lines' times,
+ * and a line has to be dated after its removal or a merge takes it off again (the stored copy, or a
+ * synced device's), so the line and every line after it are dated anew, in the same order. Nothing
+ * when the list has gone meanwhile; a line added again since, or one there is no room for, is left out.
  */
-export function restoreLines(doc: ListsDoc, lines: readonly ListLine[], at: readonly number[]): ListsDoc {
+export function restoreLines(doc: ListsDoc, lines: readonly ListLine[], syncedAt: number, now: number): ListsDoc {
     let next = doc
-    lines.forEach(({ list, ...line }, i) => {
-        next = add(next, list, line, at[i])[0]
-    })
+    for (const list of new Set(lines.map((l) => l.list))) {
+        if (!next.lists.some((l) => l.id === list)) continue
+        const here = next.lines.filter((l) => l.list === list)
+        const held = new Set(here.map(lineKey))
+        const room = Math.max(0, Math.min(MAX_PER_LIST - here.length, MAX_LINES - next.lines.length))
+        const back = lines.filter((l) => l.list === list && !held.has(lineKey(l))).slice(0, room)
+        if (!back.length) continue
+        const from = Math.min(...back.map((l) => l.at))
+        const tail = [...here, ...back].filter((l) => l.at >= from).sort(byAdded)
+        const keys = new Set(tail.map(lineKey))
+        const off = (r: ListGone) => r.list === list && keys.has(r.entry)
+        const start = Math.max(now, syncedAt, ...next.removed.filter(off).map((r) => r.at), ...tail.map((l) => l.at)) + 1
+        next = {
+            ...next,
+            lines: [...next.lines.filter((l) => !(l.list === list && keys.has(lineKey(l)))), ...tail.map((l, i) => ({ ...l, at: start + i }))],
+            removed: next.removed.filter((r) => !off(r)),
+        }
+    }
     return next
 }
 

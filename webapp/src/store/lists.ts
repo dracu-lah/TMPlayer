@@ -4,7 +4,6 @@ import { createSignal } from 'solid-js'
 import { get } from 'idb-keyval'
 import type { VideoItem } from '../tg/types'
 import * as Lists from '../ui/lists'
-import { undoTimes } from '../sync/undo'
 import { fromFile, mergeInput, missingLines } from '../sync/listsFile'
 import { db, raw, read, write } from './kv'
 
@@ -73,15 +72,9 @@ export function removeFromList(id: string, keys: readonly string[]): Lists.ListL
     return gone
 }
 
-/** Undo for `removeFromList`: the same lines back, dated by `undoTimes` after their removal, so no merge takes them off again. */
+/** Undo for `removeFromList`: the same lines back in their places (ui/lists.ts restoreLines). */
 export function restoreToList(lines: readonly Lists.ListLine[], syncedAt = 0) {
-    editLists((doc, now) => {
-        const removedAt = (l: Lists.ListLine) => doc.removed.find((r) => r.list === l.list && r.entry === Lists.lineKey(l))?.at
-        const went = lines.map((l) => ({ time: l.at, removedAt: removedAt(l) }))
-        // Past every removal, synced or not: the copy stored before this write still holds them and is merged in after it.
-        const past = Math.max(syncedAt, ...went.map((w) => w.removedAt ?? 0))
-        return Lists.restoreLines(doc, lines, undoTimes(went, past, now))
-    })
+    editLists((doc, now) => Lists.restoreLines(doc, lines, syncedAt, now))
 }
 
 /** Videos gone from their chats (HX21) out of every list: the ones of `keys` that were in one. */

@@ -215,6 +215,10 @@ function storyboardDocs(message: number) {
     })
     return [doc('storyboard.jpg', 'application/x-tgstoryboard'), doc('storyboard.map', 'application/x-tgstoryboardmap')]
 }
+/** `qualities`: the 480p copy Telegram made of a video, as its alternative documents. */
+function qualityDocs(message: number) {
+    return [{ _: 'document', mimeType: 'video/mp4', id: { file: 'h264-aac.mp4', toString: () => `q${message}` }, accessHash: 0, fileReference: new Uint8Array(), dcId: 2, size: sizes['h264-aac.mp4'], attributes: [{ _: 'documentAttributeVideo', w: 854, h: 480, videoCodec: 'h264' }] }]
+}
 /** One message as the app reads it; `thumbId` and `fileId` are Telegram's unique ids, one per message. */
 function build(id: number, chat: Peer, name: string, o: Opts, date: Date, thumbId: string, fileId: string) {
     const size = o.file ? sizes[o.file] : (o.size ?? 0)
@@ -246,7 +250,7 @@ function build(id: number, chat: Peer, name: string, o: Opts, date: Date, thumbI
         raw: {
             _: 'message',
             noforwards: false,
-            media: { _: 'messageMediaDocument', ttlSeconds: o.ttl, altDocuments: flags.has('storyboard') && o.video && o.file === 'h264-aac.mp4' ? storyboardDocs(id) : [] },
+            media: { _: 'messageMediaDocument', ttlSeconds: o.ttl, altDocuments: o.video && o.file === 'h264-aac.mp4' ? [...(flags.has('storyboard') ? storyboardDocs(id) : []), ...(flags.has('qualities') ? qualityDocs(id) : [])] : [] },
             restrictionReason: o.withheld ? [{ platform: 'all', reason: 'test', text: 'withheld' }] : o.sensitive ? [{ platform: 'all', reason: 'sensitive', text: '18+' }] : undefined,
         },
         isVideo: !!o.video,
