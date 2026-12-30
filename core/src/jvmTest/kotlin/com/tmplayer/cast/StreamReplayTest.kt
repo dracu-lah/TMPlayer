@@ -344,12 +344,14 @@ class StreamReplayTest {
 
     @Test
     fun `a refused read starts nothing once its stream is taken down or the server stopped`() {
-        // What the waiting request hears: not found, or nothing at all from a stopped server.
-        val takeDown: List<Pair<String, Converting.() -> Unit>> = listOf(
-            "HTTP/1.1 404 Not Found" to { server.unpublish(java.net.URI(url).path.substringAfterLast('/')) },
-            "" to { server.stop() },
+        // What the waiting request hears: not found. From a stopped server nothing at all, unless it
+        // wakes after the listener closed and before stop() reached its socket: then not found too.
+        val notFound = "HTTP/1.1 404 Not Found"
+        val takeDown: List<Pair<Set<String>, Converting.() -> Unit>> = listOf(
+            setOf(notFound) to { server.unpublish(java.net.URI(url).path.substringAfterLast('/')) },
+            setOf("", notFound) to { server.stop() },
         )
-        for ((answer, end) in takeDown) {
+        for ((answers, end) in takeDown) {
             Converting().use { tv ->
                 tv.play().use {
                     tv.ask("bytes=0-99").use { probe ->
@@ -357,7 +359,8 @@ class StreamReplayTest {
                         // Nothing says a refusal has begun to wait; it takes far less than this.
                         Thread.sleep(300)
                         tv.end()
-                        assertEquals(answer, runCatching { tv.status(probe) }.getOrDefault(""))
+                        val answer = runCatching { tv.status(probe) }.getOrDefault("")
+                        assertTrue(answer, answer in answers)
                         assertEquals(listOf(0L), tv.starts.toList())
                     }
                 }

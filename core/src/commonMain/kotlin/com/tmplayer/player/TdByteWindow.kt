@@ -66,6 +66,9 @@ internal interface TdFileCalls {
     suspend fun cancelDownloadFile(fileId: Int, onlyIfPending: Boolean)
     suspend fun deleteFile(fileId: Int)
 
+    /** Drops and reopens Telegram's connections for a missing part ([Td.reopenForMissingPart]). True when it did. */
+    suspend fun reopenLine(): Boolean = false
+
     /** Counts each time the line to Telegram came back or was forced to reconnect. */
     val linkUps: StateFlow<Long> get() = LineWatch.ups
 
@@ -123,6 +126,8 @@ internal class RealTdFileCalls(val td: TdlClient) : TdFileCalls {
     override suspend fun deleteFile(fileId: Int) {
         val _ = td.deleteFile(fileId)
     }
+
+    override suspend fun reopenLine(): Boolean = Td.reopenForMissingPart()
 
     private fun <T> wrap(res: TdlResult<T>): TdCallResult<T> = when (res) {
         is TdlResult.Success -> TdCallResult.Ok(res.result)
@@ -770,6 +775,8 @@ class TdByteWindow internal constructor(
         // part without the CDN, and its bytes are read off the disk from 0.
         var fromOne = false
         var nudgedAt: Long? = null
+        // When this wait began, or its last nudge: what the bytes elsewhere are counted from.
+        var countedSinceNs = clockNs()
         var endSeen = s.window.end
         var climbedAt: Long? = null
         while (available == 0L) {
@@ -809,20 +816,32 @@ class TdByteWindow internal constructor(
                 s.downloadedTotal - totalAtAsk >= NUDGE_ELSEWHERE_BYTES &&
                 !closingIn(known, target, climbedAt)
             ) {
-                var from = if (nudges % 2 == 0) target else target - target % NUDGE_ALIGN_BYTES
+                // Always from the missing place itself: TDLib counts one run from the place asked,
+                // so from any earlier one a hole there hid a part that had already arrived.
+                var from = target
                 if (from == 0L && leaveTheStart && !lowStorage) {
                     from = 1L
-                    if (target == 0L) fromOne = true
+                    fromOne = true
                 }
                 nudges++
                 Logger.i(TAG, "No bytes at $target of file $fileId; asking again from $from ($nudges)")
-                if (!OfflineDownloads.isDownloading(fileId)) {
+                val elsewhereKb = (s.downloadedTotal - totalAtAsk) / 1024
+                val elsewhereMs = (clockNs() - countedSinceNs) / 1_000_000
+                var reopened = false
+                if (!isDownloading(fileId)) {
                     calls.cancelDownloadFile(fileId, onlyIfPending = false)
+                    if (nudges == 1) reopened = reopenForMissingPart()
                 }
+                Logger.i(
+                    TAG,
+                    "File $fileId: missing $target, $elsewhereKb KB elsewhere in $elsewhereMs ms, " +
+                        "reopened ${if (reopened) "yes" else "no"}",
+                )
                 requestDownloadFrom(from)
                 if (from == 1L) playhead?.fromStart = false
                 nudgedAt = clockNs()
                 nudgeAt = nudgedAt + NUDGE_AFTER_MS * 1_000_000
+                countedSinceNs = nudgedAt
                 totalAtAsk = s.downloadedTotal
             }
             // The nudge's cancel makes the download look stopped until TDLib tells of the new ask:
@@ -858,7 +877,32 @@ class TdByteWindow internal constructor(
                 throw IOException("Telegram stopped sending file $fileId at byte $target")
             }
         }
+        nudgedAt?.let { asked ->
+            val now = clockNs()
+            val reopen = reopenedNs?.let { "${(now - it) / 1_000_000} ms ago" } ?: "never"
+            Logger.i(
+                TAG,
+                "File $fileId: $target landed after $nudges nudges, ${(now - asked) / 1_000_000} ms since the last ask, " +
+                    "reopened $reopen",
+            )
+        }
         return available
+    }
+
+    /**
+     * The test build's repair for a part that hangs while others arrive ([reopenOnStall]): TDLib
+     * keeps each part on the connection it went to, so a stuck one holds it. Reopens at most once
+     * in [REOPEN_GAP_MS] for the whole app, since it drops every connection. True when it did.
+     */
+    private suspend fun reopenForMissingPart(): Boolean {
+        if (!reopenOnStall) return false
+        val now = clockNs()
+        val last = reopenedNs
+        if (last != null && now - last < REOPEN_GAP_MS * 1_000_000) return false
+        reopenedNs = now
+        if (calls.reopenLine()) return true
+        reopenedNs = last
+        return false
     }
 
     /**
@@ -974,6 +1018,7 @@ class TdByteWindow internal constructor(
         val error = result.errorMessage
         if (error != null) throw IOException(Failures.humanise(error))
         noteAsked(s, offset)
+        Logger.i(TAG, "File ${s.fileId}: ask $offset limit ${bounded?.limit ?: saving ?: 0L}")
         if (offset == 0L) playhead?.fromStart = true else if (left) playhead?.fromStart = false
         // Read back at once after a cancel, or the old window would have it dropped again.
         if (bounded?.deleteFirst == true || left) s.calls.getFile(s.fileId).valueOrNull?.let(s::absorb)
@@ -1598,6 +1643,18 @@ class TdByteWindow internal constructor(
         /** Test hook for [OfflineDownloads.isFetching]. */
         @Volatile internal var isFetching: (Int) -> Boolean = OfflineDownloads::isFetching
 
+        /** Test hook for [OfflineDownloads.isDownloading]. */
+        @Volatile internal var isDownloading: (Int) -> Boolean = OfflineDownloads::isDownloading
+
+        /**
+         * Whether a part missing while others arrive reopens Telegram's connections. Off; only the
+         * test build has a way to turn it on (app/src/dev, `ReopenOnStallReceiver`).
+         */
+        @Volatile var reopenOnStall = false
+
+        /** [clockNs] of the last such reopening, or null before the first. */
+        @Volatile internal var reopenedNs: Long? = null
+
         /** Off: a jump never drops the running download, and byte 0 is only ever asked from 0. */
         @Volatile var leaveTheStart = true
 
@@ -1611,7 +1668,7 @@ class TdByteWindow internal constructor(
         private const val TAG = "TdDataSource"
         private const val NUDGE_AFTER_MS = 3_000L
         private const val NUDGE_SETTLE_MS = 1_000L
-        private const val NUDGE_ALIGN_BYTES = 1024L * 1024
+        private const val REOPEN_GAP_MS = 30_000L
         private const val NUDGE_ELSEWHERE_BYTES = 2L * 1024 * 1024
     }
 }

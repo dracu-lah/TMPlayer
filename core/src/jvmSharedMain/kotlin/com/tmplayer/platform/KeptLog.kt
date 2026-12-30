@@ -13,6 +13,10 @@ object KeptLog {
     @Volatile
     var tdlibVerbosity: Int = 1
 
+    /** TDLib's log tags raised to a warning, set beside [tdlibVerbosity]; none but in the test build. */
+    @Volatile
+    var tdlibTags: List<String> = emptyList()
+
     /**
      * Where TDLib writes its log: nowhere on Android, where it goes to logcat by itself. The
      * desktop has no logcat and names a file beside its own log, before TDLib starts.

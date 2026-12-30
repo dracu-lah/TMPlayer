@@ -887,6 +887,10 @@ object Td {
                     runCatching { td.setLogStream(LogStreamFile(path, KeptLog.tdlibMaxBytes, false)) }
                 }
                 val _ = runCatching { td.setLogVerbosityLevel(tdlibLevel()) }
+                // The test build also times each part and names the connection it went to.
+                KeptLog.tdlibTags.forEach { tag ->
+                    val _ = runCatching { td.setLogTagVerbosityLevel(tag, TdlibWarnings.WARNING) }
+                }
                 when (val now = td.getAuthorizationState()) {
                     is TdlResult.Success -> apply(td, now.result)
                     // Not fatal: the update flow still delivers the state. Logged because it is
@@ -1811,6 +1815,20 @@ object Td {
             val _ = scope.launch { tellNetworkType(td, force = true) }
         }
         if (!ran) Logger.i(TAG, "not reopening connections ($reason): a video's bytes still arrive")
+    }
+
+    /**
+     * Every connection dropped and opened again for one part of a playing video that does not come
+     * while others do ([com.tmplayer.player.TdByteWindow.reopenOnStall], test build only). Unlike
+     * [reopenConnections], arriving bytes do not veto it, and no waiting reader is told the line is
+     * back. False with no client or not signed in.
+     */
+    suspend fun reopenForMissingPart(): Boolean {
+        val td = current ?: return false
+        if (_auth.value !is AuthState.Ready) return false
+        Logger.i(TAG, "reopening connections: a video's next part is missing")
+        tellNetworkType(td, force = true, announce = false)
+        return true
     }
 
     private var lastWakeAtMs = 0L
