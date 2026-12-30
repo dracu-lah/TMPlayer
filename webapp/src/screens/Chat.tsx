@@ -1,5 +1,5 @@
-import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js'
-import { A, useNavigate, useParams, useSearchParams } from '@solidjs/router'
+import { createEffect, createMemo, createResource, createSignal, For, Index, on, onCleanup, Show } from 'solid-js'
+import { A, useLocation, useNavigate, useParams, useSearchParams } from '@solidjs/router'
 import { Cancel01Icon, InformationCircleIcon, RefreshIcon, Search01Icon, StarIcon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
@@ -20,6 +20,7 @@ import { idle, type WorkStatus } from '../ui/workStatus'
 import { WorkStatusLine } from '../ui/WorkStatusLine'
 import { AUTO_PAGES, AUTO_TOTAL, cleanFacets, filterLabel, filterState, filtersOn, NO_FACETS, NO_PREF, randomScope, wantsMore, type ChatFilter, type ChatPref, type Facets } from '../ui/videoFilter'
 import { ChatPicture } from './ChatPicture'
+import { knownChat } from '../ui/chatState'
 import { chatName, StarButton } from './Chats'
 import { sizeLimits } from './sizes'
 import { playRandomOf } from './randomPlay'
@@ -309,7 +310,12 @@ export function Chat() {
     })
     onCleanup(() => clearTimeout(waitTimer))
 
-    const title = () => (page() ? chatName(page()!) : '')
+    // The name and picture the link brought, until the chat's own page is in.
+    const location = useLocation()
+    const known = () => knownChat(location.state)
+    const title = () => (page() ? chatName(page()!) : (known()?.title ?? ''))
+    const photo = () => (page() ? page()!.photo : (known()?.photo ?? null))
+    const self = () => (page() ? page()!.self : known()?.self)
     const totalsLine = () => {
         const p = page()
         return p && !view().query ? chatTotalsLine(p.lengths, p.hiddenBySize, p.done, t, formatNumber) : null
@@ -458,7 +464,12 @@ export function Chat() {
         <>
             <PageBar
                 title={title()}
-                picture={<ChatPicture photo={page()?.photo ?? null} name={title()} self={page()?.self} class="avatar compact" />}
+                picture={
+                    // Keyed: the picture is read once, when its element is made.
+                    <Show when={photo() ?? 'none'} keyed>
+                        <ChatPicture photo={photo()} name={title()} self={self()} class="avatar compact" />
+                    </Show>
+                }
                 actions={
                     <Show
                         when={form() !== 'tv'}
@@ -551,6 +562,20 @@ export function Chat() {
             </Show>
             {/* The first read of a chat or topic, and Refresh: one status line, a polite status (LS-28). */}
             <WorkStatusLine status={headStatus()} />
+            {/* Grey cards where the grid will stand. */}
+            <Show when={headStatus().kind === 'loading' && !view().query}>
+                <ul class="cards chat-waiting" aria-hidden="true">
+                    <Index each={Array(12)}>
+                        {() => (
+                            <li>
+                                <div class="card-art" />
+                                <div class="card-name">&nbsp;</div>
+                                <div class="card-facts">&nbsp;</div>
+                            </li>
+                        )}
+                    </Index>
+                </ul>
+            </Show>
             <Show when={error()}>
                 <div class="notice error-notice">
                     <p class="error" role="alert">{errorText(error())}</p>

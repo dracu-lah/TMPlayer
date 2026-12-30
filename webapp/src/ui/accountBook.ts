@@ -318,6 +318,15 @@ export function needsPinFor(book: Book, id: string, activeId: string, unlocked: 
     return !verified.has(id)
 }
 
+/**
+ * What a running page does about the book as it is stored now: start again (its profile is gone),
+ * lock (its profile has a PIN and the page holds no unlock for it), or stay as it is.
+ */
+export function followStep(book: Book, activeId: string, unlocked: string | null): 'reload' | 'lock' | 'stay' {
+    if (!find(book, activeId)) return 'reload'
+    return mayOpen(book, activeId, unlocked) ? 'stay' : 'lock'
+}
+
 /** The profiles whose PIN Remove all asks before anything is wiped (all of them right, or nothing goes). */
 export const pinsForRemoveAll = (book: Book, activeId: string, unlocked: string | null): Profile[] =>
     book.profiles.filter((p) => p.pin && !(p.id === activeId && unlocked === p.id))

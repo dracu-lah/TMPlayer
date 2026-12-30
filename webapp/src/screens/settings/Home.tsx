@@ -16,6 +16,7 @@ import { rowDomId } from '../SettingsFind'
 import { sizeLimits } from '../sizes'
 import { chosenDetail } from './shared'
 import { SizeLimits } from './SizeLimits'
+import { chatsHidden } from '../../ui/chatsMode'
 
 type Key = Parameters<typeof t>[0]
 
@@ -121,7 +122,9 @@ export function HomeOrder() {
                         <RowBody icon={Home03Icon} bare title={t('settings.open_on')} />
                         <select id="open-on" class="size-select" onChange={(e) => setSetting('openOn', Number(e.currentTarget.value))}>
                             <option value="0">{t('browse.tab_home')}</option>
-                            <option value="-1" selected={settings().openOn === -1}>{t('nav.chats')}</option>
+                            <Show when={!chatsHidden()}>
+                                <option value="-1" selected={settings().openOn === -1}>{t('nav.chats')}</option>
+                            </Show>
                             <For each={shownFolders(folders())}>{(f) => <option value={f.id} selected={settings().openOn === f.id}>{splitName(f.title).name}</option>}</For>
                         </select>
                     </label>

@@ -52,6 +52,8 @@ export interface RowContext {
     storageEstimate: boolean
     /** A PIN protected profile: no payment screen, so the support rows are left out (sponsor flow, 2026-12-07). */
     noPayments?: boolean
+    /** This browser cannot make a PIN, or the account is not signed in. */
+    noPin?: boolean
 }
 
 export interface MapRow {
@@ -74,6 +76,8 @@ const always = () => true
 /** Every row the web's Settings draws on a phone or a desktop, by page in the order the page draws them. */
 const defs: MapRow[] = [
     // Account: who is signed in and resume on the other devices. Sign out stays beside every page (the list), and the account's menu.
+    { id: 'profile_pin', page: 'account', core: false, title: 'accounts.pin_set', details: ['accounts.pin_change', 'accounts.pin_remove', 'accounts.pin_row_detail'], shown: (c) => !c.noPin },
+    { id: 'chats_tab', page: 'account', core: false, title: 'lock.chats_tab', details: ['lock.chats_tab_shown_detail', 'lock.chats_tab_pin_detail_web', 'lock.chats_tab_hidden_detail'] },
     { id: 'resume_sync', page: 'account', core: true, title: 'syncplace.switch' },
     { id: 'resume_sync_delete', page: 'account', core: true, title: 'settings.resume_sync_delete', shown: (c) => c.sync || c.syncFile },
     { id: 'show_sensitive', page: 'account', core: true, title: 'settings.show_sensitive', details: ['settings.show_sensitive_detail'] },

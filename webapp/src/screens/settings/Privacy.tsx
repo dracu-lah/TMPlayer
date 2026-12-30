@@ -7,6 +7,8 @@ import { showToast, type ToastKind } from '../../ui/Toast'
 import { settings, setSetting } from '../../store'
 import { accountContent } from '../../ui/sensitive'
 import { ActionRow, ToggleRow } from '../../ui/SettingsParts'
+import { PinRows } from '../../ui/Profiles'
+import { ChatsTabRow } from '../../ui/ChatsTabRow'
 
 /**
  * Privacy and lock: resume on your other devices (the apps' row of the same name). Off until the
@@ -54,6 +56,8 @@ export function Privacy() {
     }
     return (
         <>
+            <PinRows />
+            <ChatsTabRow />
             <div class="set-card">
                 <ToggleRow id="show_sensitive" icon={ViewOffSlashIcon} title={t('settings.show_sensitive')} subtitle={accountContent()?.canChange === false ? t('settings.show_sensitive_account') : t('settings.show_sensitive_detail')} on={settings().showSensitive} onChange={(on) => setSetting('showSensitive', on)} />
             </div>

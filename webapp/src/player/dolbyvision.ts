@@ -1,4 +1,5 @@
-// Dolby Vision with no base picture of its own (profile 5, or a single layer HEVC stream whose
+// The file's Dolby Vision record, for the repack (dolbybox.ts) and for the note. Dolby Vision with no
+// base picture of its own (profile 5, or a single layer HEVC stream whose
 // compatibility id is 0): a decoder that skips Dolby's data shows purple and green. The file says so
 // in its `dvcC` or `dvvC` record (an MP4 box in the sample entry, a BlockAdditionMapping in
 // Matroska), or with a `dvh1` or `dvhe` sample entry and no record. Profiles 7, 8.1 and 8.4 carry a
@@ -7,34 +8,53 @@
 import { element, uint, type El } from './chapters.ts'
 import type { MediaFile } from '../stream/reader'
 
-export interface DolbyVisionOnly {
+export interface DolbyVision {
     /** The codecs string the browser is asked whether it decodes, e.g. `dvh1.05.06`. */
     codec: string
+    profile: number
+    level: number
+    /** Which plain picture the base layer is: 0 none, 1 HDR10, 2 SDR, 4 HLG, 6 HDR10 (profile 7). */
+    compatibility: number
+    /** A second layer (profile 7). */
+    enhancement: boolean
+    /** The record as the file has it, padded or cut to 24 bytes; null for a `dvh1` entry with none. */
+    raw: Uint8Array | null
+    /** The MP4 box or Matroska mapping the record came in. */
+    box: 'dvcC' | 'dvvC' | null
+    /** MP4 only: the sample entry's name and where its four bytes sit in the file. */
+    entry: string | null
+    at: number | null
 }
 
-const UNKNOWN: DolbyVisionOnly = { codec: 'dvh1.05.06' }
+const UNKNOWN: DolbyVision = { codec: 'dvh1.05.06', profile: 5, level: 6, compatibility: 0, enhancement: false, raw: null, box: null, entry: null, at: null }
+/** The length of a DOVIDecoderConfigurationRecord. */
+export const RECORD_BYTES = 24
 const MAX_TRACKS_BYTES = 1024 * 1024
 const MAX_STSD_BYTES = 64 * 1024
 const MAX_BOXES = 64
 /** A VisualSampleEntry's fixed fields, between its header and its child boxes. */
 const VIDEO_ENTRY = 78
 
-/** A DOVIDecoderConfigurationRecord: the answer when it names no compatible base, else null. */
-function record(r: Uint8Array): DolbyVisionOnly | null {
+/** A DOVIDecoderConfigurationRecord, or null when it is too short to say anything. */
+function record(r: Uint8Array, box: 'dvcC' | 'dvvC'): DolbyVision | null {
     if (r.length < 5) return null
     const profile = r[2] >> 1
     const level = ((r[2] & 1) << 5) | (r[3] >> 3)
-    const enhancement = (r[3] >> 1) & 1
-    const compatibility = r[4] >> 4
-    if (profile !== 5 && !(compatibility === 0 && enhancement === 0)) return null
     const two = (n: number) => String(n).padStart(2, '0')
-    return { codec: `dvh1.${two(profile)}.${two(level)}` }
+    const raw = new Uint8Array(RECORD_BYTES)
+    raw.set(r.subarray(0, RECORD_BYTES))
+    return { codec: `dvh1.${two(profile)}.${two(level)}`, profile, level, compatibility: r[4] >> 4, enhancement: !!((r[3] >> 1) & 1), raw, box, entry: null, at: null }
+}
+
+/** No base picture of its own: a decoder that skips Dolby's data shows purple and green. */
+export function needsNote(dv: DolbyVision): boolean {
+    return dv.profile === 5 || (dv.compatibility === 0 && !dv.enhancement)
 }
 
 const fourcc = (b: Uint8Array, at: number) => String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3])
 const u32 = (b: Uint8Array, at: number) => b[at] * 0x1000000 + ((b[at + 1] << 16) | (b[at + 2] << 8) | b[at + 3])
 
-export async function readDolbyVision(file: MediaFile): Promise<DolbyVisionOnly | null> {
+export async function readDolbyVision(file: MediaFile): Promise<DolbyVision | null> {
     try {
         const head = await file.read(0, Math.min(file.size, 16), { side: true })
         if (head.length < 12) return null
@@ -73,7 +93,7 @@ async function boxes(file: MediaFile, from: number, to: number): Promise<Box[]> 
     return out
 }
 
-async function mp4(file: MediaFile): Promise<DolbyVisionOnly | null> {
+async function mp4(file: MediaFile): Promise<DolbyVision | null> {
     let level = await boxes(file, 0, file.size)
     const inside = async (parents: Box[], type: string) => {
         const out: Box[] = []
@@ -86,13 +106,13 @@ async function mp4(file: MediaFile): Promise<DolbyVisionOnly | null> {
         const length = stsd.end - stsd.data
         if (length > MAX_STSD_BYTES) continue
         const found = sampleEntry(await file.read(stsd.data, stsd.end, { side: true }))
-        if (found !== undefined) return found
+        if (found !== undefined) return found && { ...found, at: stsd.data + found.at! }
     }
     return null
 }
 
-/** The answer of an `stsd` body's first HEVC or Dolby Vision entry; undefined when it has neither. */
-function sampleEntry(b: Uint8Array): DolbyVisionOnly | null | undefined {
+/** The answer of an `stsd` body's first HEVC or Dolby Vision entry (`at` within the body); undefined when it has neither. */
+function sampleEntry(b: Uint8Array): DolbyVision | null | undefined {
     // Version, flags and the entry count, then the entries.
     let pos = 8
     while (pos + 8 <= b.length) {
@@ -102,15 +122,16 @@ function sampleEntry(b: Uint8Array): DolbyVisionOnly | null | undefined {
         const own = type === 'dvh1' || type === 'dvhe'
         if (own || type === 'hvc1' || type === 'hev1') {
             const end = pos + size
+            const named = (dv: DolbyVision | null) => dv && { ...dv, entry: type, at: pos + 4 }
             let child = pos + 8 + VIDEO_ENTRY
             while (child + 8 <= end) {
                 const length = u32(b, child)
                 if (length < 8 || child + length > end) break
                 const name = fourcc(b, child + 4)
-                if (name === 'dvcC' || name === 'dvvC') return record(b.subarray(child + 8, child + length))
+                if (name === 'dvcC' || name === 'dvvC') return named(record(b.subarray(child + 8, child + length), name))
                 child += length
             }
-            return own ? UNKNOWN : null
+            return own ? named(UNKNOWN) : null
         }
         pos += size
     }
@@ -153,7 +174,7 @@ async function headerAt(file: MediaFile, pos: number): Promise<El | null> {
     return e && { id: e.id, size: e.size, data: pos + e.data, end: e.size < 0 ? -1 : pos + e.end }
 }
 
-async function matroska(file: MediaFile): Promise<DolbyVisionOnly | null> {
+async function matroska(file: MediaFile): Promise<DolbyVision | null> {
     const ebml = await headerAt(file, 0)
     if (!ebml || ebml.end < 0) return null
     const segment = await headerAt(file, ebml.end)
@@ -180,7 +201,7 @@ async function matroska(file: MediaFile): Promise<DolbyVisionOnly | null> {
     return found && found.id === TRACKS ? tracks(file, found) : null
 }
 
-async function tracks(file: MediaFile, e: El): Promise<DolbyVisionOnly | null> {
+async function tracks(file: MediaFile, e: El): Promise<DolbyVision | null> {
     if (e.size < 0 || e.size > MAX_TRACKS_BYTES) return null
     const b = await file.read(e.data, e.end, { side: true })
     for (const entry of children(b, 0, b.length)) {
@@ -193,7 +214,7 @@ async function tracks(file: MediaFile, e: El): Promise<DolbyVisionOnly | null> {
             const type = inner.find((f) => f.id === MAPPING_TYPE)
             const data = inner.find((f) => f.id === MAPPING_DATA)
             const kind = type && uint(b, type)
-            if (data && (kind === DVCC || kind === DVVC)) return record(b.subarray(data.data, data.end))
+            if (data && (kind === DVCC || kind === DVVC)) return record(b.subarray(data.data, data.end), kind === DVCC ? 'dvcC' : 'dvvC')
         }
     }
     return null
@@ -206,14 +227,14 @@ async function tracks(file: MediaFile, e: El): Promise<DolbyVisionOnly | null> {
  * itself can: every other engine hands the decoder plain HEVC. There the browser says whether it has
  * one. An LG TV may say no and still show it, so nothing is claimed on webOS.
  */
-export function decodesDolbyVision(dv: DolbyVisionOnly, engine: string, canPlayType: (mime: string) => string, userAgent: string): boolean {
+export function decodesDolbyVision(dv: Pick<DolbyVision, 'codec'>, engine: string, canPlayType: (mime: string) => string, userAgent: string): boolean {
     if (engine !== 'native') return false
     return /Web0S|webOS/.test(userAgent) || canPlayType(`video/mp4; codecs="${dv.codec}"`) !== ''
 }
 
 /** True once for each video that needs the note; `shown` is the videos already told. */
-export function dolbyNoteDue(shown: Set<string>, video: string, dv: DolbyVisionOnly | null, decoded: boolean): boolean {
-    if (!dv || decoded || shown.has(video)) return false
+export function dolbyNoteDue(shown: Set<string>, video: string, dv: DolbyVision | null, decoded: boolean): boolean {
+    if (!dv || !needsNote(dv) || decoded || shown.has(video)) return false
     shown.add(video)
     return true
 }

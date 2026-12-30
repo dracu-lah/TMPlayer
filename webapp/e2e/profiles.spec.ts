@@ -1154,3 +1154,273 @@ test('two-step verification turned off while the password is typed is saved as o
     expect((await storedReset(page)).reset).toBe(0)
 })
 
+
+// ---- A PIN with one account: set from Settings, and every open page follows it ----
+
+/** Settings' Account page, reached inside the app (a new load would ask a PIN again). */
+async function openAccount(page: Page) {
+    // Already there: moving again could cross a closing pad's own step back through history.
+    if (!(await page.locator('#row-profile_pin').isVisible())) {
+        await openSettings(page)
+        await page.evaluate(() => (history.pushState(null, '', '/settings/account'), dispatchEvent(new PopStateEvent('popstate'))))
+    }
+    await expect(page.locator('#row-profile_pin')).toBeVisible()
+}
+
+const padDialog = (page: Page) => page.locator('dialog.pin-dialog')
+
+/** Types `digits` on the pad headed `title`. */
+async function onPad(page: Page, title: string, digits: string) {
+    await expect(padDialog(page).getByRole('heading', { name: title })).toBeVisible()
+    await page.keyboard.type(digits)
+}
+
+async function setPinFromSettings(page: Page, digits: string) {
+    await openAccount(page)
+    await page.getByRole('button', { name: /^Set a PIN/ }).click()
+    await onPad(page, 'Choose a four-digit PIN for Dana Test', digits)
+    await onPad(page, 'Enter the same PIN again', digits)
+    await expect(page.getByText('PIN set')).toBeVisible()
+}
+
+const pinOf = async (page: Page) => (await readBook(page))!.profiles[0].pin
+
+/** Nothing of the account answers under the picker. */
+async function lockedUp(page: Page) {
+    await expect(picker(page)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Close profiles' })).toHaveCount(0)
+    for (const main of await page.locator('main.page').all()) await expect(main).toHaveAttribute('inert')
+}
+
+test('one account: a PIN set in Settings keeps this tab open, a new tab asks, change and remove ask first', async ({ page, context }, info) => {
+    await page.goto('/')
+    await expect(page.locator('main.page')).toBeVisible()
+    await openAccount(page)
+    const words = "It keeps others from opening your chats here by chance. Someone who knows this browser's tools can get past it, and your other Telegram apps are not locked."
+    await expect(page.getByText(words)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Remove the PIN' })).toHaveCount(0)
+    await setPinFromSettings(page, '4821')
+    await shot(page, info, 'pin-row')
+    expect(await pinOf(page)).not.toBeNull()
+    await expect(page.getByRole('button', { name: /^Change the PIN/ })).toBeVisible()
+    await expect(picker(page)).toHaveCount(0)
+
+    // A reload of this tab stays open.
+    await page.reload()
+    await expect(page.locator('#row-profile_pin')).toBeVisible()
+    await expect(picker(page)).toHaveCount(0)
+
+    // A new tab asks; five wrong tries wait.
+    const second = await context.newPage()
+    await second.goto('/')
+    await lockedUp(second)
+    await tile(second, /^Dana Test/).click()
+    for (let i = 4; i >= 1; i--) {
+        await second.keyboard.type('0000')
+        await expect(padDialog(second).getByText(i === 1 ? 'Wrong PIN. 1 try left' : `Wrong PIN. ${i} tries left`)).toBeVisible()
+    }
+    await second.keyboard.type('0000')
+    await expect(padDialog(second).getByText(/Too many tries\. Try again in \d+ s/)).toBeVisible()
+    // The other tab's writes of the book leave the tab that set the PIN open.
+    await expect(picker(page)).toHaveCount(0)
+    await second.close()
+    await page.evaluate((key) => {
+        const b = JSON.parse(localStorage.getItem(key)!)
+        Object.assign(b.profiles[0], { fails: 0, lockedUntil: 0 })
+        localStorage.setItem(key, JSON.stringify(b))
+    }, BOOK)
+
+    // Change asks the present PIN, even in the tab that is unlocked; a wrong one or Cancel changes nothing.
+    const before = JSON.stringify(await pinOf(page))
+    await page.getByRole('button', { name: /^Change the PIN/ }).click()
+    await onPad(page, 'Enter the PIN for Dana Test', '0000')
+    await expect(padDialog(page).getByText('Wrong PIN. 4 tries left')).toBeVisible()
+    await padDialog(page).getByRole('button', { name: 'Cancel' }).click()
+    await expect(padDialog(page)).toHaveCount(0)
+    await page.getByRole('button', { name: 'Remove the PIN' }).click()
+    await expect(padDialog(page).getByRole('heading', { name: 'Enter the PIN for Dana Test' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(padDialog(page)).toHaveCount(0)
+    expect(JSON.stringify(await pinOf(page))).toBe(before)
+    await page.getByRole('button', { name: /^Change the PIN/ }).click()
+    await onPad(page, 'Enter the PIN for Dana Test', '4821')
+    await onPad(page, 'Choose a four-digit PIN for Dana Test', '7305')
+    await onPad(page, 'Enter the same PIN again', '7305')
+    await expect(page.getByText('PIN set').last()).toBeVisible()
+    expect(JSON.stringify(await pinOf(page))).not.toBe(before)
+
+    // Removed here while another tab waits locked: that tab opens the account with no PIN.
+    const third = await context.newPage()
+    await third.goto('/')
+    await lockedUp(third)
+    await page.getByRole('button', { name: 'Remove the PIN' }).click()
+    await onPad(page, 'Enter the PIN for Dana Test', '7305')
+    await expect(page.getByText('PIN removed')).toBeVisible()
+    expect(await pinOf(page)).toBeNull()
+    await expect(page.getByRole('button', { name: /^Set a PIN/ })).toBeFocused()
+    await tile(third, /^Dana Test$/).click()
+    await expect(picker(third)).toHaveCount(0)
+    await expect(padDialog(third)).toHaveCount(0)
+})
+
+test('a tab waiting on "Use it here" locks when the PIN is set, and stays locked once the other closes', async ({ page, context }) => {
+    await page.goto('/')
+    await expect(page.locator('main.page')).toBeVisible()
+    const second = await context.newPage()
+    await second.goto('/')
+    const elsewhere = second.getByRole('alertdialog', { name: 'TMPlayer is open in another tab' })
+    await expect(elsewhere).toBeVisible()
+
+    await setPinFromSettings(page, '4821')
+    await lockedUp(second)
+    await page.close()
+    // Its turn now: the client runs, still behind the lock.
+    await expect(elsewhere).toHaveCount(0)
+    await lockedUp(second)
+    await tile(second, /^Dana Test/).click()
+    await onPad(second, 'Enter the PIN for Dana Test', '4821')
+    await expect(picker(second)).toHaveCount(0)
+    await expect(second.locator('main.page')).toBeVisible()
+    await expect(second.locator('main.page')).not.toHaveAttribute('inert')
+})
+
+test('a page the browser kept reads the PIN when it is shown again', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator('main.page')).toBeVisible()
+    await expect.poll(async () => (await readBook(page))?.profiles[0].userId).toBe(1)
+    // Set while this page heard nothing (its own write sends no storage event).
+    await page.evaluate(
+        ({ key, pin }) => {
+            const b = JSON.parse(localStorage.getItem(key)!)
+            b.profiles[0].pin = pin
+            localStorage.setItem(key, JSON.stringify(b))
+        },
+        { key: BOOK, pin: await makePin('1111', globalThis.crypto, 2000) },
+    )
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false })))
+    await expect(picker(page)).toHaveCount(0)
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    await lockedUp(page)
+    await tile(page, /^Dana Test/).click()
+    await page.keyboard.type('1111')
+    await expect(picker(page)).toHaveCount(0)
+})
+
+test('one account with a PIN: every address shows only the picker, and a sign out from it takes the PIN', async ({ page, context }) => {
+    await page.goto('/')
+    await setPinFromSettings(page, '4821')
+    const second = await context.newPage()
+    for (const address of ['/chat/1', '/settings', '/video/1/1']) {
+        await second.goto(address)
+        await lockedUp(second)
+    }
+    await page.close()
+    await picker(second).getByRole('button', { name: 'Manage profiles' }).click()
+    await tile(second, /^Dana Test/).click()
+    await onPad(second, 'Enter the PIN for Dana Test', '4821')
+    await second.getByRole('dialog', { name: 'Dana Test' }).getByRole('button', { name: 'Sign out' }).click()
+    await second.getByRole('dialog', { name: 'Sign out of Dana Test?' }).getByRole('button', { name: 'Sign out', exact: true }).click()
+    await expect(second.getByRole('heading', { name: /Sign in to Telegram|Your phone number/ })).toBeVisible({ timeout: 15_000 })
+    await expect(picker(second)).toHaveCount(0)
+    expect(await pinOf(second)).toBeNull()
+})
+
+test('two accounts, one signed out: the PIN left can still be changed', async ({ page }) => {
+    const dana = await makePin('1111', globalThis.crypto, 2000)
+    await twoProfiles(page, { pins: { main: dana } })
+    await page.goto('/')
+    await tile(page, /^Dana Test/).click()
+    await page.keyboard.type('1111')
+    await expect(page.locator('main.page')).toBeVisible()
+    await openSettings(page)
+    await page.getByRole('button', { name: 'Switch profile' }).click()
+    await picker(page).getByRole('button', { name: 'Manage profiles' }).click()
+    await tile(page, /^Robin Test/).click()
+    await page.getByRole('dialog', { name: 'Robin Test' }).getByRole('button', { name: 'Sign out' }).click()
+    await reloads(page, () => page.getByRole('dialog', { name: 'Sign out of Robin Test?' }).getByRole('button', { name: 'Sign out', exact: true }).click())
+    await expect.poll(async () => (await readBook(page))!.profiles.length, { timeout: 15_000 }).toBe(1)
+    // Back on the account that is left.
+    await expect(picker(page).or(page.locator('main.page'))).toBeVisible({ timeout: 15_000 })
+    if (await picker(page).count()) {
+        await tile(page, /^Dana Test/).click()
+        await page.keyboard.type('1111')
+    }
+    await expect(page.locator('main.page')).toBeVisible()
+    await openAccount(page)
+    await page.getByRole('button', { name: /^Change the PIN/ }).click()
+    await onPad(page, 'Enter the PIN for Dana Test', '1111')
+    await onPad(page, 'Choose a four-digit PIN for Dana Test', '2222')
+    await onPad(page, 'Enter the same PIN again', '2222')
+    await expect(page.getByText('PIN set')).toBeVisible()
+})
+
+test('the TV: the remote sets, changes and removes the PIN from the account panel', async ({ page }, info) => {
+    test.skip(isPhoneProject(info.project.name), 'the TV layout is not offered on a phone')
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await page.goto('/__e2e/sizes')
+    await page.evaluate(() => localStorage.setItem('tmplayer-layout', 'tv'))
+    await page.goto('/settings')
+    const row = page.locator('#row-profile_pin')
+    await expect(row).toBeVisible()
+    const has = (l: Locator) => l.evaluate((el) => el === document.activeElement)
+    const walkTo = async (l: Locator) => {
+        for (let i = 0; i < 8 && !(await has(l)); i++) await page.keyboard.press('ArrowDown')
+        await expect(l).toBeFocused()
+    }
+    await page.locator('.tv-rail [aria-current=page]').focus()
+    await page.keyboard.press('ArrowRight')
+    await walkTo(row)
+    /** The pad's first key has the focus: OK four times types 1111. */
+    const typeByRemote = async (title: string) => {
+        await expect(padDialog(page).getByRole('heading', { name: title })).toBeVisible()
+        await expect(padDialog(page).getByRole('button', { name: '1', exact: true })).toBeFocused()
+        for (let i = 0; i < 4; i++) await page.keyboard.press('Enter')
+    }
+    await page.keyboard.press('Enter')
+    await typeByRemote('Choose a four-digit PIN for Dana Test')
+    await typeByRemote('Enter the same PIN again')
+    await expect(row).toHaveText('Change the PIN')
+    await expect(row).toBeFocused()
+    await page.keyboard.press('Enter')
+    await typeByRemote('Enter the PIN for Dana Test')
+    await typeByRemote('Choose a four-digit PIN for Dana Test')
+    await typeByRemote('Enter the same PIN again')
+    await expect(row).toBeFocused()
+    const remove = page.getByRole('button', { name: 'Remove the PIN' })
+    await walkTo(remove)
+    await page.keyboard.press('Enter')
+    await typeByRemote('Enter the PIN for Dana Test')
+    await expect(row).toHaveText('Set a PIN')
+    await expect(row).toBeFocused()
+    expect(await pinOf(page)).toBeNull()
+})
+
+test('a PIN removed and set again is asked in a tab that had opened with the old one', async ({ page, context }) => {
+    await page.goto('/')
+    await setPinFromSettings(page, '4821')
+    const remove = async (tab: Page, digits: string) => {
+        await openAccount(tab)
+        await tab.getByRole('button', { name: 'Remove the PIN' }).click()
+        await onPad(tab, 'Enter the PIN for Dana Test', digits)
+        await expect(tab.getByText('PIN removed')).toBeVisible()
+    }
+    // Removed in the first tab, set in the second.
+    await remove(page, '4821')
+    await expect(picker(page)).toHaveCount(0)
+    const second = await context.newPage()
+    await second.goto('/')
+    await second.getByRole('button', { name: 'Use it here' }).click()
+    await expect(second.locator('main.page')).toBeVisible()
+    await setPinFromSettings(second, '7305')
+    await lockedUp(page)
+    await page.reload()
+    await lockedUp(page)
+
+    // Removed and set again in the second, while the first holds an unlock of its own.
+    await tile(page, /^Dana Test/).click()
+    await onPad(page, 'Enter the PIN for Dana Test', '7305')
+    await expect(picker(page)).toHaveCount(0)
+    await remove(second, '7305')
+    await setPinFromSettings(second, '1111')
+    await lockedUp(page)
+})

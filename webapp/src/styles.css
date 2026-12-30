@@ -430,7 +430,7 @@ input:not([type=range]):not([type=radio]):not([type=checkbox]):focus { border-co
 @media (max-height: 500px) and (orientation: landscape) {
   .nav { bottom: calc(10px + env(safe-area-inset-bottom)); }
   .nav-cells { --cell-w: 44px; --cell-h: 44px; }
-  .nav-pill { flex: 0 0 auto; width: calc(5 * 44px + 4 * 4px + 18px); --cell-h: 44px; padding: 6px; }
+  .nav-pill { flex: 0 0 auto; width: calc(var(--n) * 44px + (var(--n) - 1) * 4px + 18px); --cell-h: 44px; padding: 6px; }
   .nav-pill .nav-highlight { inset-inline-start: 6px; top: 6px; width: calc((100% - 12px - (var(--n) - 1) * var(--gap)) / var(--n)); }
   .nav-label { display: none; }
   .page { --clearance: calc(72px + env(safe-area-inset-bottom)); }
@@ -2377,3 +2377,11 @@ html[data-form=tv][data-cards="landscape"] .strip:not(.continues, .folder-strip)
 html { --dir: 1; }
 [dir=rtl] { --dir: -1; }
 [dir=rtl] .icon.points { transform: scaleX(-1); }
+
+/* A chat's first read (UX T3): grey cards in the grid's own columns, under the status line. */
+.chat-waiting .card-art { background: var(--surface-high); animation: waiting var(--loop-wait) var(--settle) infinite alternate; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .chat-waiting .card-art { animation: none; }
+}
+/* The same, when Reduce motion is On in Settings (WP-60). */
+html[data-motion="reduce"] .chat-waiting .card-art { animation: none; }

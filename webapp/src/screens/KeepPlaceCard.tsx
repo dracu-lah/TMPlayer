@@ -12,6 +12,7 @@ import { call } from '../tg/rpc'
 import type { Followed } from '../tg/follow'
 import { chatName } from './Chats'
 import { keepPlaceFound, keepPlaceNotNow, keepPlaceOffer, keepPlacePending, keepPlaceShown, keepPlaceYes, lookForSync } from '../sync'
+import { chatsMode } from '../ui/chatsMode'
 
 /**
  * The other device's chats taken (the apps' ResumeSync.takeChats): "All chats" as it is there, else
@@ -118,6 +119,8 @@ export function KeepPlaceCard(props: { eligible: boolean; foot?: boolean }) {
     }
     /** The other device's chats, and the sync on with the same press. */
     const useOffer = async (offer: SyncChats) => {
+        // It changes the chats shown: asked for while the Chats tab asks.
+        if (chatsMode() === 'pin' && !(await (await import('../ui/Profiles')).askChatsPin())) return
         setKeep(false)
         settle()
         const said = await takeOffer(offer)

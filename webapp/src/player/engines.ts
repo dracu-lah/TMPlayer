@@ -22,6 +22,9 @@ import {
 } from 'mediabunny'
 import type { MediaFile } from '../stream/reader'
 import type { HevcTranscoder, Transcoded } from './hevc'
+import type { DolbyVision } from './dolbyvision.ts'
+import { addDolby, colrUnknown, dolbyNames, fixColr, RECORD_WAIT_MS, saysHlg } from './dolbybox.ts'
+import { dolbyMemory, rememberDolby, watchPicture, type Watch } from './dolbywatch.ts'
 import { hevcAccepted, pictureNames, tvDecodesHevc, withHevc } from './hevcnames.ts'
 import { tvServiceUp } from '../stream/tvservice.ts'
 import { TV_BROWSER, tvNativeOff, tvPlaysNatively } from './tvnative.ts'
@@ -55,8 +58,12 @@ export interface Probe {
     tryNames: string[]
     /** No name was taken, but this is a TV that decodes HEVC, AV1 and VP9: the Source Buffer is tried without asking. */
     hevcTrusted: boolean
+    /** The file's Dolby Vision record and the names to try for it in the Media Source; null when it is left out. */
+    dolby: { record: DolbyVision; names: string[] } | null
     /** What the file's header says of its picture and sound, for the error card's one plain line (formatline.ts). */
     facts: FormatFacts
+    /** The file's Dolby Vision record, or null. */
+    dv: DolbyVision | null
 }
 
 /** Why a file cannot play here: the page says "needs the app" with the reason. */
@@ -218,12 +225,17 @@ async function sniff(file: MediaFile): Promise<string> {
 }
 
 /** Reads the file's header (not its name) to learn the container and codecs. */
-export async function probe(file: MediaFile, durationHint: number): Promise<Probe> {
+export async function probe(file: MediaFile, durationHint: number, dolbyRecord: Promise<DolbyVision | null> = Promise.resolve(null)): Promise<Probe> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const dv = await Promise.race([dolbyRecord.catch(() => null), new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), RECORD_WAIT_MS)))])
+    clearTimeout(timer)
+    // mediabunny gives a `dvh1` or `dvhe` entry no codec: it reads the file as the HEVC it is. The file itself is untouched.
+    const swap = dv?.at != null && (dv.entry === 'dvh1' || dv.entry === 'dvhe') ? { at: dv.at, name: dv.entry === 'dvh1' ? 'hvc1' : 'hev1' } : null
     const input = new Input({
         formats: ALL_FORMATS,
         source: new CustomSource({
             getSize: () => file.size,
-            read: (start, end) => file.read(start, end),
+            read: (start, end) => (swap ? file.read(start, end).then((b) => renamed(b, start, swap)) : file.read(start, end)),
             maxCacheSize: 4 * 1024 * 1024,
             // TgFile does the network read-ahead and keeps the chunks; this only joins small reads
             // (an MPEG-TS file is read 188 bytes at a time, 50,000 calls a seek without it).
@@ -265,16 +277,19 @@ export async function probe(file: MediaFile, durationHint: number): Promise<Prob
     // On an LG or Samsung TV the browser can say no to a codec string its TV decodes: the TV's own
     // player is tried when the container plays and every codec is on the TV's list (tvnative.ts).
     const tvNative = TV_BROWSER.test(navigator.userAgent) && !tvNativeOff() && tvPlaysNatively(asMp4, probeEl.canPlayType(asMp4.split(';')[0]) !== '')
-    const native = isoOrWebm && controlled && (probeEl.canPlayType(asMp4) !== '' || tvNative)
+    let native = isoOrWebm && controlled && (probeEl.canPlayType(asMp4) !== '' || tvNative)
     const vcodec = (await video?.getCodecParameterString().catch(() => null)) ?? null
     const isHevc = !!vcodec && /^(hev1|hvc1)\./.test(vcodec)
     const isAv1 = !!vcodec && vcodec.startsWith('av01.')
+    const memory = dv ? dolbyMemory() : {}
+    // A Dolby Vision file can leave the browser's own player with no error, so its repack is worked out even where `native` is on.
+    const repackToo = !native || !!dv
     // HEVC and AV1: the first of their names this Media Source takes, a stand-in of the same profile
     // on a TV that turns the file's own down (hevcnames.ts). The picture is still decoded by the browser.
     const taken = MS && vcodec && (isHevc || isAv1) ? hevcAccepted(vcodec, (m) => MS.isTypeSupported(m)) : null
     // Turned down everywhere on an LG or Samsung TV: tried anyway, each name in turn, since the TV
     // decodes HEVC, AV1 and VP9 in hardware and its canPlayType can say no to what it plays.
-    const tvTrusted = !!MS && !!vcodec && !taken && !native && tvDecodesHevc(navigator.userAgent)
+    const tvTrusted = !!MS && !!vcodec && !taken && repackToo && tvDecodesHevc(navigator.userAgent)
     const hevcTrusted = tvTrusted && isHevc
     const isVp9 = !!vcodec && vcodec.startsWith('vp09.')
     const pictureTrusted = tvTrusted && (isAv1 || isVp9) && !MS!.isTypeSupported(`video/mp4; codecs="${vcodec}"`)
@@ -284,9 +299,17 @@ export async function probe(file: MediaFile, durationHint: number): Promise<Prob
     let remuxable = !!MS && !!vcodec && (isHevc || isAv1 ? !!hevcAs || pictureTrusted : pictureTrusted || MS.isTypeSupported(`video/mp4; codecs="${vcodec}"`))
     // No HEVC decoder here: hevc.js can stand it in as H.264 where the browser encodes that.
     let transcode = false
-    if (!remuxable && !native && vcodec && /^(hev1|hvc1)/.test(vcodec) && (await (await import('./hevc')).canTranscodeHevc())) {
+    if (!remuxable && repackToo && vcodec && /^(hev1|hvc1)/.test(vcodec) && (await (await import('./hevc')).canTranscodeHevc())) {
         transcode = remuxable = true
     }
+    // A Dolby Vision file this browser once played with no picture goes to the repack.
+    if (dv && native && memory.nativeOff && remuxable) native = false
+    // Profile 5 tagged as plain HEVC: an LG TV's player was seen to show it purple and green, so where its
+    // Media Source says it takes `dvh1`, the repack that names it goes first.
+    if (native && remuxable && MS && !memory.off && dv?.profile === 5 && (dv.entry === 'hvc1' || dv.entry === 'hev1') && /Web0S|webOS/.test(navigator.userAgent) && dolbyNames(dv, (m) => MS.isTypeSupported(m), '').length) native = false
+    const names = !!MS && isHevc && !transcode && !memory.off ? dolbyNames(dv, (m) => MS.isTypeSupported(m), navigator.userAgent) : []
+    const dolby = dv && names.length ? { record: dv, names } : null
+    if (dv) console.warn(`[player] Dolby Vision profile ${dv.profile}.${dv.compatibility}: ${dolby ? `repack will ask for ${names.join(', ')}` : `no dvh1 in a repack (${dv.profile !== 5 && dv.profile !== 8 ? 'profile plays its base layer' : memory.off ? 'gave no picture on this browser before' : transcode ? 'HEVC is converted here' : !dv.raw ? 'no record in the file' : 'browser takes no such name'})`}, ${native ? 'file first given to the browser as it is' : 'repacked'}`)
     // The error card's line, from the header alone: no read of the stream is added to the opening
     // (the colour transfer, which could cost one, is left out).
     const sound = audios[0] ?? null
@@ -301,7 +324,18 @@ export async function probe(file: MediaFile, durationHint: number): Promise<Prob
         channels: sound?.numberOfChannels ?? 0,
         container: format.name,
     }
-    return { input, container: format.name, video, audios, duration, base, mime: asMp4, native, remuxable, videoCodec: codecName(video), transcode, hevcAs: transcode ? null : hevcAs, tryNames: transcode ? [] : tryNames, hevcTrusted: !transcode && (hevcTrusted || pictureTrusted), facts }
+    return { dv, dolby, input, container: format.name, video, audios, duration, base, mime: asMp4, native, remuxable, videoCodec: codecName(video), transcode, hevcAs: transcode ? null : hevcAs, tryNames: transcode ? [] : tryNames, hevcTrusted: !transcode && (hevcTrusted || pictureTrusted), facts }
+}
+
+/** `bytes`, read from `start`, with the four at `swap.at` replaced; a copy, since the file keeps its chunks. */
+export function renamed(bytes: Uint8Array, start: number, swap: { at: number; name: string }): Uint8Array {
+    if (start >= swap.at + 4 || start + bytes.length <= swap.at) return bytes
+    const out = bytes.slice()
+    for (let i = 0; i < 4; i++) {
+        const k = swap.at + i - start
+        if (k >= 0 && k < out.length) out[k] = swap.name.charCodeAt(i)
+    }
+    return out
 }
 
 /**
@@ -494,19 +528,24 @@ export interface Engine {
     readonly detail: string
     /** Plays another sound track; false when this browser cannot play that one. */
     setAudio?(track: SoundTrack): Promise<boolean>
+    /** The picture goes to a Dolby Vision decoder by name. */
+    readonly dolby?: boolean
     /** Frame counters for an engine that draws the picture itself (the element's own are empty then); see player/stutter.ts. */
     quality?(): { dropped: number; total: number; underruns?: number }
     destroy(): void
 }
 
 /** The browser decodes the file itself, read through /stream/ by the Service Worker. */
-export function nativeEngine(video: HTMLVideoElement, url: string, start: number, detail = 'Played by the browser'): Engine {
+export function nativeEngine(video: HTMLVideoElement, url: string, start: number, detail = 'Played by the browser', noPicture?: (why: string) => void): Engine {
     video.src = url
     if (start > 0) video.currentTime = start
+    // Given for a Dolby Vision file, which a browser can play as sound alone.
+    const stop = noPicture && watchPicture(video, { none: noPicture }, true)
     return {
         name: 'native',
         detail,
         destroy() {
+            stop?.()
             video.removeAttribute('src')
             video.load()
         },
@@ -520,7 +559,7 @@ export function nativeEngine(video: HTMLVideoElement, url: string, start: number
  */
 export abstract class FeedEngine implements Engine {
     abstract readonly name: 'remux' | 'libav'
-    abstract detail: string
+    abstract readonly detail: string
     private ms!: MediaSource
     private managed = false
     private sb: SourceBuffer | null = null
@@ -528,14 +567,26 @@ export abstract class FeedEngine implements Engine {
     private url = ''
     protected gen = 0
     private running: Promise<void> = Promise.resolve()
+    /** The record and names still to be tried or in use; null once Dolby Vision is left out. */
+    protected dolbyPlan: Probe['dolby'] = null
+    /** The `dvh1` or `dvhe` name the Source Buffer took, or null. */
+    private dolbyAs: string | null = null
+    /** What the details line says of Dolby Vision. */
+    protected dolbyLine = ''
+    private watching: Watch | undefined
+    /** The HLG SEI, asked once and only for a `colr` that needs it. */
+    private hlg: Promise<boolean> | null = null
     protected destroyed = false
     protected t0 = 0
     private wake: (() => void) | null = null
+    private startAt = 0
     private readonly seekThrottle = new SeekThrottle((t) => this.seekTo(t), SEEK_SETTLE_MS)
     private watchdog: ReturnType<typeof setTimeout> | undefined
     private retries = 0
     /** A restart has not emptied the buffer yet: what is in it now is about to go, so a seek cannot rely on it. */
     private clearing = false
+    /** Safari still holds sound queued from before `again()`: a seek to the same second is owed. */
+    private staleSound = false
     private health: ReturnType<typeof setInterval> | undefined
     private lostSince = 0
     protected stuckMs = STUCK_MS
@@ -581,8 +632,52 @@ export abstract class FeedEngine implements Engine {
         this.ev = ev
     }
 
+    get dolby(): boolean {
+        return this.dolbyAs !== null
+    }
+
+    /** Whether the stream itself asks for HLG (the repack's `colr` is fixed by it). */
+    protected streamSaysHlg(): Promise<boolean> {
+        return Promise.resolve(false)
+    }
+
+    /** The video element failed with a `dvh1` stream in it. */
+    private readonly onElementError = () => {
+        if (this.dolbyAs) this.leaveDolby('the video element failed')
+    }
+
+    /**
+     * Today's way at the same second: the plain repack on a fresh Media Source. Once, since the plan
+     * is dropped here. The browser is remembered only if the plain repack then shows a picture, so a
+     * broken file does not cost this browser its Dolby Vision.
+     */
+    private leaveDolby(why: string) {
+        if (this.destroyed || !this.dolbyAs) return
+        const at = this.video.currentTime || this.startAt
+        console.warn(`[player] Dolby Vision as ${this.dolbyAs} left at ${at.toFixed(1)}s: ${why}. Repacking as plain HEVC`)
+        this.dolbyLine = `Dolby Vision left out (${why})`
+        this.dolbyPlan = null
+        this.dolbyAs = null
+        this.watching?.()
+        this.watching = watchPicture(this.video, {
+            picture: () => rememberDolby({ off: true }),
+            // A size and no frames from the plain picture too: this browser does not count them.
+            none: (_, width) => width && rememberDolby({ blind: true }),
+        })
+        this.video.defaultPlaybackRate = this.video.playbackRate
+        this.reopen(at)
+        this.said()
+    }
+
+    /** Tells the player the details line changed. */
+    protected said() {
+        this.ev.onDetail?.(this.detail)
+    }
+
     /** Starts feeding at `start` seconds; called once by the subclass when it is ready. */
     protected begin(start: number) {
+        this.startAt = start
+        this.video.addEventListener('error', this.onElementError)
         this.video.addEventListener('seeking', this.onSeeking)
         this.video.addEventListener('timeupdate', this.onTick)
         this.video.addEventListener('play', this.onTick)
@@ -644,12 +739,15 @@ export abstract class FeedEngine implements Engine {
 
     /** Plays on from where the element is, with whatever changed (another sound track). */
     protected again() {
+        this.staleSound = this.managed && !!this.sb
         if (this.sb && !('changeType' in SourceBuffer.prototype)) this.reopen(this.video.currentTime)
         else this.restart(this.video.currentTime)
     }
 
     destroy() {
         this.destroyed = true
+        this.watching?.()
+        this.video.removeEventListener('error', this.onElementError)
         this.transcoder?.destroy()
         this.gen++
         this.wake?.()
@@ -669,7 +767,21 @@ export abstract class FeedEngine implements Engine {
 
     private seekTo(t: number) {
         if (!this.clearing && this.isBuffered(t)) return
+        // A real seek empties what Safari queued.
+        this.staleSound = false
         this.restart(t)
+    }
+
+    /**
+     * Safari plays on what it has queued although the buffer under it was replaced, until a seek. So,
+     * once the new data covers the playhead, the element is asked for the second it is at: the picture
+     * stays, the queue is emptied, and `seekTo` finds that second buffered and reads nothing again.
+     */
+    private dropStaleSound() {
+        const t = this.video.currentTime
+        if (!this.staleSound || !this.isBuffered(t, 0.5)) return
+        this.staleSound = false
+        this.video.currentTime = t
     }
 
     private isBuffered(t: number, margin = 0.3): boolean {
@@ -706,7 +818,10 @@ export abstract class FeedEngine implements Engine {
                 if (gen === this.gen && this.ms.readyState === 'open') this.ms.endOfStream()
             }
         })().catch((e) => {
-            if (gen === this.gen && !this.destroyed) this.ev.onError?.(e)
+            if (gen !== this.gen || this.destroyed) return
+            // The browser turning a `dvh1` part down is not the file's end; a failed read of Telegram's still is.
+            if (this.dolbyAs && ((e instanceof DOMException && e.name !== 'QuotaExceededError') || /could not take this part/.test(String(e?.message)))) return this.leaveDolby('the browser turned a part down')
+            this.ev.onError?.(e)
         })
     }
 
@@ -828,9 +943,12 @@ export abstract class FeedEngine implements Engine {
             const sb = await this.sourceBuffer(output(), offset(), codec, mime)
             await this.roomAhead(gen)
             if (gen !== this.gen) return false
+            if (!tx) data = await this.patched(data)
+            if (gen !== this.gen) return false
             if (!(await this.append(sb, data, gen))) return false
             this.retries = 0
             this.appendedAt = performance.now()
+            this.dropStaleSound()
             if (this.t0) {
                 mark(`first append ${data.length} B`, this.t0)
                 this.t0 = 0
@@ -879,12 +997,61 @@ export abstract class FeedEngine implements Engine {
         )
     }
 
+    /** A piece of the repack with what mediabunny leaves out or gets wrong (dolbybox.ts); media fragments pass as they are. */
+    private async patched(data: Uint8Array): Promise<Uint8Array> {
+        if (colrUnknown(data)) data = fixColr(data, await (this.hlg ??= this.streamSaysHlg().catch(() => false)))
+        return this.dolbyAs && this.dolbyPlan ? addDolby(data, this.dolbyAs, this.dolbyPlan.record) : data
+    }
+
+    /** The log says which part of a refused name the browser turns down: the card can only blame the picture. */
+    private refused(mime: string) {
+        const list = /codecs="([^"]*)"/.exec(mime)?.[1]?.split(',') ?? []
+        const each = list.map((c, i) => `${c.trim()} ${MS!.isTypeSupported(`${i ? 'audio' : 'video'}/mp4; codecs="${c.trim()}"`) ? 'yes' : 'no'}`)
+        console.warn(`[player] Source Buffer refused ${mime}; alone: ${each.join(', ')}`)
+    }
+
+    /** The Source Buffer under the first Dolby Vision name the browser takes; false when it takes none. */
+    private addDolbyBuffer(own: string): boolean {
+        for (const name of this.dolbyPlan?.names ?? []) {
+            const mime = withHevc(own, name)
+            try {
+                this.sb = this.ms.addSourceBuffer(mime)
+            } catch {
+                continue
+            }
+            this.mime = mime
+            this.dolbyAs = name
+            this.dolbyLine = `Dolby Vision as ${name}`
+            console.warn(`[player] Dolby Vision as ${name}: the Source Buffer took the name`)
+            this.watching?.()
+            this.watching = watchPicture(this.video, { none: (why) => this.leaveDolby(why) }, dolbyMemory().blind)
+            this.said()
+            return true
+        }
+        if (this.dolbyPlan) {
+            console.warn(`[player] Dolby Vision left out: the Source Buffer refused ${this.dolbyPlan.names.join(', ')}`)
+            this.dolbyLine = 'Dolby Vision left out (name refused)'
+            this.dolbyPlan = null
+            this.said()
+        }
+        return false
+    }
+
     private async sourceBuffer(output: Output, offset: number, codec: string, as?: string): Promise<SourceBuffer> {
         const own = (await output.getMimeType()).replace(/hev1\./g, 'hvc1.')
-        let mime = as ?? (this.hevcAs ? withHevc(own, this.hevcAs) : own)
+        const named = this.dolbyAs ?? this.hevcAs
+        let mime = as ?? (named ? withHevc(own, named) : own)
+        if (!this.sb && !as && this.addDolbyBuffer(own)) {
+            mime = this.mime
+            this.sb!.mode = 'segments'
+            this.sb!.addEventListener('bufferedchange', this.onBufferedChange)
+        }
         if (!this.sb) {
             const unasked = !as && this.hevcTrusted
-            if (!unasked && !MS!.isTypeSupported(mime)) throw new Unplayable({ kind: 'picture', codec })
+            if (!unasked && !MS!.isTypeSupported(mime)) {
+                this.refused(mime)
+                throw new Unplayable({ kind: 'picture', codec })
+            }
             // Unasked (a TV): the file's own name first, then each stand-in, until the TV's Source Buffer takes one;
             // the one taken is kept, so every later append (and a sound change) names the picture the same way.
             const names = unasked && this.tryNames.length ? [...new Set([this.hevcAs, ...this.tryNames])] : [this.hevcAs]
@@ -902,6 +1069,7 @@ export abstract class FeedEngine implements Engine {
             }
             if (!this.sb) {
                 // The TV turned the picture down after all: the next engine, then the reason.
+                this.refused(mime)
                 if (unasked) throw new Unplayable({ kind: 'picture', codec })
                 throw lastError
             }
@@ -1011,8 +1179,14 @@ export abstract class FeedEngine implements Engine {
  */
 export class RemuxEngine extends FeedEngine {
     readonly name = 'remux'
-    detail = 'Remuxed to MP4'
+    /** How the sound goes, in the details line; [detail] adds what became of Dolby Vision. */
+    private line = 'Remuxed to MP4'
+    get detail() {
+        return this.dolbyLine ? `${this.line}. ${this.dolbyLine}` : this.line
+    }
     private conversion: Conversion | null = null
+    /** Counts `setAudio` calls: the answer to an older one is dropped. */
+    private picks = 0
     private keySink: EncodedPacketSink
 
     private p: Probe
@@ -1024,6 +1198,8 @@ export class RemuxEngine extends FeedEngine {
         this.p = p
         this.audio = audio
         this.hevcAs = p.hevcAs
+        this.dolbyPlan = p.dolby
+        if (p.dv && !p.dolby) this.dolbyLine = 'Dolby Vision left out'
         this.hevcTrusted = p.hevcTrusted
         this.tryNames = p.tryNames
         if (!p.video) throw new Unplayable({ kind: 'no-picture' })
@@ -1032,12 +1208,18 @@ export class RemuxEngine extends FeedEngine {
     }
 
     async setAudio(track: InputAudioTrack): Promise<boolean> {
+        const pick = ++this.picks
         if (track === this.audio) return true
         if ((await soundOf(track)).kind === 'none') return false
-        if (this.destroyed) return false
+        if (this.destroyed || pick !== this.picks) return false
         this.audio = track
         this.again()
         return true
+    }
+
+    protected async streamSaysHlg(): Promise<boolean> {
+        const first = await this.keySink.getFirstPacket()
+        return !!first && saysHlg(first.data)
     }
 
     protected async stop() {
@@ -1077,6 +1259,7 @@ export class RemuxEngine extends FeedEngine {
         mark('conversion ready', this.t0)
         if (gen !== this.gen) return
         if (!conversion.isValid || !conversion.utilizedTracks.some((t) => t === this.p.video)) {
+            console.warn('[player] the repack left the picture out', conversion.discardedTracks.map((d) => `${d.track.type} ${d.reason}`).join(', '))
             throw new Unplayable({ kind: 'picture', codec: this.p.videoCodec })
         }
         this.conversion = conversion
@@ -1086,7 +1269,7 @@ export class RemuxEngine extends FeedEngine {
     /** The chosen track copied when the browser plays it in MP4, else converted; null for no sound. */
     private async audioPlan() {
         const plan = await this.soundPlan()
-        this.ev.onDetail?.(this.detail)
+        this.said()
         return plan
     }
 
@@ -1094,7 +1277,7 @@ export class RemuxEngine extends FeedEngine {
         const track = this.audio
         this.transcodedSound = false
         if (!track) {
-            this.detail = 'Remuxed to MP4, no sound'
+            this.line = 'Remuxed to MP4, no sound'
             return null
         }
         const sound = await soundOf(track)
@@ -1103,7 +1286,7 @@ export class RemuxEngine extends FeedEngine {
         if (this.p.transcode) {
             // hevc.js passes AAC through and nothing else: anything but AAC becomes AAC.
             if (sound.kind === 'copy' && track.codec === 'aac') {
-                this.detail = `HEVC converted to H.264 here, sound copied (AAC)`
+                this.line = `HEVC converted to H.264 here, sound copied (AAC)`
                 return {}
             }
             const channels = await aacEncoder(Math.min(2, track.numberOfChannels || 2))
@@ -1111,14 +1294,14 @@ export class RemuxEngine extends FeedEngine {
                 this.transcodedSound = false
                 return null
             }
-            this.detail = `HEVC converted to H.264 here, sound converted from ${codecName(track)} to AAC`
+            this.line = `HEVC converted to H.264 here, sound converted from ${codecName(track)} to AAC`
             return { codec: 'aac', numberOfChannels: channels, sampleRate: 48000, quality: QUALITY_HIGH, forceTranscode: true } as const
         }
         if (sound.kind === 'copy') {
-            this.detail = `Remuxed to MP4, sound copied (${codecName(track)})`
+            this.line = `Remuxed to MP4, sound copied (${codecName(track)})`
             return {}
         }
-        this.detail = `Remuxed to MP4, sound converted from ${codecName(track)} to ${sound.to.toUpperCase()}`
+        this.line = `Remuxed to MP4, sound converted from ${codecName(track)} to ${sound.to.toUpperCase()}`
         return {
             codec: sound.to,
             numberOfChannels: sound.channels,

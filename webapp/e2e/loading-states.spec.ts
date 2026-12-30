@@ -6,10 +6,13 @@
 // land in the line, its text is at least 14 dp and it stays inside the screen. The words are the apps'
 // own strings (browse.finding_videos). Chats' first read is too quick on the fake (the chat list is not
 // slowed by `slow`), so its words are covered by the node tests of ui/loadStates and the Kotlin suites.
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { fakeCase, noSizeFloor } from './helpers'
 
 test.skip(({ browserName }) => browserName !== 'chromium', 'the live cases run in Chromium')
+
+const PICTURE = readFileSync(new URL('./media/thumb.jpg', import.meta.url))
 
 const region = (page: Page) => page.locator('.work-status:not(.pill)').first()
 const line = (page: Page) => page.locator('.work-status:not(.pill) .work-status-line')
@@ -87,3 +90,58 @@ test('on the TV skin the arrows never land in the loading line, and its text is 
     expect(box.x + box.width).toBeLessThanOrEqual(1920)
     expect(box.y + box.height).toBeLessThanOrEqual(1080)
 })
+
+// UX T2: Home holds still while it loads. The layout shift of the whole load stays under 0.1 (web.dev's "good").
+const FOUND = { match: true, id: '77', kind: 'show', title: 'Harbour Notes', year: 2019, poster: '/harbournotes0.jpg', backdrop: '/harbourwide00.jpg', overview: 'A harbour town keeps its notes.' }
+
+/** The kept Home, as text. */
+const snapshot = (page: Page) =>
+    page.evaluate(
+        () =>
+            new Promise<string>((done) => {
+                const open = indexedDB.open('tmplayer-app')
+                open.onsuccess = () => {
+                    const get = open.result.transaction('kv').objectStore('kv').get('home-snapshot')
+                    get.onsuccess = () => (open.result.close(), done(String(get.result)))
+                }
+            }),
+    )
+
+for (const form of FORMS.filter((f) => f.name !== 'tv'))
+    test.describe(`${form.name} Home holds still`, () => {
+        test.use({ viewport: { width: form.width, height: form.height }, hasTouch: form.name === 'phone', isMobile: form.name === 'phone' })
+
+        for (const matched of [true, false])
+            test(`with ${matched ? '' : 'no '}matched videos, first and second load`, async ({ page, context }) => {
+                test.setTimeout(90_000)
+                await fakeCase(context, 'big', 'slow')
+                await layout(page, form.layout)
+                await page.route('**/tmdb/**', (route) => {
+                    const path = new URL(route.request().url()).pathname
+                    if (path === '/tmdb/poster') return route.fulfill({ json: matched ? FOUND : { match: false } })
+                    if (path === '/tmdb/extras') return route.fulfill({ json: { found: false } })
+                    return route.fulfill({ contentType: 'image/jpeg', body: PICTURE })
+                })
+                await page.addInitScript(() => {
+                    const seen = window as unknown as { shift: number }
+                    seen.shift = 0
+                    new PerformanceObserver((list) => {
+                        for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) if (!e.hadRecentInput) seen.shift += e.value
+                    }).observe({ type: 'layout-shift', buffered: true })
+                })
+                await noSizeFloor(page)
+                for (const load of ['first', 'second']) {
+                    if (load === 'first') await page.goto('/')
+                    else await page.reload()
+                    await expect(page.locator('.home-row .card, .home-row .continue-art').first()).toBeVisible({ timeout: 20_000 })
+                    // The rows settle, the carousel fills or folds, and the snapshot is written.
+                    await page.waitForTimeout(6000)
+                    // Home says whether it had a carousel once it has settled: the next load must find that.
+                    await expect.poll(() => snapshot(page), { timeout: 30_000 }).toContain(`"hero":${matched}`)
+                    const shift = await page.evaluate(() => (window as unknown as { shift: number }).shift)
+                    console.log(`${form.name} matched=${matched} ${load} load: layout shift ${shift.toFixed(3)}`)
+                    // An account without wide pictures folds the frame once, on the load that learns it.
+                    if (matched || load === 'second') expect(shift).toBeLessThan(0.1)
+                }
+            })
+    })

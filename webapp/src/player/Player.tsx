@@ -17,7 +17,9 @@ import { Chrome, variant } from './Chrome'
 import { OpeningLoader } from './loader'
 import { copyDetails, formatLine, type FormatFacts } from './formatline'
 import { readChapters, type Chapter } from './chapters'
-import { decodesDolbyVision, dolbyNoteDue, readDolbyVision, type DolbyVisionOnly } from './dolbyvision'
+import { rememberDolby } from './dolbywatch'
+import { inTvPackage } from '../tv/facts'
+import { decodesDolbyVision, dolbyNoteDue, readDolbyVision, type DolbyVision } from './dolbyvision'
 import { toastDurationMs } from '../ui/toastTiming'
 import { ownChoice, embedSubtitles, type Embedded } from './embedsubs'
 import { setLook, setSubDelay, subDelay } from './cues'
@@ -319,7 +321,7 @@ export function Player(props: {
             if (location.hostname === 'localhost' && new URLSearchParams(location.search).get('engine') === 'movi') {
                 return await fallback(new Error('movi asked for'), f, at, play, gen)
             }
-            const p = await probe(f, src.duration).catch((e) => {
+            const p = await probe(f, src.duration, dolby).catch((e) => {
                 if (e instanceof Unplayable && e.why.kind === 'format' && LIBAV_FORMATS.has(e.why.format)) return e.why.format
                 throw e
             })
@@ -327,7 +329,7 @@ export function Player(props: {
             if (gen !== generation) return p.input.dispose()
             probed = p
             setFacts(p.facts)
-            setConverting(p.transcode)
+            setConverting(p.transcode && !p.native)
             setAudios(p.audios)
             const wanted = await wantedAudio(p.audios)
             if (gen !== generation) return p.input.dispose()
@@ -348,7 +350,7 @@ export function Player(props: {
                 const url = bridged ?? `/stream/${encodeURIComponent(f.key)}?size=${f.size}&mime=${encodeURIComponent(p.mime.split(';')[0])}&p=${encodeURIComponent(activeId)}`
                 // Says which route fed the player, so a tester's screenshot tells R4 (bridge) from R3 (worker).
                 const how = bridged ? 'Played by the TV player through the TMPlayer service' : form() === 'tv' ? 'Played by the TV player through the Service Worker' : 'Played by the browser'
-                engine = nativeEngine(video, url, at, how)
+                engine = nativeEngine(video, url, at, how, p.dv ? (why) => void noPicture(why) : undefined)
             } else if (soundForLibav(p) && !(await playableSound(p.audios)) && (await soundByLibav(f, p, at, play, gen))) {
                 return
             } else engine = await remux(p, at)
@@ -372,15 +374,16 @@ export function Player(props: {
     }
 
     /** What the file says of its Dolby Vision, read beside the opening. */
-    let dolby: Promise<DolbyVisionOnly | null> = Promise.resolve(null)
+    let dolby: Promise<DolbyVision | null> = Promise.resolve(null)
     /** Said once the picture runs, when the engine drawing it is known; gone by itself like a warning toast. */
     const dolbyNote = async () => {
         const gen = generation
         const dv = await dolby
         if (gen !== generation || closed || !engine) return
-        const decoded = !!dv && decodesDolbyVision(dv, engine.name, (m) => video.canPlayType(m), navigator.userAgent)
+        const decoded = !!dv && (engine.dolby === true || decodesDolbyVision(dv, engine.name, (m) => video.canPlayType(m), navigator.userAgent))
         if (!dolbyNoteDue(dolbyTold, source().key, dv, decoded)) return
-        const note = t('web.dolby_vision_only')
+        // Inside the TV app the web's words would send the reader to the app they are in.
+        const note = inTvPackage() && dv!.profile === 5 ? t('player.error_dolby_vision') : t('web.dolby_vision_only')
         // A notice already up (no sound, a missing part) stays, and stays on after this one goes.
         const before = notice()
         const both = before ? `${before} ${note}` : note
@@ -541,6 +544,22 @@ export function Player(props: {
             noteTvNative(reached)
             if (!reached) console.warn('[player] the TV player did not go through the stream worker')
         }
+        await repackNative(p, at, 'the browser refused it as it is')
+    }
+
+    /** A Dolby Vision file the browser plays as sound alone, with no error: the repack at the same second. */
+    const noPicture = async (why: string) => {
+        if (engine?.name !== 'native' || !probed) return
+        const p = probed
+        const at = video.currentTime
+        console.warn(`[player] Dolby Vision file played by the browser gave ${why}: repacking it from ${Math.round(at)}s`)
+        rememberDolby({ nativeOff: true })
+        await repackNative(p, at, `the browser showed no picture, ${why}`)
+    }
+
+    /** The native element is given up for the repack (or what comes after it) at `at`. */
+    const repackNative = async (p: Probe, at: number, why: string) => {
+        if (!engine) return
         engine.destroy()
         engine = null
         try {
@@ -550,9 +569,10 @@ export function Player(props: {
                 p.input.dispose()
                 throw new Unplayable({ kind: 'picture', codec: p.videoCodec })
             }
+            setConverting(p.transcode)
             engine = await remux(p, at)
             setSwitchable(true)
-            setDetails(`${p.container}. ${engine.detail} (the browser refused it as it is)`)
+            setDetails(`${p.container}. ${engine.detail} (${why})`)
             playVideo()
         } catch (e) {
             fail(e)
@@ -665,10 +685,19 @@ export function Player(props: {
 
     /** The sound the viewer picked by hand, for a reload of the same copy. */
     let handSound: { key: string; index: number } | null = null
+    /** The last pick not yet answered. */
+    let asked: SoundTrack | null = null
     const pickAudio = async (index: number) => {
         const track = audios()[index]
-        if (!track || track === audio() || !engine?.setAudio) return
-        if (!(await engine.setAudio(track))) {
+        const on = engine
+        if (!track || track === (asked ?? audio()) || !on?.setAudio) return
+        asked = track
+        const took = await on.setAudio(track)
+        // A later pick, or another engine, has taken over.
+        if (asked !== track) return
+        asked = null
+        if (on !== engine) return
+        if (!took) {
             setNotice(t('web.sound_unplayable', { codec: codecName(track) }))
             return
         }
@@ -866,6 +895,8 @@ export function Player(props: {
     const blocked = () => !!(needsApp() || error() || (stall() && stall() !== 'offline'))
     const sheetTitle = () => (props.info?.episode ? `${props.info.title} ${props.info.episode.code}` : (props.info?.title ?? item.title))
     const lighter = () => (needsApp() ? copies[0] : copies[copies.length - 1])
+    /** A file this browser cannot play, in a browser that could send the reader to the app. */
+    const getApp = () => !!needsApp() && !inTvPackage()
     /** Why nothing arrives: Telegram asked to wait (and for how long), no line to Telegram, or it has not started sending. */
     const why = () => stallWhy(flood(), online(), link())
     // The wait in steps of 5 s past 10, so the sheet's alert is not read out every second.
@@ -1026,20 +1057,18 @@ export function Player(props: {
                     <StatusSheet
                         item={item}
                         title={sheetTitle()}
-                        heading={needsApp() ? t('web.needs_app_title') : error() ? t('player.cant_play') : stall() === 'start' ? t('player.stalled_title') : t('player.stalled_mid_title')}
-                        body={needsApp() ? whyText(needsApp()!) : (error() ?? stallBody())}
-                        note={needsApp() ? t('web.app_body') : undefined}
+                        heading={getApp() ? t('web.needs_app_title') : needsApp() || error() ? t('player.cant_play') : stall() === 'start' ? t('player.stalled_title') : t('player.stalled_mid_title')}
+                        body={getApp() ? whyText(needsApp()!) : needsApp() ? t('player.error_format') : (error() ?? stallBody())}
+                        note={getApp() ? t('web.app_body') : undefined}
                         warning={!!error() || !!needsApp()}
                         format={failedLine()}
                     >
-                        <Show
-                            when={needsApp()}
-                            fallback={
-                                <button type="button" class="pc-sheet-button primary" onClick={() => reload()}>
-                                    {error() ? t('player.reload') : t('common.try_again')}
-                                </button>
-                            }
-                        >
+                        <Show when={!needsApp()}>
+                            <button type="button" class="pc-sheet-button primary" onClick={() => reload()}>
+                                {error() ? t('player.reload') : t('common.try_again')}
+                            </button>
+                        </Show>
+                        <Show when={getApp()}>
                             <a class="pc-sheet-button primary" href="https://tmplayer.org/#download" target="_blank" rel="noopener">
                                 {t('web.needs_app_get')}
                             </a>
@@ -1049,6 +1078,7 @@ export function Player(props: {
                             <button
                                 type="button"
                                 class="pc-sheet-button"
+                                classList={{ primary: !!needsApp() && !getApp() }}
                                 onClick={() => {
                                     const pick = lighter()
                                     setNeedsApp(null)

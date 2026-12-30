@@ -48,8 +48,20 @@ const [stopped, setStopped] = createSignal(false)
  * in the last minute, so a Home left open stops drawing. Its height is held from the first frame
  * (the skeleton is as tall), so the rows under it never move when it fills.
  */
-export function Hero(props: { rows: HomeRow[] | undefined }) {
+export function Hero(props: {
+    rows: HomeRow[] | undefined
+    /** Hold the empty frame while the pictures are looked for: not for a Home that had no carousel last time. */
+    frame?: boolean
+    /** There was one last time and Home has not settled: the kept rows may yield no page yet, so the frame stays. */
+    hold?: boolean
+    /** Told once it is known whether there are pages to show. */
+    onPicks?: (any: boolean) => void
+}) {
     const picks = useFeatured(() => props.rows)
+    createEffect(() => {
+        const found = picks()
+        if (found) props.onPicks?.(found.length > 0)
+    })
     const navigate = useNavigate()
     const [index, setIndex] = createSignal(0)
     const pick = () => picks()?.[Math.min(index(), (picks()?.length ?? 1) - 1)] ?? null
@@ -240,7 +252,7 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
     }
 
     return (
-        <Show when={picks()?.length !== 0}>
+        <Show when={picks()?.length || props.hold || (!picks() && props.frame !== false)}>
             <section
                 ref={hold}
                 class="hero"

@@ -17,6 +17,7 @@ const SRC = fileURLToPath(new URL('..', import.meta.url))
 /** Files that may listen to the whole page themselves, and why. */
 const ALLOWED: Record<string, string> = {
     'ui/globalInput.ts': 'the wrapper itself',
+    'ui/scrollPlace.ts': 'a key, wheel or touch only ends the wait for a kept place; it opens and plays nothing',
     'tv/focus.ts': "the TV remote's walk: while locked it moves only inside the topmost dialog (the picker), and its Play, colour and page Back keys check locked()",
     'crash.ts': "the crash card's own keys, drawn over everything with nothing of the profile",
     'ui/CardMenu.tsx': "turns the browser's own right click menu off; it opens nothing",

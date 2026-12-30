@@ -285,6 +285,8 @@ const messages = new Map<number, Msg[]>([
             msg(clips, 'Withheld Clip.mp4', { file: 'h264-aac.mp4', withheld: true }),
             // `sensitive`: one more video Telegram marks 18+, listed blurred (LG8).
             ...(flags.has('sensitive') ? [msg(clips, 'Sensitive Clip.mp4', { file: 'h264-aac.mp4', video: true, sensitive: true })] : []),
+            // `twosound`: two videos with two sound tracks each (audio-switch.spec.ts).
+            ...(flags.has('twosound') ? ['mkv', 'mp4'].map((ext) => msg(clips, `Sound ${ext === 'mkv' ? 'Matroska' : 'Four'} Pair.${ext}`, { file: `two-sound.${ext}` })) : []),
             msg(clips, 'Notes.pdf', { size: 20_000 }),
         ],
     ],
@@ -354,7 +356,7 @@ if (flags.has('oldformats')) {
 // `subbed`: one more clip, an MKV with subtitles of its own (embedsubs.spec.ts), made after the rest so no id moves.
 if (flags.has('subbed')) messages.get(clips.id)!.push(msg(clips, 'Subtitled Clip.mkv', { file: 'subbed.mkv', duration: 60 }))
 // `dolby`: two HEVC test pictures labelled Dolby Vision, profile 5 and 8.1 (dolbyvision.spec.ts).
-if (flags.has('dolby')) messages.get(clips.id)!.push(msg(clips, 'Dolby Five.mp4', { file: 'dv-p5.mp4', duration: 12 }), msg(clips, 'Dolby Eight.mp4', { file: 'dv-p81.mp4', duration: 12 }))
+if (flags.has('dolby')) messages.get(clips.id)!.push(msg(clips, 'Dolby Five.mp4', { file: 'dv-p5.mp4', duration: 12 }), msg(clips, 'Dolby Eight.mp4', { file: 'dv-p81.mp4', duration: 12 }), msg(clips, 'Dolby Named.mp4', { file: 'dv-p5-dvh1.mp4', duration: 12 }))
 if (flags.has('crosscopies')) messages.get(quiet.id)!.push(msg(quiet, 'Big.Buck.Bunny.2008.480p.DVDRip.x264.mkv', { file: 'h264-aac.mkv' }))
 
 const dialogs: Peer[] = [me, clips, shows, locked, quiet, copies]

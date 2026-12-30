@@ -20,6 +20,7 @@ import { SearchTopCard } from './SearchTopCard'
 import { chatName } from './Chats'
 import { buildSections, DEFAULT_FILTERS, filterTiles, filtersAreDefault, flatten, keepKey, KIND_FILTERS, kindKey, moveKey, PAGE, PLACE_IDS, PLACE_PATH, placeMatches, readFilters, topMatchTile, VIDEOS_FIRST, type ActionId, type Filters, type KindFilter, type PlaceId, type Row, type SectionId } from '../ui/searchPalette'
 import type { ChatItem, ChatsEvent, Tile } from '../tg/types'
+import { chatsHidden } from '../ui/chatsMode'
 
 const FILTERS_KEY = 'tmplayer-search-filters'
 const [filters, setFiltersNow] = createSignal<Filters>(DEFAULT_FILTERS)
@@ -131,7 +132,7 @@ export function SearchPalette(props: PaletteProps) {
         if (!props.allChatsSearched() && tiles().length && !props.loading()) out.push('add-chats')
         return out
     })
-    const places = createMemo<PlaceId[]>(() => (typed() ? PLACE_IDS.filter((p) => placeMatches(placeLabel(p), typed())) : [...PLACE_IDS]))
+    const places = createMemo<PlaceId[]>(() => PLACE_IDS.filter((p) => !(p === 'chats' && chatsHidden()) && (!typed() || placeMatches(placeLabel(p), typed()))))
     const sections = createMemo(() =>
         buildSections({
             text: props.text(),

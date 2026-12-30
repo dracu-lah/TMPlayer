@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createResource, createRoot, createSignal, For, Index, lazy, Match, on, onCleanup, onMount, Show, Switch } from 'solid-js'
+import { createEffect, createMemo, createResource, createRoot, createSignal, For, Index, lazy, Suspense, Match, on, onCleanup, onMount, Show, Switch } from 'solid-js'
 import { A, useNavigate } from '@solidjs/router'
 import { ArrowRight01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { api, call, errorText, onWorkerRestart } from '../tg/rpc'
@@ -8,7 +8,7 @@ import { laterIds, laterList } from '../store/later'
 import { filterMin, addedIds, addedMode, addedView, follows, kvRead, kvWrite, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick } from '../store'
 import { me } from '../session'
 import { FastCard } from './FastCard'
-import { pageOf, SNAPSHOT_KEY, snapshotOf } from './homeSnapshot'
+import { heroOf, pageOf, SNAPSHOT_KEY, snapshotOf } from './homeSnapshot'
 import { copiesTick } from '../copies'
 import { lastHome, setLastHome } from '../store/homeSeen'
 import { arrangeOrder, CAROUSEL, FOLDERS, FOLDERS_MIN, HINTS, MY_CHANNELS, parseOrder, WATCH_LATER } from '../ui/homeOrder'
@@ -37,11 +37,15 @@ import { mergePendingRows, sameKeys } from './stableCards'
 import { form } from '../form'
 import type { HomePage, HomeRow, HomeView, Tile } from '../tg/types'
 import { folderIsEmpty } from '../ui/finalWords'
+import { chatsMode } from '../ui/chatsMode'
 
 /** The TV layout's carousel, in the TV chunk (plan 8.5). */
 const TvHero = lazy(() => import('../tv').then((m) => ({ default: m.TvHero })))
 /** The phone's and the desktop's carousel (FeaturedCarousel), fetched with Home's first rows. */
 const Hero = lazy(() => import('./Hero').then((m) => ({ default: m.Hero })))
+
+/** Whether Home last drew a carousel: undefined until the kept Home is read, null when it does not say. */
+const [heroSeen, setHeroSeen] = createSignal<boolean | null>()
 
 /** Home as last drawn, so coming back to it paints at once while it is asked for again. */
 // Shared with the player's end screen, which offers its Recently added row (HX107).
@@ -52,6 +56,7 @@ createRoot(() =>
     createEffect(() => {
         if (me() === null) {
             setLast(null)
+            setHeroSeen(undefined)
         }
     }),
 )
@@ -62,7 +67,7 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined
 function keepSnapshot(page: HomePage) {
     clearTimeout(saveTimer)
     saveTimer = setTimeout(() => {
-        const text = snapshotOf(page)
+        const text = snapshotOf(page, Date.now(), heroSeen() ?? null)
         if (text) kvWrite(SNAPSHOT_KEY, text)
     }, SAVE_DELAY_MS)
 }
@@ -79,15 +84,25 @@ export function Home() {
     const [keptAt, setKeptAt] = createSignal<number | null>(null)
     // Before Telegram has answered, the last visit's rows (a Home visited this session is already in memory).
     onMount(() => {
-        if (last()) return
+        if (last() && heroSeen() !== undefined) return
         void kvRead<string>(SNAPSHOT_KEY)
             .then((raw) => {
+                if (heroSeen() === undefined) setHeroSeen(heroOf(raw))
                 if (last()) return
                 const kept = pageOf(raw, { minBytes: settings().sizeMin, maxBytes: settings().sizeMax })
                 if (!kept) return
                 setLast(kept)
             })
-            .catch(() => {})
+            .catch(() => setHeroSeen((seen) => seen ?? null))
+    })
+    // Kept for the next load, once Home has settled; a "none" only with a connection.
+    const [picked, setPicked] = createSignal<boolean>()
+    createEffect(() => {
+        const any = picked()
+        const page = last()
+        if (any === undefined || any === heroSeen() || !page?.settled || (!any && !online())) return
+        setHeroSeen(any)
+        keepSnapshot(page)
     })
     const apply = (page: HomePage) => {
         const merged = mergePendingRows(last(), page)
@@ -171,7 +186,8 @@ export function Home() {
     createEffect(() => {
         if (openedOn || !visible().length) return
         openedOn = true
-        if (settings().openOn === -1) navigate('/chats')
+        // Saved as the start page while the tab is hidden or asks: Home, with no pad at launch.
+        if (settings().openOn === -1) (chatsMode() === 'shown' && navigate('/chats'))
         else if (visible().some((f) => f.id === settings().openOn)) navigate(`/folder/${settings().openOn}`)
     })
     // Home's rows and the named lists' rows (HX43) in the viewer's order (Settings > Home): a list's row moves like any other.
@@ -207,8 +223,25 @@ export function Home() {
     const rowByKey = createMemo(() => new Map(rows().map((r) => [r.key, r])))
     // A Home with a channel to show is no first run.
     const firstRun = () => !allOff() && page()?.settled && !page()!.rows.length && !listRows().length && !listsLoading() && !laterRow() && !content().some((r) => r.kind === 'channels')
+    // The frame stands here while the carousel's code comes, so nothing under it moves when it does.
+    const holdFrame = () => heroSeen() !== undefined && heroSeen() !== false
     const Carousel = () => (
-        <Show when={form() === 'tv'} fallback={<Hero rows={page()?.rows} />}>
+        <Show
+            when={form() === 'tv'}
+            fallback={
+                <Suspense
+                    fallback={
+                        <Show when={holdFrame()}>
+                            <section class="hero" aria-hidden="true">
+                                <div class="hero-wait" />
+                            </section>
+                        </Show>
+                    }
+                >
+                    <Hero rows={page()?.rows} frame={holdFrame()} hold={heroSeen() === true && !page()?.settled && online()} onPicks={setPicked} />
+                </Suspense>
+            }
+        >
             <TvHero rows={page()?.rows} />
         </Show>
     )
@@ -244,7 +277,8 @@ export function Home() {
                     <button class="link" type="button" onClick={load}>{t('common.try_again')}</button>
                 </div>
             </Show>
-            <Show when={!page() && busy()}>
+            {/* Not before the kept Home is read: the frame comes first, or nothing above the rows would have its room. */}
+            <Show when={!page() && busy() && (form() === 'tv' || heroSeen() !== undefined)}>
                 <Placeholder />
                 <Placeholder />
             </Show>
@@ -536,7 +570,7 @@ function Row(props: { row: HomeRow; index: number; selfId: number | null; folder
                 <Show when={mark()}>{(m) => <FolderArt mark={m()} class="folder-chip-mark" size={16} />}</Show>
                 <h2 class="row-title" id={id}>
                     <Show when={props.row.kind === 'chat' && props.row.chatId != null} fallback={rowTitle(props.row, props.selfId)}>
-                        <A class="row-link" href={`/chat/${props.row.chatId}`}>{rowTitle(props.row, props.selfId)}</A>
+                        <A class="row-link" href={`/chat/${props.row.chatId}`} state={{ chat: { title: rowTitle(props.row, props.selfId), photo: null, self: props.row.chatId === props.selfId } }}>{rowTitle(props.row, props.selfId)}</A>
                     </Show>
                 </h2>
                 <arrows.Arrows when={props.row.loaded} />
@@ -547,7 +581,7 @@ function Row(props: { row: HomeRow; index: number; selfId: number | null; folder
             </div>
             <AskGate.Provider value={asks}>
                 <Show when={props.row.loaded} fallback={<Strip continues={props.row.kind === 'continue' && form() !== 'tv'} />}>
-                    <ul class="strip" classList={{ continues: props.row.kind === 'continue' && form() !== 'tv' }} ref={arrows.ref} onScroll={arrows.edges}>
+                    <ul class="strip" data-strip={props.row.key} classList={{ continues: props.row.kind === 'continue' && form() !== 'tv' }} ref={arrows.ref} onScroll={arrows.edges}>
                         <For each={cardKeys()}>
                             {(key) => {
                                 let kept: CardData

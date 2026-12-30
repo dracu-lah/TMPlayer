@@ -5,6 +5,15 @@
 export const PAGE_STRINGS = [
     // Profiles (HX88): the picker, its PIN and its options, Add account and Remove all accounts.
     'accounts',
+    // The Chats tab setting and its pad.
+    'lock.chats_tab',
+    'lock.chats_tab_shown',
+    'lock.chats_tab_pin',
+    'lock.chats_tab_hidden',
+    'lock.chats_tab_shown_detail',
+    'lock.chats_tab_pin_detail_web',
+    'lock.chats_tab_hidden_detail',
+    'lock.enter_for_chats',
     'auth',
     'common',
     'errors',
@@ -429,6 +438,8 @@ export const PAGE_STRINGS = [
     'player.cached_chip',
     'player.caching_rate',
     'player.cant_play',
+    'player.error_dolby_vision',
+    'player.error_format',
     'player.channels_count',
     'player.chapter_named',
     'player.chapter_next',

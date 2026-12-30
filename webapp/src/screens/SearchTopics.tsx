@@ -94,7 +94,7 @@ export function SearchTopics(props: { words: string | undefined; everyChat: bool
                     <Index each={hits()}>
                         {(item) => (
                             <li>
-                                <A class="topic-row" classList={{ dim: !item().hasVideos }} href={`/chat/${item().chatId}?topic=${item().topicId}`}>
+                                <A class="topic-row" classList={{ dim: !item().hasVideos }} href={`/chat/${item().chatId}?topic=${item().topicId}`} state={{ chat: { title: item().chatTitle, photo: null, self: false } }}>
                                     <span class="topic-label">{t('search.topic_row', { chat: item().chatTitle, topic: topicName(item()) })}</span>
                                     <Show when={!item().hasVideos || item().closed || item().pinned}>
                                         <span class="topic-facts">

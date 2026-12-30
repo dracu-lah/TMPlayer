@@ -47,6 +47,11 @@ let held: ShellFacts | null = null
  * Reads the shell's facts at start and takes them out of the address. They are kept for this tab, so a
  * reload still has them. Runs before the LG service's own reading of the fragment. Never throws.
  */
+/** Whether this page was opened by the TV package (.ipk or .wgt), where "get the app" is no help. */
+export function inTvPackage(): boolean {
+    return held !== null
+}
+
 export function takeTvFacts() {
     try {
         const hash = location.hash

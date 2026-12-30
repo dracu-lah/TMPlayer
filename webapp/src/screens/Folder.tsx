@@ -22,6 +22,7 @@ import { Card, ContinueCard, stableCards, tileCard, useLeft, useProgress, videoC
 import type { ChatItem, FolderPage, Tile } from '../tg/types'
 import { folderIsEmpty } from '../ui/finalWords'
 import { Icon } from '../ui/Icon'
+import { chatsHidden } from '../ui/chatsMode'
 
 type Mode = 'open' | 'more' | 'view'
 
@@ -49,7 +50,7 @@ export function Folder() {
             const next = await call('folderPage', [id(), view, mode, unwatched()], { signal: mine.signal })
             if (mine.signal.aborted) return
             // Telegram no longer has it.
-            if (!next) return navigate('/chats', { replace: true })
+            if (!next) return navigate(chatsHidden() ? '/' : '/chats', { replace: true })
             setPage(next)
             setError(null)
         } catch (e) {
@@ -99,7 +100,9 @@ export function Folder() {
                         </button>
                         <div class="folder-head-words">
                             <h1 class="page-title" dir="auto">{name()}</h1>
-                            <A class="link" href={`/chats?folder=${p().folder.id}`}>{t('browse.chats_count', { count: p().chats })}</A>
+                            <Show when={!chatsHidden()}>
+                                <A class="link" href={`/chats?folder=${p().folder.id}`}>{t('browse.chats_count', { count: p().chats })}</A>
+                            </Show>
                         </div>
                     </div>
                 )}
@@ -145,7 +148,7 @@ export function Folder() {
             <Show when={page()?.continues.length}>
                 <section class="home-row" aria-labelledby="folder-continue">
                     <h2 class="row-title" id="folder-continue">{t('home.row_continue')}</h2>
-                    <ul class="strip" classList={{ continues: form() !== 'tv' }}>
+                    <ul class="strip" data-strip="folder-continue" classList={{ continues: form() !== 'tv' }}>
                         <For each={page()!.continues}>
                             {(tile) => (
                                 <li>
@@ -206,7 +209,7 @@ function ChatVideos(props: { chat: ChatItem; unwatched: boolean }) {
             <Show when={!tiles.loading && !tiles.error && seen() && !tiles()?.length}>
                 <p class="muted">{t('folders.no_videos')}</p>
             </Show>
-            <ul class="strip">
+            <ul class="strip" data-strip={`folder-chat-${props.chat.id}`}>
                 <For each={tiles.error ? [] : tiles()}>
                     {(tile) => (
                         <li>

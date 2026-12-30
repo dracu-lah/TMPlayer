@@ -1,6 +1,6 @@
 // Which chats TMPlayer shows videos from: the chats picker with the archive (HX27, HX32), over the fake Telegram.
-import { expect, test } from '@playwright/test'
-import { fakeCase } from './helpers'
+import { expect, test, type Page } from '@playwright/test'
+import { fakeCase, noSizeFloor } from './helpers'
 
 // 'picked' (vite.e2e.ts): an answered account with no chats picked, as the test server's default 'all' is the
 // All chats switch on since HX86, every tick disabled.
@@ -76,4 +76,35 @@ test('a chosen group upgraded to a supergroup keeps its place under the new id, 
     await page.goto('/chats')
     await expect(page.getByRole('link', { name: /Old Yard/ })).toBeVisible()
     await expect(page.getByRole('link', { name: /New Yard/ })).toHaveCount(0)
+})
+
+// UX T3: the name was in the list just pressed, so the chat's page has it at once, with grey cards under it.
+test.describe('a chat says its name at once', () => {
+    const pill = (page: Page) => page.locator('.page-bar .title-pill')
+
+    test('from the Chats list, before the videos are in', async ({ page, context }) => {
+        // Set from the start: the fake reads it once, when its worker starts.
+        await fakeCase(context, 'slow')
+        await noSizeFloor(page)
+        await page.goto('/chats')
+        await expect(page.locator('main a[href="/chat/-1001"]').first()).toBeVisible()
+        await page.locator('main a[href="/chat/-1001"]').first().click()
+        await expect(pill(page)).toContainText('Test Clips', { timeout: 300 })
+        await expect(page.locator('.chat-waiting')).toBeVisible()
+        await expect(page.locator('.vgrid .card').first()).toBeVisible({ timeout: 15_000 })
+        await expect(page.locator('.chat-waiting')).toHaveCount(0)
+    })
+
+    test('a pasted address has none until the chat’s own, and a state that is not one shows nothing', async ({ page, context }) => {
+        await noSizeFloor(page)
+        await fakeCase(context, 'slow')
+        await page.goto('/chat/-1001')
+        await expect(page.locator('.chat-waiting')).toBeVisible()
+        await expect(pill(page)).toBeHidden()
+        await page.evaluate(() => history.replaceState({ ...history.state, chat: { title: 7, photo: {} } }, ''))
+        await page.reload()
+        await expect(page.locator('.chat-waiting')).toBeVisible()
+        await expect(pill(page)).toBeHidden()
+        await expect(pill(page)).toContainText('Test Clips', { timeout: 15_000 })
+    })
 })

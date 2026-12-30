@@ -34,6 +34,7 @@ import { askConfirm } from '../ui/Confirm'
 import type { HomeRow, Tile } from '../tg/types'
 import { blurredNow } from '../ui/sensitive'
 import './tv.css'
+import { chatsHidden } from '../ui/chatsMode'
 
 /** The four places the bar holds: their addresses, and which pages each stands for. */
 const isTop = (p: string) => p === '/' || p === '/chats' || p === '/search' || p === '/settings'
@@ -77,6 +78,7 @@ export function TvKeys() {
         go: (to) => navigate(to),
         leave: leaveQuestion(),
         back: () => back(navigate),
+        away: (to) => to === '/chats' && chatsHidden(),
         // Chats narrowed to a folder was opened from Home: Back returns there.
         isSubPage: (p) => !isTop(p.split('?')[0]) || p.startsWith('/chats?folder='),
     })
@@ -206,7 +208,7 @@ export function TvBar() {
                     </Show>
                 </div>
                 <nav class="tv-tabs" aria-label="TMPlayer">
-                    <For each={TABS}>
+                    <For each={TABS.filter((tab) => !(tab.href === '/chats' && chatsHidden()))}>
                         {(tab) => (
                             <A class="tv-tab" href={tab.href} aria-current={place() === tab.href ? 'page' : undefined}>
                                 <Icon icon={tab.icon} size={20} selected={place() === tab.href} />

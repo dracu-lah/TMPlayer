@@ -22,17 +22,17 @@ function form(layout: 'phone' | 'desktop', width: number, height: number) {
     }
 }
 // The flows that must hold in every form (session 22). Anchored on the folder separator: a bare `hero` also took tv-hero.spec.ts, a TV-only walk (a touch screen under 840 px is always the phone layout, so it never shows the TV there).
-const FORM_SPECS = /[\\/](modal-history|floating-chrome-align|account-menu|about-version|library|profiles|extras|subpicks|service-badge|pages|detail|detail-rows|a11y|titlelogo|hero|choose-chats|sync|ux-audit|confirm|filter|feedback|search-topics|fix-video|language|links|settings-find|sponsor|leave-home)\.spec\.ts/
+const FORM_SPECS = /[\\/](modal-history|floating-chrome-align|account-menu|about-version|library|profiles|extras|subpicks|service-badge|pages|detail|detail-rows|a11y|titlelogo|hero|choose-chats|sync|ux-audit|confirm|filter|feedback|search-topics|fix-video|language|links|settings-find|sponsor|leave-home|scroll-place|chats-tab)\.spec\.ts/
 // What an iPhone in Safari runs: the player and its neighbours, plus every flow that must hold in every form. Not here: the specs that
 // skip every test outside Chromium (a11y, extras, sync, titlelogo, ux-audit), which would list and run nothing.
-const IPHONE_SPECS = /(modal-history|player|autoplay|posters|app|library|pages|detail|choose-chats|confirm|feedback|search-topics|fix-video|links)\.spec\.ts/
+const IPHONE_SPECS = /(modal-history|player|audio-switch|autoplay|posters|app|library|pages|detail|choose-chats|confirm|feedback|search-topics|fix-video|links)\.spec\.ts/
 
 // What the desktop Safari project runs on a normal run: only the specs that test Safari's own behaviour (the decode path and formats, the
 // clipboard, the window keys, Safari's backup and in-app browser cards, the iPad windows, the photo and canvas work, the bar's alignment).
 // The rest is engine free (Chromium proves it, and the form projects run it again at a phone and a desktop width). E2E_NIGHTLY=1 runs the
 // whole suite on WebKit: the nightly set (webapp.yml, docs/CI.md), so a Safari only break in any other spec still shows up within a day.
 const NIGHTLY = !!process.env.E2E_NIGHTLY
-const WEBKIT_SPECS = /(player|oldformats|zip|autoplay|modal-history|safari-backup|in-app-browser|ipad-layout|shell-keys|shortcuts-player|library|seek-keys|floating-chrome-align|links|feedback|fix-video|layout)\.spec\.ts/
+const WEBKIT_SPECS = /(player|audio-switch|oldformats|zip|autoplay|modal-history|safari-backup|in-app-browser|ipad-layout|shell-keys|shortcuts-player|library|seek-keys|floating-chrome-align|links|feedback|fix-video|layout)\.spec\.ts/
 
 export default defineConfig({
     testDir: 'e2e',

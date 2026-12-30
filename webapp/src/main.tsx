@@ -11,6 +11,7 @@ import { takeMsoneParam } from './msoneFlag'
 import { step } from './ui/startLoader'
 import { blockBrowserMenu } from './ui/CardMenu'
 import { installModalHistory } from './ui/modalHistory'
+import { installScrollPlace } from './ui/scrollPlace'
 import { languageFailedToast, startLanguage } from './i18n'
 import { names } from './accounts'
 import { startFrameWatch } from './ui/frameWatch'
@@ -34,6 +35,8 @@ if (!document.documentElement.dataset.old) {
     markEntry()
     // Before the router starts: its popstate listener must come after this one (WP-54).
     installModalHistory()
+    // After it: a Back that only closes a window must not move the page.
+    installScrollPlace()
     watchForm()
     // The browser's right click menu is the app's own long press menu on a card, and nothing elsewhere.
     blockBrowserMenu()
