@@ -380,7 +380,7 @@ class FixVideoSheetTest {
     @Config(sdk = [35], qualifiers = "w800dp-h1280dp-port-xhdpi")
     fun `a tap beside a sheet with a typed name is passed over`() {
         show(null, tv = false)
-        rule.runOnUiThread { state.fix = state.fix.withName("Night Train") }
+        rule.runOnUiThread { state.fix = state.fix.withName("Day Ferry") }
         idle()
         tapBeside()
         assertEquals(0, dismissed)
