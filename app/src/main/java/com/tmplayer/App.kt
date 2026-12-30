@@ -511,6 +511,9 @@ class App : Application() {
         override fun onActivityStarted(activity: android.app.Activity) {
             // Back after more than a minute away: the open profile's PIN is asked again (HX88).
             if (started == 0) com.tmplayer.data.ProfileUnlock.onForeground()
+            // Back after more than two minutes away: the Chats page is on All chats and All again.
+            // Counted across activities, so watching in the player's is not being away.
+            if (started == 0) com.tmplayer.ui.browse.ChatPageVisit.app.appBack()
             started++
             inFront = true
             // A cast's keep-alive Android refused to start while the app was away starts now (Q4).
@@ -531,6 +534,7 @@ class App : Application() {
             // A rotation stops and starts the same activity; it is not the app being left.
             if (started == 0 && !activity.isChangingConfigurations) {
                 com.tmplayer.data.ProfileUnlock.onBackground()
+                com.tmplayer.ui.browse.ChatPageVisit.app.appLeft()
                 AppLockSession.lock()
                 // Settings' gate, and what a PIN was given for, go whatever the lock's options
                 // (SEC-03): with "ask when the app opens" off the lock above changes nothing.

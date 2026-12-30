@@ -100,11 +100,6 @@ enum class ChatFilter(val icon: ImageVector) {
         Unread -> TmIcons.ChatsDone
         else -> icon
     }
-
-    companion object {
-        /** What [com.tmplayer.data.SettingsStore.chatFilter] holds, read back; All for anything else. */
-        fun decode(name: String?): ChatFilter = entries.firstOrNull { it.name == name } ?: All
-    }
 }
 
 /**
@@ -254,31 +249,18 @@ val ChatFilter.chipLabel: String
 
 /**
  * What the Chats page's chips stand on: one of TMPlayer's filters, or one of the viewer's own
- * Telegram folders ([folder]), inside which [filter] narrows further. Written down as [key] in the
- * one setting the filter always used, so a build that knows no folder chip reads it back as All.
+ * Telegram folders ([folder]), inside which [filter] narrows further. Held for one visit by
+ * [ChatPageVisit].
  */
 @androidx.compose.runtime.Immutable
 data class ChatPageChoice(val filter: ChatFilter = ChatFilter.All, val folder: Int? = null) {
-    val key: String get() = folder?.let { folderKey(it) + if (filter == ChatFilter.All) "" else "$WITH_FILTER${filter.name}" } ?: filter.name
-
     /** [folder] while it is still one of [folders]; a folder deleted in Telegram leaves the page on All. */
     fun folderIn(folders: List<ChatFolderSummary>): Int? = folder?.takeIf { id -> folders.any { it.id == id } }
 
     companion object {
         private const val FOLDER_KEY = "folder:"
-        private const val WITH_FILTER = "+"
 
-        /** What [com.tmplayer.data.SettingsStore.chatFilter] holds, read back; All for anything else. */
-        fun decode(stored: String?): ChatPageChoice {
-            val asked = stored?.takeIf { it.startsWith(FOLDER_KEY) }?.removePrefix(FOLDER_KEY)
-            val folder = asked?.substringBefore(WITH_FILTER)?.toIntOrNull()
-            return if (folder != null) {
-                ChatPageChoice(ChatFilter.decode(asked.substringAfter(WITH_FILTER, "")), folder)
-            } else {
-                ChatPageChoice(ChatFilter.decode(stored))
-            }
-        }
-
+        /** A folder chip's key. */
         fun folderKey(id: Int): String = FOLDER_KEY + id
     }
 }

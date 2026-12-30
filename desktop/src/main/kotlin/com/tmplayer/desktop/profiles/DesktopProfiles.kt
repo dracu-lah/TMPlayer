@@ -266,6 +266,7 @@ class WindowPresence(
     private val now: () -> Long = { com.tmplayer.data.PinClock.now() },
     private val background: (Long) -> Unit = {
         ProfileUnlock.onBackground(it)
+        com.tmplayer.ui.browse.ChatPageVisit.app.appLeft()
         // As Android's app leaving the screen: Settings locks, and a reset or a PIN change ends.
         com.tmplayer.data.SettingsUnlock.appLeft()
         com.tmplayer.data.ResumeSync.setForeground(false)
@@ -274,6 +275,8 @@ class WindowPresence(
     },
     private val foreground: (Long) -> Unit = {
         ProfileUnlock.onForeground(it)
+        // Back after more than two minutes: the Chats page is on All chats and All again.
+        com.tmplayer.ui.browse.ChatPageVisit.app.appBack()
         com.tmplayer.data.ResumeSync.setForeground(true)
         com.tmplayer.online.OnlineMetadata.current?.setForeground(true)
         com.tmplayer.desktop.os.AwayMemory.live.back()

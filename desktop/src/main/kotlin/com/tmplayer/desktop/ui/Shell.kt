@@ -453,12 +453,10 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     // "Only my folders" is retired, and the folders themselves moved into Add chats (HX29): the
     // old switch is read once and dropped, and nothing is hidden because of it.
     LaunchedEffect(Unit) { val _ = runCatchingCancellable { state.settings.takeOnlyFolders() } }
-    // The chips over Chats and History: the saved choice first, then every change written back.
+    // The order and History's tab: the saved choice first, then every change written back. The
+    // Chats chip and folder are not saved (ChatPageVisit).
     LaunchedEffect(state) {
         val _ = runCatchingCancellable {
-            val choice = com.tmplayer.ui.browse.ChatPageChoice.decode(state.settings.chatFilter.first())
-            state.chatFilter = choice.filter
-            state.chatFolder = choice.folder
             state.chatSort = ChatSort.decode(state.settings.chatSort.first())
             state.historyTab = HistoryTab.decode(state.settings.historyTab.first())
             state.historySort = ChatSort.decode(state.settings.historySort.first())
@@ -466,12 +464,11 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         launch {
             snapshotFlow { state.historySort }.drop(1).collect { val _ = runCatchingCancellable { state.settings.setHistorySort(it.name) }.logFailure("Shell", "settings.setHistorySort") }
         }
-        snapshotFlow { Triple(com.tmplayer.ui.browse.ChatPageChoice(state.chatFilter, state.chatFolder), state.chatSort, state.historyTab) }.drop(1).collect { (choice, sort, tab) ->
+        snapshotFlow { state.chatSort to state.historyTab }.drop(1).collect { (sort, tab) ->
             val _ = runCatchingCancellable {
-                state.settings.setChatFilter(choice.key)
                 state.settings.setChatSort(sort.name)
                 state.settings.setHistoryTab(tab.name)
-            }.logFailure("Shell", "settings.setChatFilter")
+            }.logFailure("Shell", "settings.setChatSort")
         }
     }
     com.tmplayer.ui.browse.KeepHiddenFolders(state.settings)

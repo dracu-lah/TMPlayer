@@ -87,13 +87,14 @@ class TvFolderChipsTest {
 
     @After
     fun tearDown() {
-        runBlocking { settings().setChatFilter(ChatFilter.All.name) }
+        ChatPageVisit.app.reset()
+        runBlocking { settings().setChatSort(ChatSort.Recent.name) }
         FormFactor.override(false)
         Motion.reduced = false
     }
 
-    private fun open(stored: String = ChatFilter.All.name, fontScale: Float = 1f, rtl: Boolean = false) {
-        runBlocking { settings().setChatFilter(stored) }
+    private fun open(chosen: ChatPageChoice = ChatPageChoice(), fontScale: Float = 1f, rtl: Boolean = false) {
+        ChatPageVisit.app.choice = chosen
         FormFactor.override(true)
         Motion.reduced = true
         rule.setContent {
@@ -137,7 +138,14 @@ class TvFolderChipsTest {
         settle()
     }
 
-    private fun stored(): String? = runBlocking { settings().chatFilter.first() }
+    private fun chosen(): ChatPageChoice = ChatPageVisit.app.choice
+
+    /** The app left the screen and came back [ms] later. */
+    private fun away(ms: Long) {
+        ChatPageVisit.app.appLeft(nowMs = 1_000)
+        ChatPageVisit.app.appBack(nowMs = 1_000 + ms)
+        settle()
+    }
 
     private fun focused(text: String) {
         val found = rule.onAllNodes(isFocused() and (hasText(text) or hasAnyDescendant(hasText(text))))
@@ -173,7 +181,7 @@ class TvFolderChipsTest {
         focused("Family")
         press(Key.DirectionLeft)
         focused("Family")
-        assertEquals(ChatFilter.All.name, stored())
+        assertEquals(ChatPageChoice(), chosen())
     }
 
     @Test
@@ -194,7 +202,7 @@ class TvFolderChipsTest {
         enterRail(downs = 1)
         focused("Movies")
         press(Key.DirectionCenter)
-        assertEquals("folder:7", stored())
+        assertEquals(ChatPageChoice(folder = 7), chosen())
         entry("Movies").assertIsSelected()
         rule.onNodeWithText("Weekend series").assertDoesNotExist()
         focused("Film Club")
@@ -207,7 +215,7 @@ class TvFolderChipsTest {
     @Test
     fun `a folder deleted under the remote leaves All chats chosen and the remote on its entry`() {
         folders = listOf(movies, family)
-        open(stored = "folder:7")
+        open(ChatPageChoice(folder = 7))
         enterRail()
         focused("Movies")
         folders = listOf(family)
@@ -220,16 +228,67 @@ class TvFolderChipsTest {
     @Test
     fun `the filter pill lists the five filters and narrows the folder, keeping the remote on it`() {
         folders = listOf(movies, family)
-        open(stored = "folder:7")
+        open(ChatPageChoice(folder = 7))
         rule.onNodeWithText(L.browseFilterUnread).assertDoesNotExist()
         rule.onNodeWithText(L.searchFilters).requestFocus()
         settle()
         press(Key.DirectionCenter)
         rule.onNodeWithText(L.browseFilterUnread).performClick()
         settle()
-        assertEquals("folder:7+Unread", stored())
+        assertEquals(ChatPageChoice(ChatFilter.Unread, folder = 7), chosen())
         entry("Movies").assertIsSelected()
         focused(L.browseFilterUnread)
+    }
+
+    /** Walks the chips from All chats to Channels and picks it. */
+    private fun pickChannels() {
+        entry(L.browseFilterAllChats).requestFocus()
+        settle()
+        val channels = isFocused() and (hasText(L.browseFilterChannels) or hasAnyDescendant(hasText(L.browseFilterChannels)))
+        repeat(ChatFilter.entries.size) {
+            if (rule.onAllNodes(channels).fetchSemanticsNodes().isEmpty()) press(Key.DirectionRight)
+        }
+        focused(L.browseFilterChannels)
+        press(Key.DirectionCenter)
+        assertEquals(ChatPageChoice(ChatFilter.Channels), chosen())
+    }
+
+    @Test
+    fun `away for over two minutes puts the rail back on All chats, and the remote goes to it`() {
+        folders = listOf(movies, family)
+        open(ChatPageChoice(ChatFilter.Unread, folder = 7))
+        enterRail()
+        focused("Movies")
+        away(60_000)
+        assertEquals(ChatPageChoice(ChatFilter.Unread, folder = 7), chosen())
+        focused("Movies")
+        away(121_000)
+        assertEquals(ChatPageChoice(), chosen())
+        entry(L.browseFilterAllChats).assertIsSelected()
+        focused(L.browseFilterAllChats)
+    }
+
+    @Test
+    fun `away for over two minutes puts the chips back on All chats, keeps the order, and Up lands on it`() {
+        runBlocking { settings().setChatSort(ChatSort.Name.name) }
+        open()
+        pickChannels()
+        press(Key.DirectionDown)
+        focused("Film Club")
+        away(121_000)
+        assertEquals(ChatPageChoice(), chosen())
+        press(Key.DirectionUp)
+        focused(L.browseFilterAllChats)
+        rule.onNodeWithText(ChatSort.Name.label).assertExists()
+    }
+
+    @Test
+    fun `away for over two minutes with the remote on a chip moves it to All chats`() {
+        open()
+        pickChannels()
+        focused(L.browseFilterChannels)
+        away(121_000)
+        focused(L.browseFilterAllChats)
     }
 
     @Test

@@ -495,7 +495,8 @@ internal fun BrowseScreen(
     val openWatched: (WatchedRecord) -> Unit =
         if (detailFirst) ({ record -> showDetail(record.toMediaItem(), record.chatTitle) }) else onOpenWatched
 
-    // The chips over Chats and History, remembered across launches like the card layout.
+    // The chips over Chats and History. The Chats chip and folder last one visit ([ChatPageVisit]);
+    // the order and History's tab are remembered across launches like the card layout.
     val browseSettings = remember(panelContext) { SettingsStore(panelContext) }
     // Copies named for the viewer's preferred audio language lead a search result (EG-F5).
     LaunchedEffect(browseSettings, search) {
@@ -505,8 +506,7 @@ internal fun BrowseScreen(
     LaunchedEffect(search) {
         com.tmplayer.online.OnlineMetadata.current?.settings?.collect { search.setOnlyMyChats(it.searchOnlyMine) }
     }
-    val chatChoice by remember(browseSettings) { browseSettings.chatFilter.map(ChatPageChoice::decode) }
-        .collectAsState(initial = ChatPageChoice())
+    val chatChoice = ChatPageVisit.app.choice
     val chatFilter = chatChoice.filter
     // The folder chip chosen, while Telegram still has that folder.
     val chatFolder = chatChoice.folderIn(folders.filterNot { it.id in com.tmplayer.ui.browse.HiddenFolders.ids })
@@ -517,7 +517,7 @@ internal fun BrowseScreen(
     val pickChatChip: (ChatPageChoice) -> Unit = {
         // Chosen on Chats: Back no longer leads to the folder's tile on Home.
         HomeFolderReturn.opened = null
-        panelScope.launch { browseSettings.setChatFilter(it.key) }
+        ChatPageVisit.app.choice = it
     }
     val pickFilter: (ChatFilter) -> Unit = { pickChatChip(ChatPageChoice(it)) }
     val pickSort: (ChatSort) -> Unit = { panelScope.launch { browseSettings.setChatSort(it.name) } }
@@ -580,6 +580,7 @@ internal fun BrowseScreen(
         } else ChipRow(
             insets = insets,
             onFocus = { chipsFocused = it },
+            resets = ChatPageVisit.app.expiries,
             chips = buildList {
                 if (section.isChats) {
                     add(
@@ -962,6 +963,14 @@ internal fun BrowseScreen(
                                 withFrameNanos { }
                                 val _ = runCatching { listFirst.requestFocus() }
                             }
+                        }
+                        // Away long enough to put All chats back: the remote on the rail follows the lit entry.
+                        val resets = ChatPageVisit.app.expiries
+                        val resetsAtFirst = remember { resets }
+                        LaunchedEffect(resets) {
+                            if (resets == resetsAtFirst || !railFocused) return@LaunchedEffect
+                            withFrameNanos { }
+                            val _ = runCatching { railChosen.requestFocus() }
                         }
                         // A folder opened from the rail: the remote goes to its first chat once listed.
                         var entering by remember { mutableStateOf<ChatPageChoice?>(null) }
@@ -2879,6 +2888,8 @@ internal fun ChipRow(
     chips: List<ChipSpec>,
     insets: BrowseInsets,
     onFocus: (Boolean) -> Unit,
+    /** Changes when the chips were put back to their defaults ([ChatPageVisit.expiries]). */
+    resets: Int = 0,
 ) {
     val touch = isTouch()
     // Coming up from the list lands on the chip in use (or the last one the remote was on), not on
@@ -2886,9 +2897,22 @@ internal fun ChipRow(
     val chosen = remember { FocusRequester() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val scroll = rememberScrollState()
+    // A remote on a chip when the defaults come back follows the lit one. Read while composing,
+    // before the chip it stands on is made anew ([ChipRowItems]).
+    var focused by remember { mutableStateOf(false) }
+    val resetsAtFirst = remember { resets }
+    val wasFocused = remember(resets) { focused }
+    LaunchedEffect(resets) {
+        if (touch || resets == resetsAtFirst || !wasFocused) return@LaunchedEffect
+        withFrameNanos { }
+        val _ = runCatching { chosen.requestFocus() }
+    }
     val rowModifier = Modifier
         .fillMaxWidth()
-        .onFocusChanged { onFocus(it.hasFocus) }
+        .onFocusChanged {
+            focused = it.hasFocus
+            onFocus(it.hasFocus)
+        }
         .then(if (touch || chips.none { it.selected }) Modifier else Modifier.focusRestorer(chosen))
         // On a television a chip scrolled past the start used to stop dead at the rail's edge,
         // cut in half; the row fades out at whichever end has more chips past it instead.
@@ -2905,7 +2929,7 @@ internal fun ChipRow(
     if (touch) {
         ChipSliderBox(rowModifier) { ChipRowItems(chips, insets, chosen, touch, rtl, Modifier, scroll) }
     } else {
-        ChipRowItems(chips, insets, chosen, touch, rtl, rowModifier, scroll)
+        ChipRowItems(chips, insets, chosen, touch, rtl, rowModifier, scroll, resets)
     }
 }
 
@@ -2918,6 +2942,8 @@ private fun ChipRowItems(
     rtl: Boolean,
     modifier: Modifier,
     scroll: androidx.compose.foundation.ScrollState,
+    /** A television's chips are made anew when this changes, so the row forgets the one it was on. */
+    resets: Int = 0,
 ) {
     // A chip taken away under the remote (a folder deleted in Telegram) hands the focus to the
     // chip in use rather than to nowhere, where the next key press would start from the top.
@@ -2935,7 +2961,7 @@ private fun ChipRowItems(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         chips.forEach { chip ->
-            key(chip.key) {
+            key(chip.key, resets) {
                 // The chosen chip scrolls into view, so a choice remembered from last time is
                 // never hidden past the edge of a narrow screen.
                 // The margin keeps a gap between it and the edge rather than parking it there.

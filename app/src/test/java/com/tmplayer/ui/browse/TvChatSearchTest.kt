@@ -76,7 +76,7 @@ class TvChatSearchTest {
 
     @After
     fun tearDown() {
-        runBlocking { settings().setChatFilter(ChatFilter.All.name) }
+        ChatPageVisit.app.reset()
         FormFactor.override(false)
         Motion.reduced = false
     }
@@ -91,7 +91,7 @@ class TvChatSearchTest {
     private val asked = mutableListOf<String>()
 
     private fun open(found: List<MediaItem> = emptyList()) {
-        runBlocking { settings().setChatFilter(ChatFilter.All.name) }
+        ChatPageVisit.app.reset()
         FormFactor.override(true)
         Motion.reduced = true
         rule.setContent {

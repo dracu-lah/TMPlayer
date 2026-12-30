@@ -158,7 +158,7 @@ internal fun PhoneBrowse(
     var searchText by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var savedFilters by rememberSaveable { mutableStateOf("") }
     val searchList = rememberLazyListState()
-    // The Chats page comes back on the chip it was left on, a folder or one of Telegram's filters.
+    // Which Chats page the bar goes back to; its chip and folder are [ChatPageVisit]'s.
     var lastChats by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(tab) { if (tab.onChatsPage) lastChats = BrowseSection.encode(tab) }
     // The search starts fresh after the app was away for more than two minutes, and when this state
@@ -262,7 +262,7 @@ internal fun PhoneBrowse(
         search.submit(heard)
     }
 
-    // The Chats half of the Home and Chats pager: the page itself, or the chip it was left on.
+    // The Chats half of the Home and Chats pager: the page itself, or the one it was left on.
     val chatsSection = if (tab.onChatsPage) tab else chatsPageOf(lastChats)
     // The pager while it is on screen, for the bar's highlight to follow a swipe.
     val pagerRef = remember { mutableStateOf<PagerState?>(null) }

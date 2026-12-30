@@ -187,10 +187,18 @@ class ShellState(
         go(Destination.Settings)
     }
 
-    var chatFilter by mutableStateOf(ChatFilter.All)
+    // A new shell (a start, another profile) is a new visit: All chats and All.
+    private val chatVisit = com.tmplayer.ui.browse.ChatPageVisit.app.also { it.reset() }
 
-    /** The Telegram folder chip chosen on the Chats page, or null for [chatFilter]; written down with it. */
-    var chatFolder by mutableStateOf<Int?>(null)
+    var chatFilter: ChatFilter
+        get() = chatVisit.choice.filter
+        set(value) { chatVisit.choice = chatVisit.choice.copy(filter = value) }
+
+    /** The Telegram folder chip chosen on the Chats page, or null for [chatFilter]; for this visit only. */
+    var chatFolder: Int?
+        get() = chatVisit.choice.folder
+        set(value) { chatVisit.choice = chatVisit.choice.copy(folder = value) }
+
     var chatSort by mutableStateOf(ChatSort.Recent)
     var historyTab by mutableStateOf(HistoryTab.Continue)
 

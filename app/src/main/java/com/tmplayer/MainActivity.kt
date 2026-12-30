@@ -2603,7 +2603,7 @@ private fun Root() {
                             screen = Screen.Media(it, folder = current.id)
                         },
                         onOpenChats = { id ->
-                            scope.launch { settings.setChatFilter(com.tmplayer.ui.browse.ChatPageChoice(folder = id).key) }
+                            com.tmplayer.ui.browse.ChatPageVisit.app.choice = com.tmplayer.ui.browse.ChatPageChoice(folder = id)
                             pickedTabKey = BrowseSection.encode(BrowseSection.of(com.tmplayer.ui.browse.BrowseTab.Chats))
                             screen = Screen.Chats
                         },
