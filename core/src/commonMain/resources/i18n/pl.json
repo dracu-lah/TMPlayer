@@ -1486,6 +1486,7 @@
     "sort_year": "Rok",
     "sponsored_hidden": "Telegram ukrył wiadomości sponsorowane.",
     "sponsored_no_app": "Żadna aplikacja nie otworzy tego sponsorowanego linku.",
+    "sponsored_page": "stronę sponsora",
     "sponsored_premium": "Ukrycie wiadomości sponsorowanych wymaga Telegram Premium.",
     "sponsored_reported": "Zgłoszono wiadomość sponsorowaną.",
     "sponsored_unavailable": "Tej wiadomości sponsorowanej nie można już zgłosić.",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "Zobacz czat, zanim do niego dołączysz",
     "private_not_member": "Ten post jest w prywatnym czacie, do którego nie należysz. Poproś o link z zaproszeniem.",
     "request_note": "Administratorzy zatwierdzają każdego nowego członka.",
-    "share_not_a_link": "TMPlayer otwiera linki do wideo w Twoich czatach"
+    "share_not_a_link": "TMPlayer otwiera linki do wideo w Twoich czatach",
+    "this_chat_in_telegram": "ten czat w Telegramie"
   },
   "lists": {
     "add_to": "Dodaj do listy",

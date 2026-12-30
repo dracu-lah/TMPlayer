@@ -1486,6 +1486,7 @@
     "sort_year": "السنة",
     "sponsored_hidden": "أخفى Telegram الرسائل المموّلة.",
     "sponsored_no_app": "لا يوجد تطبيق يفتح هذا الرابط المموّل.",
+    "sponsored_page": "صفحة الجهة الراعية",
     "sponsored_premium": "يلزم Telegram Premium لإخفاء الرسائل المموّلة.",
     "sponsored_reported": "تم الإبلاغ عن الرسالة المموّلة.",
     "sponsored_unavailable": "لم يعد بالإمكان الإبلاغ عن هذه الرسالة المموّلة.",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "شاهد المحادثة قبل أن تنضم إليها",
     "private_not_member": "هذا المنشور في محادثة خاصة لم تنضم إليها. اطلب رابط الدعوة الخاص بها.",
     "request_note": "يوافق مشرفوها على كل عضو جديد.",
-    "share_not_a_link": "يفتح TMPlayer روابط لمقاطع الفيديو في محادثاتك"
+    "share_not_a_link": "يفتح TMPlayer روابط لمقاطع الفيديو في محادثاتك",
+    "this_chat_in_telegram": "هذه المحادثة في Telegram"
   },
   "lists": {
     "add_to": "إضافة إلى قائمة",

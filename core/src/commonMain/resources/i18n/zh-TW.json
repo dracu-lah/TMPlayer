@@ -1486,6 +1486,7 @@
     "sort_year": "年份",
     "sponsored_hidden": "Telegram 已隱藏贊助訊息。",
     "sponsored_no_app": "沒有應用程式可以開啟這個贊助連結。",
+    "sponsored_page": "贊助商頁面",
     "sponsored_premium": "需要 Telegram Premium 才能隱藏贊助訊息。",
     "sponsored_reported": "已檢舉贊助訊息。",
     "sponsored_unavailable": "這則贊助訊息已無法再檢舉。",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "加入前先看看這個聊天",
     "private_not_member": "這則貼文在你尚未加入的私人聊天中。請索取它的邀請連結。",
     "request_note": "管理員會逐一核准新成員。",
-    "share_not_a_link": "TMPlayer 可以開啟指向你聊天中影片的連結"
+    "share_not_a_link": "TMPlayer 可以開啟指向你聊天中影片的連結",
+    "this_chat_in_telegram": "Telegram 中的這個聊天室"
   },
   "lists": {
     "add_to": "加入清單",

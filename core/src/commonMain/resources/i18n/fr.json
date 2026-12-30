@@ -1486,6 +1486,7 @@
     "sort_year": "Année",
     "sponsored_hidden": "Messages sponsorisés masqués par Telegram.",
     "sponsored_no_app": "Aucune application ne peut ouvrir ce lien sponsorisé.",
+    "sponsored_page": "la page du sponsor",
     "sponsored_premium": "Telegram Premium est nécessaire pour masquer les messages sponsorisés.",
     "sponsored_reported": "Message sponsorisé signalé.",
     "sponsored_unavailable": "Ce message sponsorisé ne peut plus être signalé.",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "Voir la discussion avant de la rejoindre",
     "private_not_member": "Cette publication est dans une discussion privée que vous n'avez pas rejointe. Demandez son lien d'invitation.",
     "request_note": "Ses admins approuvent chaque nouveau membre.",
-    "share_not_a_link": "TMPlayer ouvre des liens vers des vidéos dans vos discussions"
+    "share_not_a_link": "TMPlayer ouvre des liens vers des vidéos dans vos discussions",
+    "this_chat_in_telegram": "cette discussion dans Telegram"
   },
   "lists": {
     "add_to": "Ajouter à une liste",

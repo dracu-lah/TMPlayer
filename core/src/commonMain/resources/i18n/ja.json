@@ -1486,6 +1486,7 @@
     "sort_year": "年順",
     "sponsored_hidden": "スポンサーメッセージをTelegramが非表示にしました。",
     "sponsored_no_app": "このスポンサーリンクを開けるアプリがありません。",
+    "sponsored_page": "スポンサーのページ",
     "sponsored_premium": "スポンサーメッセージを非表示にするには、Telegram Premiumが必要です。",
     "sponsored_reported": "スポンサーメッセージを報告しました。",
     "sponsored_unavailable": "このスポンサーメッセージはもう報告できません。",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "参加する前にチャットを見る",
     "private_not_member": "この投稿は未参加の非公開チャットにあります。招待リンクを頼んでください。",
     "request_note": "新しいメンバーは管理者が1人ずつ承認します。",
-    "share_not_a_link": "TMPlayerはチャット内の動画へのリンクを開きます"
+    "share_not_a_link": "TMPlayerはチャット内の動画へのリンクを開きます",
+    "this_chat_in_telegram": "このチャット（Telegram）"
   },
   "lists": {
     "add_to": "リストに追加",

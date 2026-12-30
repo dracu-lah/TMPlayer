@@ -8,7 +8,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.tmplayer.data.heldIds
 import com.tmplayer.ui.components.TmButtonGlyph
-import com.tmplayer.ui.openWeb
 import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.origin
@@ -238,6 +237,7 @@ import com.tmplayer.ui.components.holdable
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.pressable
 import com.tmplayer.ui.components.rememberVoiceSearch
+import com.tmplayer.ui.update.rememberOutsideLink
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
@@ -676,14 +676,14 @@ fun MediaGridScreen(
         )
     }
 
+    val openSponsorPage = rememberOutsideLink(s.gridSponsoredPage) { onOfflineAction(s.gridSponsoredNoApp) }
+
     fun openSponsored(item: SponsoredItem, media: Boolean) {
         viewModel.clickSponsored(
             item = item,
             media = media,
             onSuccess = {
-                if (item.sponsorUrl.isNotBlank()) {
-                    if (!openWeb(context, item.sponsorUrl, outside = true)) onOfflineAction(s.gridSponsoredNoApp)
-                }
+                if (item.sponsorUrl.isNotBlank()) openSponsorPage(item.sponsorUrl)
             },
             onFailure = onOfflineAction,
         )
@@ -2649,7 +2649,7 @@ internal fun SelectionDots(onClick: () -> Unit) {
  * that entire block is inside the TV viewport.
  */
 @Composable
-private fun SponsoredCard(
+internal fun SponsoredCard(
     item: SponsoredItem,
     onFullyVisible: () -> Unit,
     onOpen: () -> Unit,

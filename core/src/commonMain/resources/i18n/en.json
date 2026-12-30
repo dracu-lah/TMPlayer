@@ -1486,6 +1486,7 @@
     "sort_year": "Year",
     "sponsored_hidden": "Sponsored messages hidden by Telegram.",
     "sponsored_no_app": "No app can open this sponsored link.",
+    "sponsored_page": "the sponsor's page",
     "sponsored_premium": "Telegram Premium is required to hide sponsored messages.",
     "sponsored_reported": "Sponsored message reported.",
     "sponsored_unavailable": "This sponsored message can no longer be reported.",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "See the chat before you join it",
     "private_not_member": "This post is in a private chat you have not joined. Ask for its invite link.",
     "request_note": "Its admins approve each new member.",
-    "share_not_a_link": "TMPlayer opens links to videos in your chats"
+    "share_not_a_link": "TMPlayer opens links to videos in your chats",
+    "this_chat_in_telegram": "this chat in Telegram"
   },
   "lists": {
     "add_to": "Add to a list",

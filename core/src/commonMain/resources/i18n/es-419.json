@@ -1486,6 +1486,7 @@
     "sort_year": "Año",
     "sponsored_hidden": "Telegram ocultó los mensajes patrocinados.",
     "sponsored_no_app": "Ninguna app puede abrir este enlace patrocinado.",
+    "sponsored_page": "la página del patrocinador",
     "sponsored_premium": "Necesitas Telegram Premium para ocultar los mensajes patrocinados.",
     "sponsored_reported": "Mensaje patrocinado reportado.",
     "sponsored_unavailable": "Este mensaje patrocinado ya no se puede reportar.",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "Mira el chat antes de unirte",
     "private_not_member": "Esta publicación está en un chat privado al que no te uniste. Pide su enlace de invitación.",
     "request_note": "Sus administradores aprueban a cada miembro nuevo.",
-    "share_not_a_link": "TMPlayer abre enlaces a videos en tus chats"
+    "share_not_a_link": "TMPlayer abre enlaces a videos en tus chats",
+    "this_chat_in_telegram": "este chat en Telegram"
   },
   "lists": {
     "add_to": "Agregar a una lista",

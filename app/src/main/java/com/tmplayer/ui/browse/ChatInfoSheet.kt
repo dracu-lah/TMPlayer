@@ -53,6 +53,7 @@ import com.tmplayer.ui.components.showMessage
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.update.rememberOutsideLink
 
 /**
  * A chat's info: its large picture, its name, what kind of chat it is and how many members or
@@ -110,13 +111,14 @@ fun ChatInfoSheet(
  * (CP79). This app never joins it (HX30): Telegram does, once the viewer presses this.
  */
 @Composable
-private fun JoinChatButton(info: ChatInfo?) {
+internal fun JoinChatButton(info: ChatInfo?) {
     if (info == null || !info.canJoin) return
     val s = LocalStrings.current
     val context = LocalContext.current
     val link = info.link ?: return
+    val open = rememberOutsideLink(s.linkThisChatInTelegram) { sayNoApp(context) }
     com.tmplayer.ui.components.TmButton(
-        onClick = { openLink(context, link) },
+        onClick = { open(link) },
     ) {
         Icon(TmIcons.OpenExternal, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
@@ -130,7 +132,9 @@ private fun JoinChatButton(info: ChatInfo?) {
  * instead of crashing the app on the press. True when something opened.
  */
 internal fun openLink(context: Context, link: String): Boolean =
-    openWeb(context, link, outside = true).also { if (!it) showMessage(context, L.gridNoAppOpens, ToastKind.Error, byPress = true) }
+    openWeb(context, link, outside = true).also { if (!it) sayNoApp(context) }
+
+private fun sayNoApp(context: Context) = showMessage(context, L.gridNoAppOpens, ToastKind.Error, byPress = true)
 
 /** The rest could not be loaded: said, with Try again, so a failure does not pass for a wait. */
 @Composable

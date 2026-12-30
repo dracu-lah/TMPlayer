@@ -1486,6 +1486,7 @@
     "sort_year": "Năm",
     "sponsored_hidden": "Telegram đã ẩn các tin nhắn được tài trợ.",
     "sponsored_no_app": "Không có ứng dụng nào mở được liên kết được tài trợ này.",
+    "sponsored_page": "trang của nhà tài trợ",
     "sponsored_premium": "Cần Telegram Premium để ẩn tin nhắn được tài trợ.",
     "sponsored_reported": "Đã báo cáo tin nhắn được tài trợ.",
     "sponsored_unavailable": "Không thể báo cáo tin nhắn được tài trợ này nữa.",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "Xem cuộc trò chuyện trước khi tham gia",
     "private_not_member": "Bài đăng này nằm trong một cuộc trò chuyện riêng tư mà bạn chưa tham gia. Hãy xin liên kết mời của nó.",
     "request_note": "Quản trị viên duyệt từng thành viên mới.",
-    "share_not_a_link": "TMPlayer mở liên kết tới video trong các cuộc trò chuyện của bạn"
+    "share_not_a_link": "TMPlayer mở liên kết tới video trong các cuộc trò chuyện của bạn",
+    "this_chat_in_telegram": "cuộc trò chuyện này trong Telegram"
   },
   "lists": {
     "add_to": "Thêm vào danh sách",

@@ -19,7 +19,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +31,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.tv.material3.MaterialTheme
@@ -66,6 +71,22 @@ internal fun readableUrl(url: String): String = url.removePrefix("https://").rem
 internal fun openLink(context: Context, url: String): Boolean {
     if (FormFactor.isTv(context)) return false
     return openWeb(context, url)
+}
+
+/**
+ * The press on a link that leaves the app, an ad's or a chat's. A phone hands it to whatever opens
+ * it, and [onRefused] says nothing did. A television never launches a browser (Play's TV rules): the
+ * press opens [LinkQrDialog] for [what] instead, drawn here, which Back closes.
+ */
+@Composable
+internal fun rememberOutsideLink(what: String, onRefused: () -> Unit): (String) -> Unit {
+    val context = LocalContext.current
+    val refused by rememberUpdatedState(onRefused)
+    var qr by rememberSaveable { mutableStateOf<String?>(null) }
+    qr?.let { LinkQrDialog(url = it, what = what, onClose = { qr = null }) }
+    return remember(context) {
+        { url -> if (FormFactor.isTv(context)) qr = url else if (!openWeb(context, url, outside = true)) refused() }
+    }
 }
 
 /** The release page as a QR code, for a television without a browser. */

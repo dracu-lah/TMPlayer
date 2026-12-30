@@ -1486,6 +1486,7 @@
     "sort_year": "Yıl",
     "sponsored_hidden": "Sponsorlu mesajlar Telegram tarafından gizlendi.",
     "sponsored_no_app": "Hiçbir uygulama bu sponsorlu bağlantıyı açamıyor.",
+    "sponsored_page": "sponsorun sayfasını",
     "sponsored_premium": "Sponsorlu mesajları gizlemek için Telegram Premium gerekir.",
     "sponsored_reported": "Sponsorlu mesaj bildirildi.",
     "sponsored_unavailable": "Bu sponsorlu mesaj artık bildirilemez.",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "Katılmadan önce sohbeti gör",
     "private_not_member": "Bu gönderi katılmadığın özel bir sohbette. Davet bağlantısını iste.",
     "request_note": "Yöneticileri her yeni üyeyi onaylıyor.",
-    "share_not_a_link": "TMPlayer, sohbetlerindeki videolara giden bağlantıları açar"
+    "share_not_a_link": "TMPlayer, sohbetlerindeki videolara giden bağlantıları açar",
+    "this_chat_in_telegram": "bu sohbeti Telegram'da"
   },
   "lists": {
     "add_to": "Listeye ekle",

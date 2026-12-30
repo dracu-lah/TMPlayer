@@ -1486,6 +1486,7 @@
     "sort_year": "साल",
     "sponsored_hidden": "प्रायोजित मैसेज Telegram ने छिपा दिए हैं।",
     "sponsored_no_app": "कोई ऐप इस प्रायोजित लिंक को नहीं खोल सकता।",
+    "sponsored_page": "प्रायोजक का पेज",
     "sponsored_premium": "प्रायोजित मैसेज छिपाने के लिए Telegram Premium चाहिए।",
     "sponsored_reported": "प्रायोजित मैसेज की रिपोर्ट हो गई।",
     "sponsored_unavailable": "इस प्रायोजित मैसेज की अब रिपोर्ट नहीं की जा सकती।",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "जुड़ने से पहले चैट देखें",
     "private_not_member": "यह पोस्ट एक प्राइवेट चैट में है जिससे आप नहीं जुड़े हैं। इसका इनवाइट लिंक माँगें।",
     "request_note": "इसके एडमिन हर नए सदस्य को मंज़ूरी देते हैं।",
-    "share_not_a_link": "TMPlayer आपकी चैट में वीडियो के लिंक खोलता है"
+    "share_not_a_link": "TMPlayer आपकी चैट में वीडियो के लिंक खोलता है",
+    "this_chat_in_telegram": "Telegram में यह चैट"
   },
   "lists": {
     "add_to": "सूची में जोड़ें",
