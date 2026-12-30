@@ -232,6 +232,11 @@ export function reveal(el: Element) {
         return
     }
     const r = rectOf(el)
+    // A grid's first row that fits with the page at its top: the page goes there, so the bar slices nothing above it.
+    if (el.closest('.vrow[data-index="0"]') && r.bottom + scrollY <= innerHeight * 0.95) {
+        if (scrollY) scrollTo({ top: 0, behavior: 'instant' })
+        return
+    }
     const margin = innerHeight * 0.14
     const top = barBottom() + margin
     const bottom = innerHeight - margin

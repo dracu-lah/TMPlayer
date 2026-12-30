@@ -288,6 +288,9 @@ html:not([dir=rtl]) :is(.pc-title, .pc-cluster-title):dir(rtl),
   display: flex; align-items: center; gap: 8px; padding-block: 2px; padding-inline: 20px 4px; min-height: 48px; border-radius: 22px; background: var(--chip);
   font-size: 0.9375rem; line-height: 1.25rem; white-space: nowrap; max-width: calc(100% - 32px);
 }
+/* On a phone it stands under the top bar (the apps' 88 dp): at the foot it lay over Play on a phone held sideways. */
+.pc[data-variant="phone"] .pc-offer { top: calc(88px + env(safe-area-inset-top)); bottom: auto; }
+.pc[data-variant="phone"].noticed .pc-offer { top: calc(144px + env(safe-area-inset-top)); }
 .pc-offer > span { overflow: hidden; text-overflow: ellipsis; }
 .pc-offer button, .pc-next button {
   min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: #2aabee; font: inherit; font-size: 0.9375rem; font-weight: 500; cursor: pointer;
@@ -508,12 +511,11 @@ html:not([dir=rtl]) :is(.pc-title, .pc-cluster-title):dir(rtl),
 .pc-slow, .pc-scrub-hint { font-size: 0.75rem; line-height: 1rem; color: #fff; text-shadow: 0 0 4px #000; white-space: nowrap; }
 .pc-scrub-hint { margin-top: 6px; }
 
-/* The corner chips (the apps' bg_player_chip): Loading and the repeat under the bar, the way back and the skip offer at the foot. */
+/* The corner chips (the apps' bg_player_chip): the repeat under the bar, the way back and the skip offer at the foot. */
 .pc-chipline {
   position: absolute; z-index: 2; top: 72px; display: inline-flex; align-items: center; gap: 8px; max-width: calc(100% - 32px); min-height: 32px; padding: 0 14px;
   border: 0; border-radius: 999px; background: var(--chip); color: #fff; font: inherit; font-size: 0.8125rem; line-height: 1rem; white-space: nowrap;
 }
-.pc-chipline.loading { right: max(16px, env(safe-area-inset-right)); }
 .pc-chipline.loop { left: max(16px, env(safe-area-inset-left)); min-height: 36px; cursor: pointer; }
 .pc-chipline.loop b { font-weight: 600; color: var(--accent); }
 .pc-corner {

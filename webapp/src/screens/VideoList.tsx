@@ -23,7 +23,8 @@ import { showFacts } from './showFacts'
 import { sameKeys, stableCards } from './stableCards'
 export { stableCards }
 import { cardMenu, rememberCard } from '../ui/CardMenu'
-import { placeSponsored, SponsoredCard } from './Sponsored'
+import { placeSponsored } from './placeSponsored'
+import { SponsoredCard } from './Sponsored'
 import type { SponsoredItem, Storyboard, Tile, VideoItem } from '../tg/types'
 import { TilePreview } from './TilePreview'
 import { fastOn } from '../ui/fastState'
@@ -370,9 +371,11 @@ export function Card(props: { card: CardData; progress?: number; replace?: boole
     return (
         <A class="card" {...cardLink(props.card.item, props.direct, props.replace, props.history, props.card.versions, props.card.show ? null : props.card.title)}>
             <CardArt own={props.card.item} storyboard={props.card.item.storyboard} thumb={props.card.item.thumb} cover={props.card.item.cover} title={props.card.title} poster={askOf(props.card.item)} tile={props.card.item.tile} badge={props.card.posterBadge} progress={props.progress} onPlay={play} />
-            {/* Under the card, as the apps write it (two lines kept, so the facts line up along a row). */}
-            <div class="card-name">{props.card.title}</div>
-            <div class="card-facts" ref={(el) => fitFacts(el, () => props.card.facts, () => leastFirst(props.card.item, props.card.versions))} />
+            {/* Under the card: the facts right under the name; room for two lines of it is kept at the foot, so the pictures line up along a row. */}
+            <div class="card-words">
+                <div class="card-name">{props.card.title}</div>
+                <div class="card-facts" ref={(el) => fitFacts(el, () => props.card.facts, () => leastFirst(props.card.item, props.card.versions))} />
+            </div>
             {/* A row's length, on the foot of its small picture (the compact list, CSS .compact-list). */}
             <Show when={props.row && props.card.item.duration > 0}>
                 <span class="row-duration">{clock(props.card.item.duration)}</span>
@@ -618,14 +621,16 @@ export function VideoList(props: { cards: CardData[]; label?: string; onEnd?: ()
     useObservedCovers(() => props.cards.map((c) => c.item))
     onCleanup(() => clearTimeout(hoverTimer))
     const progress = useProgress()
-    const entries = createMemo(() => placeSponsored(props.cards, props.sponsored ?? [], props.sponsoredBetween ?? 0))
+    // The grid's columns, so a sponsored message never leaves a hole in a row.
+    const [cols, setCols] = createSignal(1)
+    const entries = createMemo(() => placeSponsored(props.cards, props.sponsored ?? [], props.sponsoredBetween ?? 0, cols()))
     const entryKey = (e: CardData | SponsoredItem) => (isSponsored(e) ? `ad:${e.id}` : `c:${e.key}`)
     const entryKeys = createMemo(() => entries().map(entryKey), [] as string[], { equals: sameKeys })
     const entryByKey = createMemo(() => new Map(entries().map((e) => [entryKey(e), e])))
     // The Details layout (Sort and filter > Layout, kept on this device): one row per video, a few across on a wide screen.
     const rows = () => settings().videoLayout === 'details'
     return (
-        <VirtualGrid items={entryKeys()} layout={rows() ? rowLayout : cardLayout} rowClass={rows() ? 'drows' : 'cards'} label={props.label} onEnd={props.onEnd} wide={(k) => k.startsWith('ad:')}>
+        <VirtualGrid items={entryKeys()} layout={rows() ? rowLayout : cardLayout} rowClass={rows() ? 'drows' : 'cards'} label={props.label} onEnd={props.onEnd} onColumns={setCols} wide={(k) => k.startsWith('ad:')}>
             {(key) => {
                 let kept: CardData | SponsoredItem
                 const entry = () => (kept = entryByKey().get(key) ?? kept)

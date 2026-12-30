@@ -62,12 +62,15 @@ export function FixSheet() {
     let done = false
     let alone = false
 
+    // The name the sheet opened with: a press outside leaves typed words alone.
+    let first = ''
+
     createEffect(() => {
         const now = target()
         if (now && !dialog.open) {
             done = false
             alone = false
-            setValue(renamedTitle(now.item) ?? now.shown)
+            setValue((first = renamedTitle(now.item) ?? now.shown))
             const stored = matchOf(pickOf(now.item.chatId, now.item.messageId), noMatchOf(now.item.chatId, now.item.messageId))
             setStart(stored)
             setMatch(stored)
@@ -227,7 +230,7 @@ export function FixSheet() {
             ref={dialog}
             aria-labelledby="fix-title"
             onClose={() => !dialog.open && target() && close()}
-            onClick={(e) => e.target === dialog && close()}
+            onClick={(e) => e.target === dialog && value() === first && close()}
             onKeyDown={walk}
         >
             <Show when={view()}>

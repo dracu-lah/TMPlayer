@@ -57,6 +57,8 @@ export interface Ctl {
     chapters: () => Chapter[]
     /** How much of the file has arrived (0 to 1); null once all of it has. */
     loaded: () => number | null
+    /** A notice is up under the top bar, so what stands there moves down. */
+    noticed: () => boolean
     /** Whether the video is on the Watched list, and the menu's way to change it. */
     watched: () => boolean
     markWatched: (on: boolean) => void

@@ -9,7 +9,9 @@ import { Add01Icon, CheckmarkCircle02Icon, Delete02Icon, LeftToRightListBulletIc
 import { api, call, errorText } from '../tg/rpc'
 import { chatGone, forgetGone } from '../goneVideos'
 import { t } from '../i18n'
-import { addToList, createList, deleteList, namedLists, removeFromList, renameList, setListHome, watchedIds } from '../store'
+import { form } from '../form'
+import { syncedAt } from '../sync'
+import { addToList, createList, deleteList, namedLists, removeFromList, renameList, restoreToList, setListHome, watchedIds } from '../store'
 import { Icon } from '../ui/Icon'
 import { onGlobal } from '../ui/globalInput'
 import { openVideoMenu } from '../ui/CardMenu'
@@ -30,6 +32,12 @@ interface Picking {
 }
 
 const [picking, setPicking] = createSignal<Picking | null>(null)
+
+/** Says what left a list, with Undo putting it back; a TV remote cannot reach the line, so none there. */
+function saidRemoved(lines: ReturnType<typeof removeFromList>, title: string, list: string) {
+    const action = form() === 'tv' || !lines.length ? undefined : { label: t('browse.undo'), run: () => void syncedAt().then((at) => restoreToList(lines, at)) }
+    showToast({ kind: 'success', text: t('lists.removed', { title, list }), action })
+}
 
 /** Opens "Add to a list" for a video, or for the whole show it is an episode of. */
 export const openListPicker = (item: VideoItem, show?: string) => setPicking({ item, show })
@@ -75,8 +83,7 @@ export function ListPicker() {
         close()
         if (!p) return
         if (inIt) {
-            removeFromList(id, [keyOf(p)])
-            showToast({ kind: 'success', text: t('lists.removed', { title: title(p), list: listName }) })
+            saidRemoved(removeFromList(id, [keyOf(p)]), title(p), listName)
         } else {
             showToast({ kind: 'success', text: said(addToList(id, p.item, p.show), title(p), listName) })
         }
@@ -231,8 +238,7 @@ export function ListsPage() {
     const remove = (tile: Tile) => {
         const list = shown()
         if (!list) return
-        removeFromList(list.info.id, keysOf(tile).length ? keysOf(tile) : [`${tile.item.chatId}:${tile.item.messageId}`])
-        showToast({ kind: 'success', text: t('lists.removed', { title: tile.title, list: list.info.name }) })
+        saidRemoved(removeFromList(list.info.id, keysOf(tile).length ? keysOf(tile) : [`${tile.item.chatId}:${tile.item.messageId}`]), tile.title, list.info.name)
     }
     return (
         <>
@@ -309,6 +315,7 @@ export function ListsPage() {
                             ref={(d) => (renaming = d)}
                             title={t('lists.rename')}
                             confirm={t('lists.save')}
+                            first={list().info.name}
                             name={name()}
                             onName={setName}
                             onSave={() => renameList(list().info.id, name())}
@@ -320,6 +327,7 @@ export function ListsPage() {
                 ref={(d) => (making = d)}
                 title={t('lists.new')}
                 confirm={t('lists.create')}
+                first=""
                 name={name()}
                 onName={setName}
                 onSave={() => {
@@ -332,10 +340,10 @@ export function ListsPage() {
     )
 }
 
-function NameDialog(props: { ref: (d: HTMLDialogElement) => void; title: string; confirm: string; name: string; onName: (v: string) => void; onSave: () => void }) {
+function NameDialog(props: { ref: (d: HTMLDialogElement) => void; title: string; confirm: string; first: string; name: string; onName: (v: string) => void; onSave: () => void }) {
     let dialog!: HTMLDialogElement
     return (
-        <dialog class="confirm" ref={(d) => ((dialog = d), props.ref(d))} onClick={(e) => e.target === dialog && dialog.close()}>
+        <dialog class="confirm" ref={(d) => ((dialog = d), props.ref(d))} onClick={(e) => e.target === dialog && props.name === props.first && dialog.close()}>
             <form
                 onSubmit={(e) => {
                     e.preventDefault()

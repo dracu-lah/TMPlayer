@@ -320,7 +320,7 @@ export function CardMenu() {
                             <Icon icon={LeftToRightListBulletIcon} size={22} />
                             <span>
                                 {t('lists.add_to')}
-                                <small>{t('lists.add_to_detail')}</small>
+                                <Show when={form() === 'tv'}><small>{t('lists.add_to_detail')}</small></Show>
                             </span>
                         </button>
                         {/* Save to device (WP-86): the file itself, streamed to the browser's download; never for a chat that restricts saving, nor where the browser cannot. */}
@@ -329,7 +329,7 @@ export function CardMenu() {
                                 <Icon icon={Download04Icon} size={22} />
                                 <span>
                                     {t('web.save_to_device')}
-                                    <small>{t('web.save_to_device_detail')}</small>
+                                    <Show when={form() === 'tv'}><small>{t('web.save_to_device_detail')}</small></Show>
                                 </span>
                             </button>
                         </Show>
@@ -339,7 +339,7 @@ export function CardMenu() {
                                 <Icon icon={Copy01Icon} size={22} />
                                 <span>
                                     {t('grid.copy_link')}
-                                    <small>{t('grid.copy_link_detail')}</small>
+                                    <Show when={form() === 'tv'}><small>{t('grid.copy_link_detail')}</small></Show>
                                 </span>
                             </button>
                             <Show when={manual()}>
@@ -375,7 +375,7 @@ export function CardMenu() {
                                 <Icon icon={Unlink04Icon} size={22} />
                                 <span>
                                     {t('grid.not_same_video')}
-                                    <small>{t('grid.not_same_video_detail')}</small>
+                                    <Show when={form() === 'tv'}><small>{t('grid.not_same_video_detail')}</small></Show>
                                 </span>
                             </button>
                         </Show>
@@ -384,7 +384,7 @@ export function CardMenu() {
                             <Icon icon={Edit02Icon} size={22} />
                             <span>
                                 {t('fix.title')}
-                                <small>{t('fix.detail')}</small>
+                                <Show when={form() === 'tv'}><small>{t('fix.detail')}</small></Show>
                             </span>
                         </button>
                         <Show when={now().history}>

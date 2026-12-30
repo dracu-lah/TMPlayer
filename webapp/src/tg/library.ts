@@ -759,16 +759,19 @@ function ask(tg: TelegramClient, run: SearchRun | null, chatId: number | null, q
     })
 }
 
-/** Added chats searched side by side (two calls each, a video and a document search), as the apps' CHATS_AT_ONCE. */
-const ADDED_AT_ONCE = 6
+/** Added chats searched side by side, as the apps' CHATS_AT_ONCE: more at once is what Telegram tells to slow down. */
+const ADDED_AT_ONCE = 3
+/** Telegram's most in one page of its search across the account. */
+const ACROSS_LIMIT = 100
 /** Messages after which a search of the added chats stops reading further chats: enough to fill the page, however many were chosen. */
 const ADDED_ENOUGH = 400
 
 /**
- * The videos and files of the viewer's added chats (HX62) that answer `query`: each chat searched on
- * its own, a few at a time, because Telegram's search across the account cannot be told "these chats
- * only" and, post-filtered, would show almost nothing for twelve chats of three thousand. Every chosen
- * chat is read, not the first few. A chat that refuses (left, flooded past what mtcute waits out) is
+ * The videos and files of the viewer's added chats (HX62) that answer `query`. Telegram's search
+ * across the account cannot be told "these chats only", so one search per kind and spelling stands
+ * for the chosen chats only when Telegram says it sent all it found, and the hits of other chats are
+ * dropped here. When it may have left some out (an old video of a small group, past the first page),
+ * each chat is searched on its own, a few at a time. Every chosen chat is read, not the first few. A chat that refuses (left, flooded past what mtcute waits out) is
  * skipped and the rest are listed; when every chat refuses the search fails, so the page says so and
  * offers Retry rather than "Nothing found".
  */
@@ -783,12 +786,34 @@ async function inAddedChats(
 ): Promise<{ messages: Message[]; slow: number }> {
     const [typed = '', ...others] = spellings
     const limit = typed ? 40 : 60
+    // Each search across the account, once: its whole answer, or null when there may be more.
+    const wholes = new Map<string, Promise<Message[] | null>>()
+    const whole = (words: string, filter: Filter) => {
+        const key = `${filter._}\n${words}`
+        let got = wholes.get(key)
+        if (!got) {
+            got = ask(tg, run, null, words, filter, ACROSS_LIMIT).then(
+                (found) => {
+                    const total = (found as { total?: number }).total
+                    return total !== undefined && total <= found.length ? found : null
+                },
+                () => null,
+            )
+            wholes.set(key, got)
+        }
+        return got
+    }
+    const one = async (chatId: number, words: string, filter: Filter, most: number): Promise<Message[]> => {
+        // One chat is as cheap to ask by itself, and no words are Home's listing, not a search.
+        const all = words && added.size > 1 ? await whole(words, filter) : null
+        return all ? all.filter((m) => m.chat?.id === chatId) : ask(tg, run, chatId, words, filter, most)
+    }
     const inChat = async (chatId: number, words: string): Promise<Message[]> => {
         const [videos, docs, photos] = await Promise.all([
-            ask(tg, run, chatId, words, VIDEO_FILTER, limit),
-            ask(tg, run, chatId, words, DOC_FILTER, limit),
+            one(chatId, words, VIDEO_FILTER, limit),
+            one(chatId, words, DOC_FILTER, limit),
             // Pictures whose caption names an album; with words only, and a failure leaves the rest standing.
-            words && pictures ? ask(tg, run, chatId, words, PHOTO_FILTER, ALBUM_READS).catch(() => []) : [],
+            words && pictures ? one(chatId, words, PHOTO_FILTER, ALBUM_READS).catch(() => []) : [],
         ])
         return [...videos, ...docs, ...photos] as Message[]
     }

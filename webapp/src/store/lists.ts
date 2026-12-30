@@ -64,7 +64,18 @@ export function addToList(id: string, item: VideoItem, show?: string): Lists.Add
     return result
 }
 
-export const removeFromList = (id: string, keys: readonly string[]) => editLists((doc, now) => Lists.removeLines(doc, id, new Set(keys), now))
+/** Takes the lines with these keys off list `id`, and returns them for an Undo. */
+export function removeFromList(id: string, keys: readonly string[]): Lists.ListLine[] {
+    const wanted = new Set(keys)
+    const gone = listsDoc().lines.filter((l) => l.list === id && wanted.has(Lists.lineKey(l)))
+    editLists((doc, now) => Lists.removeLines(doc, id, wanted, now))
+    return gone
+}
+
+/** Undo for `removeFromList`: the same lines back in their places (ui/lists.ts restoreLines). */
+export function restoreToList(lines: readonly Lists.ListLine[], syncedAt = 0) {
+    editLists((doc, now) => Lists.restoreLines(doc, lines, syncedAt, now))
+}
 
 /** Videos gone from their chats (HX21) out of every list: the ones of `keys` that were in one. */
 export function forgetListVideos(keys: readonly string[]): string[] {

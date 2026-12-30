@@ -381,6 +381,11 @@ input:not([type=range]):not([type=radio]):not([type=checkbox]):focus { border-co
   display: flex; justify-content: center; align-items: center; pointer-events: none; z-index: 5;
   padding: 0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
 }
+/* The page goes out before it meets the bar: from 24px above it to the window's foot. */
+html:not([data-form="desktop"]):not([data-form="tv"]) .nav::before {
+  content: ''; position: absolute; left: 0; right: 0; top: -24px; bottom: calc(-16px - env(safe-area-inset-bottom)); z-index: -1;
+  background: linear-gradient(transparent, var(--bg) 20px);
+}
 .nav-cells {
   --cell-w: 68px; --cell-h: 50px; --gap: 6px;
   /* The account's picture has no caption to say who it is: the apps' FloatingChrome.Avatar (40, the ring included) in a 48 touch target. */
@@ -620,7 +625,8 @@ dialog.lock-cover::backdrop { background: var(--bg); }
 @media (hover: hover) and (pointer: fine) {
   :root[data-form="desktop"] .card:hover .card-hover, :root[data-form="desktop"] .card:focus-visible .card-hover { opacity: 1; visibility: visible; transition-duration: var(--small-in); }
 }
-.card-name { margin-top: 6px; min-height: 36px; font-size: 0.875rem; line-height: 1.125rem; color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.card-words { margin-top: 6px; min-height: 56px; }
+.card-name { font-size: 0.875rem; line-height: 1.125rem; color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .card-facts { margin-top: 4px; min-height: 1rem; font-size: 0.75rem; line-height: 1rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color var(--fade-in) var(--settle); }
 @media (hover: hover) and (pointer: fine) {
   .card:focus-visible .card-art { transform: scale(1.04); }
@@ -1122,6 +1128,8 @@ html[data-motion="reduce"] .loader { animation-duration: var(--loop-slow); }
 :root[data-form="desktop"] .detail-fade { display: none; }
 :root[data-form="desktop"] .detail-backdrop { object-position: center top; }
 :root[data-form="desktop"] .detail-poster { left: auto; right: auto; inset-inline-end: 0; top: 0; height: 100%; transform: none; border-radius: 0; box-shadow: none; }
+:root[data-form="desktop"] .detail-poster { -webkit-mask-image: linear-gradient(to right, transparent, #000 25%); mask-image: linear-gradient(to right, transparent, #000 25%); }
+:root[data-form="desktop"][dir="rtl"] .detail-poster { -webkit-mask-image: linear-gradient(to left, transparent, #000 25%); mask-image: linear-gradient(to left, transparent, #000 25%); }
 :root[data-form="desktop"] .detail-close { top: 16px; inset-inline-start: 16px; }
 /*
  * The body's column (2026-11-07): centred, 1280 px at most, with the page's own side padding on
@@ -1685,7 +1693,7 @@ html[data-pull] { overscroll-behavior-y: contain; }
 /* Fast mode (ui/fastState.ts): no live blur behind a picture, only the picture dimmed. */
 /* A blurred 18+ picture keeps its blur. */
 html[data-fast] .hero-pic:not(.blurred) > .hero-fill, html[data-fast] .detail-pic:not(.blurred) > .detail-art, html[data-fast] .detail-pic:not(.blurred) > .detail-poster-soft { filter: none; opacity: .3; }
-.hero-frame { position: absolute; left: 50%; top: 33%; width: min(100%, 860px); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); object-fit: cover; animation: fade var(--part-in) var(--settle); }
+.hero-frame { position: absolute; left: 50%; top: 33%; width: min(100%, 860px); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); object-fit: cover; animation: fade var(--part-in) var(--settle); -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); }
 /* A pixel past the foot, here and on .detail-fade: at a height that is not whole pixels the picture showed under the fade as a line. */
 .hero-fade { position: absolute; inset: 0 0 -1px; background: linear-gradient(rgba(0,0,0,.45), transparent 22%, transparent 34%, color-mix(in srgb, var(--bg) 72%, transparent) 62%, color-mix(in srgb, var(--bg) 92%, transparent) 76%, var(--bg)); }
 .hero-text {
@@ -1978,7 +1986,8 @@ button.trailer-close, .trailer-fallback a.button { min-height: 48px; min-width: 
 }
 .compact-list .card-art { grid-area: art; aspect-ratio: 16 / 9; }
 .compact-list .card-poster { display: none; }
-.compact-list .card-name { grid-area: name; margin-top: 0; min-height: 0; align-self: end; }
+.compact-list .card-words { display: contents; }
+.compact-list .card-name { grid-area: name; align-self: end; }
 .compact-list .card-facts { grid-area: facts; margin-top: 2px; align-self: start; }
 .compact-list .card:focus-visible .card-art { transform: none; }
 @media (hover: hover) { .compact-list .card:hover .card-art { transform: none; } }

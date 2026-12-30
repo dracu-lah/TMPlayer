@@ -215,6 +215,10 @@ function storyboardDocs(message: number) {
     })
     return [doc('storyboard.jpg', 'application/x-tgstoryboard'), doc('storyboard.map', 'application/x-tgstoryboardmap')]
 }
+/** `qualities`: the 480p copy Telegram made of a video, as its alternative documents. */
+function qualityDocs(message: number) {
+    return [{ _: 'document', mimeType: 'video/mp4', id: { file: 'h264-aac.mp4', toString: () => `q${message}` }, accessHash: 0, fileReference: new Uint8Array(), dcId: 2, size: sizes['h264-aac.mp4'], attributes: [{ _: 'documentAttributeVideo', w: 854, h: 480, videoCodec: 'h264' }] }]
+}
 /** One message as the app reads it; `thumbId` and `fileId` are Telegram's unique ids, one per message. */
 function build(id: number, chat: Peer, name: string, o: Opts, date: Date, thumbId: string, fileId: string) {
     const size = o.file ? sizes[o.file] : (o.size ?? 0)
@@ -246,7 +250,7 @@ function build(id: number, chat: Peer, name: string, o: Opts, date: Date, thumbI
         raw: {
             _: 'message',
             noforwards: false,
-            media: { _: 'messageMediaDocument', ttlSeconds: o.ttl, altDocuments: flags.has('storyboard') && o.video && o.file === 'h264-aac.mp4' ? storyboardDocs(id) : [] },
+            media: { _: 'messageMediaDocument', ttlSeconds: o.ttl, altDocuments: o.video && o.file === 'h264-aac.mp4' ? [...(flags.has('storyboard') ? storyboardDocs(id) : []), ...(flags.has('qualities') ? qualityDocs(id) : [])] : [] },
             restrictionReason: o.withheld ? [{ platform: 'all', reason: 'test', text: 'withheld' }] : o.sensitive ? [{ platform: 'all', reason: 'sensitive', text: '18+' }] : undefined,
         },
         isVideo: !!o.video,
@@ -726,11 +730,15 @@ export class TelegramClient {
         }
         // `recentfails`: the first ask across chats (both its feeds) fails, the next ones answer.
         if (flags.has('recentfails') && globalFailsLeft-- > 0) throw rpcError('INTERNAL_SERVER_ERROR', 500)
+        // `crowded`: more was found than a page holds, and the chosen chats' videos are past it.
+        if (flags.has('crowded') && p.query) return Object.assign([], { total: 5000, next: undefined })
         const wantVideo = p.filter._ === 'inputMessagesFilterVideo'
         const q = p.query?.toLowerCase() ?? ''
+        // With words, as a chat's own search matches: every word, in the file name or the caption.
+        const words = fold(q).split(/\s+/).filter(Boolean)
         const all = [...messages.values()]
             .flat()
-            .filter((m) => m.isVideo === wantVideo && m.media.fileName.toLowerCase().includes(q))
+            .filter((m) => (words.length ? filterOf(m) === p.filter._ && words.every((w) => fold(`${m.media.fileName ?? ''} ${m.text}`).includes(w)) : m.isVideo === wantVideo))
             .sort((a, b) => b.date.getTime() - a.date.getTime())
         // The scale test's videos follow the small chats', all older: a page is cut across both.
         const far = HUGE && wantVideo ? hugeAcross(q) : []
@@ -742,7 +750,7 @@ export class TelegramClient {
             const key = far[i]
             page.push(hugeMsg(hugePeerOfSlot(key % 4000), Math.floor(key / 4000)))
         }
-        return Object.assign(page, { next })
+        return Object.assign(page, { next, total })
     }
     async getHistory(chat: 'self' | number, p?: { limit?: number; offset?: { id: number }; addOffset?: number }) {
         // Caption Room's album windows: newest first, from `addOffset` places off the first message older than the offset.

@@ -1,4 +1,5 @@
 
+import { mayPress } from './early'
 import { createEffect, createSignal, For, Match, on, onCleanup, onMount, Show, Switch, type JSX } from 'solid-js'
 import { Add01Icon, Alert02Icon, Bookmark02Icon, CheckmarkCircle02Icon, ArrowExpandIcon, ArrowLeft02Icon, ArrowShrinkIcon, Cancel01Icon, DashboardSpeed02Icon, HeadphonesIcon, InformationCircleIcon, KeyboardIcon, ListVideoIcon, Moon02Icon, MoreVerticalIcon, NextIcon, PictureInPictureOnIcon, PreviousIcon, RepeatIcon, ScreenRotationIcon, SquareLock02Icon, SquareUnlock02Icon, SubtitleIcon, Sun03Icon, TranslateIcon, VolumeHighIcon, VolumeLowIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons'
 import './player.css'
@@ -176,6 +177,11 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
     })
     const barEl = () => c.root.querySelector<HTMLElement>('.pc-bar')
     const discEl = () => c.root.querySelector<HTMLElement>('.pc-play')
+    /** A button's press, passed over while it has only just appeared under a finger (early.ts). Spread on the button as it is drawn. */
+    const guarded = (act: () => void, atOnce?: () => boolean) => {
+        const since = performance.now()
+        return { onClick: (e: MouseEvent) => (atOnce?.() || mayPress(since, performance.now(), byTouch(), e.detail)) && act() }
+    }
     const noticeClose = () => c.root.querySelector<HTMLElement>('.pc-notice button')
     const rowItems = () => Array.from(c.root.querySelectorAll<HTMLElement>('.pc-row button'))
     const inLayer = (el: Element | null) => !!el && !!c.root.querySelector('.pc-layer')?.contains(el)
@@ -693,7 +699,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
         <div
             class="pc"
             data-variant={variant()}
-            classList={{ shown: visible() && !locked() && !c.blocked(), locked: locked(), sheeted: !!sheet() }}
+            classList={{ shown: visible() && !locked() && !c.blocked(), locked: locked(), sheeted: !!sheet(), noticed: c.noticed() }}
             onPointerMove={(e) => e.pointerType === 'mouse' && !locked() && variant() !== 'phone' && show()}
         >
             <div
@@ -733,10 +739,6 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                     </div>
                     <Btn icon={MoreVerticalIcon} label={phone() ? t('player.more_options') : t('common.more')} onClick={menuAt('more')} tipBelow shot="more" pressed={sheet() === 'more'} />
                 </div>
-
-                <Show when={c.loaded() !== null && !c.blocked()}>
-                    <span class="pc-chipline loading" role="status">{t('player.cached_chip', { percent: `${Math.round(c.loaded()! * 100)}%` })}</span>
-                </Show>
 
                 <div class="pc-center" {...resting}>
                     <div class="pc-step" classList={{ gone: !info()?.previous }}>
@@ -939,7 +941,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
             </Leaving>
             <Leaving when={!c.blocked() && !(nextUp() && !nextHidden() && info()?.next) && skipNow()}>
                 {(skip) => (
-                <button type="button" class="pc-corner skip" tabIndex={tv() ? -1 : 0} onClick={skipIt}>
+                <button type="button" class="pc-corner skip" tabIndex={tv() ? -1 : 0} {...guarded(skipIt)}>
                     <span>{skipLabel(skip())}</span>
                     <Show when={tv() && !visible()}><small>{t('player.skip_ok_hint')}</small></Show>
                 </button>
@@ -985,7 +987,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                 {(at) => (
                 <div class="pc-offer" role="status">
                     <span>{t('player.resuming_from', { time: clock(at()) })}</span>
-                    <button type="button" onClick={() => (c.startOver(), setOffer(false))}>{t('player.start_over')}</button>
+                    <button type="button" {...guarded(() => (c.startOver(), setOffer(false)))}>{t('player.start_over')}</button>
                 </div>
                 )}
             </Leaving>
@@ -1011,8 +1013,9 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                         <p class="pc-count" role="status">{tv() ? t('player.autoplay_countdown', { seconds: counting()! }) : t('player.next_in', { seconds: counting()! })}</p>
                     </Show>
                     <div>
-                        <button type="button" onClick={() => (stopCount(), setNextHidden(true))}>{counting() !== null ? t('common.cancel') : t('common.hide')}</button>
-                        <button type="button" onClick={() => go(info()!.next)}>{t('player.play_now')}</button>
+                        {/* A countdown's Cancel counts at once. */}
+                        <button type="button" {...guarded(() => (stopCount(), setNextHidden(true)), () => counting() !== null)}>{counting() !== null ? t('common.cancel') : t('common.hide')}</button>
+                        <button type="button" {...guarded(() => go(info()!.next))}>{t('player.play_now')}</button>
                     </div>
                 </div>
                 )}
