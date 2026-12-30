@@ -623,15 +623,6 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
     const wideRow = () => width() >= WIDE_ROW
     const volumeIcon = () => (muted() || volume() === 0 ? VolumeMute02Icon : volume() < 0.5 ? VolumeLowIcon : VolumeHighIcon)
 
-    // The Start over offer, for a few seconds after resuming.
-    const [offer, setOffer] = createSignal(false)
-    createEffect(on(c.resumedAt, (at) => {
-        if (at === null) return
-        setOffer(true)
-        const timer = window.setTimeout(() => setOffer(false), 7000)
-        onCleanup(() => clearTimeout(timer))
-    }))
-
     // The next episode's card: from 30 s before the end (the player says when), and at the end.
     const [nextUp, setNextUp] = createSignal(false)
     const [nextHidden, setNextHidden] = createSignal(false)
@@ -690,7 +681,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
     )
 
     useKeys({
-        c, tv, sheet, setSheet, visible, locked, counting, skipNow, backTo, offer, setOffer, barEl, discEl, noticeClose, rowItems, inLayer, focusIt, show, hide, poke, unlock, showUnlock,
+        c, tv, sheet, setSheet, visible, locked, counting, skipNow, backTo, barEl, discEl, noticeClose, rowItems, inLayer, focusIt, show, hide, poke, unlock, showUnlock,
         flash, togglePlay, seekBy, seekTo, peekAt, jumpRemote, stepRemote, releaseStep: () => stepper.release(), frameLength, stopCount, setNextHidden, go, skipIt, takeBack, stepChapter, setVol, stepSpeed, setSpeed, cycleSub, cycleAudio, nudgeDelay, stepSize,
         toggleFullscreen, cycleShape, turn, duration, pickTurn, zoomBy, resetZoom, screenshot, pressRepeat, bookmarkHere, askTime, pipSupported, togglePip,
     })
@@ -983,15 +974,6 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                 )}
             </Leaving>
 
-            <Leaving when={offer() && !c.blocked() ? c.resumedAt() : null}>
-                {(at) => (
-                <div class="pc-offer" role="status">
-                    <span>{t('player.resuming_from', { time: clock(at()) })}</span>
-                    <button type="button" {...guarded(() => (c.startOver(), setOffer(false)))}>{t('player.start_over')}</button>
-                </div>
-                )}
-            </Leaving>
-
             <Show when={endShown() && !c.blocked()}>
                 <EndScreen
                     item={c.item}
@@ -1092,6 +1074,8 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                 </Match>
                 <Match when={up() === 'options'}>
                     <MorePage title={t('player.playback_options')} back="more">
+                        {/* The one way back to the start from inside the player: no line offers it at a resume. */}
+                        <Entry text={t('player.start_over')} onClick={() => (setSheet(null), c.startOver())} />
                         <Entry icon={Moon02Icon} text={t('player.sleep_timer')} trailing={sleepSummary()} onClick={() => setSheet('sleep')} />
                         <Entry icon={RepeatIcon} text={repeatText()} trailing={plain() ? undefined : 'R'} onClick={() => (setSheet(null), pressRepeat())} />
                         {/* Switches: the page stays up with the new value, as the volume lines do in the apps. */}

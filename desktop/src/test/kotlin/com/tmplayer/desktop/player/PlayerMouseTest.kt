@@ -792,9 +792,10 @@ class PlayerMouseTest {
             )
         }
         open(fromStart = false)
-        // The offer comes once the saved point has been read, which a slow runner (Windows on CI)
-        // had not done yet when the click was made.
-        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Start over").fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
+        // No line offers it at a resume (less-words row 10): the menu is the way back to the start.
+        onNodeWithText("Start over").assertDoesNotExist()
+        onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
         onNodeWithText("Start over").performClick()
         waitForIdle()
         press(Key.K)

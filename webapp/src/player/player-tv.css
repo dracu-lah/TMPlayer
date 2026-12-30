@@ -95,9 +95,7 @@
 .pc[data-variant="tv"] .pc-scrub-target { font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 22); }
 
 /* The offers over the bare picture: the resume offer and the next episode's card hold the remote as a white pill. */
-.pc[data-variant="tv"] .pc-offer { bottom: calc(var(--u) * 155); min-height: calc(var(--u) * 48); font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 22); }
-.pc[data-variant="tv"] .pc-offer button, .pc[data-variant="tv"] .pc-next button { min-height: calc(var(--u) * 44); padding: 0 calc(var(--u) * 16); border-radius: 999px; font-size: calc(var(--u) * 16); }
-.pc[data-variant="tv"] .pc-offer button { background: #fff; color: var(--on-focus); }
+.pc[data-variant="tv"] .pc-next button { min-height: calc(var(--u) * 44); padding: 0 calc(var(--u) * 16); border-radius: 999px; font-size: calc(var(--u) * 16); }
 .pc[data-variant="tv"] .pc-next { right: calc(var(--u) * 48); bottom: calc(var(--u) * 27 + var(--u) * 150); max-width: calc(var(--u) * 340); padding-block: calc(var(--u) * 16) calc(var(--u) * 14); padding-inline: calc(var(--u) * 20) calc(var(--u) * 14); }
 /* The way back and the skip offer sit above the bar's row (never focused: Up and OK are theirs), the chips under the clock. */
 .pc[data-variant="tv"] .pc-corner { bottom: calc(var(--u) * 27 + var(--u) * 150); min-height: calc(var(--u) * 48); padding: calc(var(--u) * 10) calc(var(--u) * 22); font-size: calc(var(--u) * 18); line-height: calc(var(--u) * 24); }
@@ -108,7 +106,7 @@
 .pc[data-variant="tv"] .pc-count { font-size: calc(var(--u) * 15); line-height: calc(var(--u) * 20); }
 .pc[data-variant="tv"] .pc-next p { font-size: calc(var(--u) * 15); line-height: calc(var(--u) * 22); }
 .pc[data-variant="tv"] .pc-next button:hover { background: none; }
-.pc[data-variant="tv"] .pc-next button:focus, .pc[data-variant="tv"] .pc-offer button:focus { background: #fff; color: var(--on-focus); outline: none; }
+.pc[data-variant="tv"] .pc-next button:focus { background: #fff; color: var(--on-focus); outline: none; }
 .pc[data-variant="tv"] .pc-notice { top: calc(var(--u) * 48); font-size: calc(var(--u) * 15); }
 
 /* Menus and lists: a room's sizes, the line under the remote filled white. */

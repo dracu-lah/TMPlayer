@@ -48,8 +48,6 @@ export interface Ctl {
     ring: () => FrameRing | null
     /** Telegram's storyboard is being read. */
     framesComing: () => boolean
-    /** Where the video was resumed from, for the Start over offer; null when it starts at the beginning. */
-    resumedAt: () => number | null
     startOver: () => void
     /** The controls came up or went: subtitles move up out of the bar's way while they show. */
     onControls?: (up: boolean) => void

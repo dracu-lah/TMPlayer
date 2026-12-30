@@ -1,5 +1,4 @@
-// Less words, fewer slips (less-words T2): the Start over offer keeps off the player's buttons on a
-// phone and takes no press the moment it lands under a finger; lines that only repeated things are gone.
+// Less words, fewer slips (less-words T2): no Start over line at a resume (More keeps it); lines that only repeated things are gone.
 import { expect, test, type Page } from '@playwright/test'
 import { fakeCase, leftPartWay, noSizeFloor, openCard, openClips, playsPast } from './helpers'
 import { shotsDir } from './shots'
@@ -7,9 +6,9 @@ import { shotsDir } from './shots'
 async function resumed(page: Page) {
     await leftPartWay(page)
     await page.goto('/watch/-1001/1')
-    // The clip is 4 s long and the saved place is past it: the end card would lie over the offer.
+    // The clip is 4 s long and the saved place is past it: the end card would lie over the controls.
     await page.addStyleTag({ content: '.pc-end { display: none !important; }' })
-    await expect(page.locator('.pc-offer')).toBeVisible({ timeout: 20_000 })
+    await playsPast(page, 0.3)
 }
 
 // A first load of the player on a busy machine is slow.
@@ -23,29 +22,25 @@ for (const [width, height] of [[844, 390], [390, 844]]) {
     test.describe(`phone ${width}x${height}`, () => {
         test.use({ viewport: { width, height }, screen: { width, height }, hasTouch: true, isMobile: true })
 
-        test('the offer stands under the top bar, clear of the centre buttons', async ({ page }) => {
+        test('a resume offers nothing over the picture; Start over is in More', async ({ page }) => {
             await resumed(page)
-            const offer = (await page.locator('.pc-offer').boundingBox())!
-            const centre = (await page.locator('.pc-center').boundingBox())!
-            await page.screenshot({ path: `${shotsDir('less-words')}/offer-${width}.png` })
-            expect(offer.y + offer.height).toBeLessThanOrEqual(centre.y)
-            expect(offer.y).toBeGreaterThanOrEqual(56)
+            await expect(page.getByRole('button', { name: 'Start over' })).toHaveCount(0)
             await expect(page.locator('.pc-chipline.loading')).toHaveCount(0)
-        })
-
-        test('a finger on the offer the moment it lands does not start over; a little later it does', async ({ page }) => {
-            await resumed(page)
-            const start = page.locator('.pc-offer button')
-            // The page's clock held before the offer came: the machine's speed does not decide what "the moment it lands" is.
-            await page.evaluate(() => (performance.now = () => 0))
-            await start.tap()
-            await expect(page.locator('.pc-offer')).toBeVisible()
-            await page.evaluate(() => delete (performance as unknown as { now?: unknown }).now)
-            await start.tap()
-            await expect(page.locator('.pc-offer')).toHaveCount(0)
         })
     })
 }
+
+test('More, Playback options, Start over plays from the beginning', async ({ page }) => {
+    await resumed(page)
+    const video = page.locator('video')
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(1)
+    await video.evaluate((v: HTMLVideoElement) => v.pause())
+    await page.mouse.move(200, 200)
+    await page.locator('[data-shot="more"]').click()
+    await page.getByText('Playback options').click()
+    await page.getByRole('button', { name: 'Start over' }).click()
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeLessThan(0.5)
+})
 
 test('the card menu explains nothing under its rows, and Settings does not say that changes save', async ({ page }) => {
     await page.goto('/chat/-1001')

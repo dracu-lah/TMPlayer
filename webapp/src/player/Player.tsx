@@ -109,7 +109,7 @@ export function Player(props: {
     const [trickle, setTrickle] = createSignal(0)
     /** Seconds Telegram asked a file read to wait, kept up to date while the sheet is up. */
     const [flood, setFlood] = createSignal(0)
-    /** Where the video was resumed from (seconds), for the Start over offer. */
+    /** Where the video was resumed from (seconds), for the opening screen's line. */
     const [resumedAt, setResumedAt] = createSignal<number | null>(null)
     /** The opening loader's stage (loader.tsx); null once the first frame is in, which ends it for good. */
     const [opening, setOpening] = createSignal<number | null>(0)
@@ -1024,11 +1024,7 @@ export function Player(props: {
                             frames,
                             ring,
                             framesComing,
-                            resumedAt,
-                            startOver: () => {
-                                video.currentTime = 0
-                                setResumedAt(null)
-                            },
+                            startOver: () => void (video.currentTime = 0),
                             onControls,
                             chapters,
                             loaded,

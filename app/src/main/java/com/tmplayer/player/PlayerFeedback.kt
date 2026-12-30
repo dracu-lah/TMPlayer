@@ -314,6 +314,9 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
     /** Whether an offer is on screen now: on a television OK is then its button ([takeOffer]). */
     val offerUp: Boolean get() = offer.visibility == View.VISIBLE && offer.pending != null
 
+    /** [offerUp] for OK: not in the offer's first second, when the press was meant for the video. */
+    val offerTakesOk: Boolean get() = offerUp && offer.age() >= OFFER_OK_AFTER_MS
+
     /** Presses the offer's button, as OK on a remote does while it is up; false when none is. */
     fun takeOffer(): Boolean = offer.press()
 
@@ -986,6 +989,11 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
 
         fun says(text: String): Boolean = label.text.toString() == text
 
+        fun age(): Long = SystemClock.uptimeMillis() - shownAtMs
+
+        // The focus waits with OK: a focused button would take the press the activity lets through.
+        private val takeFocus = Runnable { button.requestFocus() }
+
         fun press(): Boolean {
             val action = pending ?: return false
             dismiss()
@@ -1037,6 +1045,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             pending = onAction
             button.setOnClickListener { press() }
             removeCallbacks(hide)
+            removeCallbacks(takeFocus)
             animate().cancel()
             alpha = 1f
             visibility = VISIBLE
@@ -1044,8 +1053,8 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             val reader = context.getSystemService(AccessibilityManager::class.java)?.takeIf { it.isEnabled }
             waitMs = reader?.recommendedControlsTimeout(holdMs) ?: holdMs
             postDelayed(hide, waitMs)
-            // A remote reaches the button at once: it takes the focus, drawn as a ring, and gives
-            // it back to whatever had it when the offer goes.
+            // A remote reaches the button after its first second: it takes the focus, drawn as a ring,
+            // and gives it back to whatever had it when the offer goes.
             if (focus) {
                 focusBefore = root.findFocus()
                 // The television's focused look: the white pill with near-black text, as the time readout has it.
@@ -1063,12 +1072,13 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
                     ),
                 )
                 button.setPadding(dp(16f), 0, dp(16f), 0)
-                button.requestFocus()
+                if (age() >= OFFER_OK_AFTER_MS) takeFocus.run() else postDelayed(takeFocus, OFFER_OK_AFTER_MS - age())
             }
         }
 
         fun dismiss() {
             removeCallbacks(hide)
+            removeCallbacks(takeFocus)
             pending = null
             if (button.hasFocus()) {
                 val before = focusBefore
@@ -1096,6 +1106,9 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         const val OFFER_MS = 7_000L
         const val FOCUSED_TEXT = 0xFF111111.toInt()
         const val OFFER_BOTTOM_DP = 148f
+
+        /** How long a television offer waits before OK is its button. */
+        const val OFFER_OK_AFTER_MS = 1_000L
 
         /** Under the phone's top bar (its title block ends near 78 dp). */
         const val OFFER_TOP_DP = 88f

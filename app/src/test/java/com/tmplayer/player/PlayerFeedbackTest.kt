@@ -110,6 +110,20 @@ class PlayerFeedbackTest {
     }
 
     @Test
+    @Config(qualifiers = "+television")
+    fun `a television offer takes neither OK nor the focus in its first second`() {
+        feedback.offer("Playback is stuttering", "Switch", focus = true) {}
+        idle(100)
+        val button = findText(root, "Switch")!!
+        assertTrue(feedback.offerUp)
+        assertFalse(feedback.offerTakesOk)
+        assertFalse(button.isFocused)
+        idle(1_000)
+        assertTrue(feedback.offerTakesOk)
+        assertTrue(button.isFocused)
+    }
+
+    @Test
     fun `a finger does not press an offer that has only just come`() {
         var started = 0
         feedback.offer("Resuming from 12:30", "Start over") { started++ }

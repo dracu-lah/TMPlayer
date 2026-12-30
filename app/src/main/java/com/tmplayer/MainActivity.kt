@@ -1498,11 +1498,6 @@ private fun Root() {
         // the one they picked, one on the device, the one they started, their usual quality.
         // Off the main thread: judging a copy asks the codec list (HX2), slow the first time on a stick.
         val chosen = withContext(Dispatchers.Default) { runCatchingCancellable { settings.copyToPlay(requested) }.getOrDefault(requested) }
-        // A smoother copy played in place of one too heavy for this device: the player says so,
-        // with Change one press away ([com.tmplayer.player.SmootherPick]).
-        withContext(Dispatchers.Default) { runCatchingCancellable { settings.copyPassedOver(requested) }.getOrNull() }
-            ?.takeIf { it.id != chosen.id }
-            ?.let { heavy -> com.tmplayer.player.SmootherPick.offer(chosen, heavy) }
         // A stored row's file id may name another file in this session ([Td.fileIdFits]): the
         // message is asked for again, which gives the current id. A video in the Downloads
         // folder plays from its own file and never needs the id.

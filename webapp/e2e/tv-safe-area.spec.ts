@@ -27,7 +27,7 @@ test.describe('TV player safe area at 1920 x 1080', () => {
         const out = await page.evaluate(() => {
             const vw = innerWidth
             const vh = innerHeight
-            const sel = '.pc button, .pc .pc-clock, .pc .pc-next, .pc .pc-corner, .pc .pc-offer, .pc .pc-cluster-title, .pc .pc-cluster-sub, .pc .pc-bar'
+            const sel = '.pc button, .pc .pc-clock, .pc .pc-next, .pc .pc-corner, .pc .pc-cluster-title, .pc .pc-cluster-sub, .pc .pc-bar'
             const seen: { name: string; left: number; top: number; right: number; bottom: number }[] = []
             let counted = 0
             for (const el of document.querySelectorAll<HTMLElement>(sel)) {

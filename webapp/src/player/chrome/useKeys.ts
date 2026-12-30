@@ -24,8 +24,6 @@ export interface Keys {
     counting: () => number | null
     skipNow: () => SkipSegment | null
     backTo: () => number | null
-    offer: () => boolean
-    setOffer: (on: boolean) => void
     // The controls' elements, for the remote's walk.
     barEl: () => HTMLElement | null
     discEl: () => HTMLElement | null
@@ -163,7 +161,6 @@ function tvKey(k: Keys, e: KeyboardEvent): boolean | 'native' {
         else if (key === 'ok' && k.skipNow() && !playNow) k.skipIt()
         else if (key === 'ok') playNow ? k.focusIt(playNow) : k.togglePlay()
         else if (key === 'up' && k.backTo() !== null) k.takeBack()
-        else if (key === 'up' && k.offer() && c.resumedAt() !== null) (c.startOver(), k.setOffer(false))
         else if (key === 'up' || key === 'down') k.show()
         else if (key === 'back') c.close()
         return true
