@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.graphics.Brush
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -457,6 +458,8 @@ internal fun TouchNavHost(
                     ) { content() }
                 }
 
+                if (barFade && barShown && !rail) BarFade(room, Modifier.align(Alignment.BottomCenter))
+
                 CompositionLocalProvider(LocalBackdrop provides backdrop) {
 
                 val barMotion = com.tmplayer.ui.theme.rememberMotion()
@@ -869,6 +872,33 @@ private fun FloatingBar(
             BarPill(sizing.width, sizing.slot, current, position, downloading, onHome, onChats, onSearch, onDownloads, searchShared, vertical = false, sizing = sizing)
         }
     }
+}
+
+/** A phone's lists fading into the page before they meet the bottom bar. Off while the user chooses. */
+internal var barFade = false
+
+/** How far over the bar's room [BarFade] starts. */
+private val BAR_FADE_ABOVE = 24.dp
+
+/**
+ * The page's ground coming up behind the bar ([room] high from the window's foot), so a line of
+ * text goes out before the bar rather than being cut by it. Drawn over the lists and outside what
+ * the bar's glass samples; it takes no touch.
+ */
+@Composable
+internal fun BarFade(room: Dp, modifier: Modifier = Modifier) {
+    val ground = Tone.background
+    Box(
+        modifier.fillMaxWidth().height(room + BAR_FADE_ABOVE).background(
+            Brush.verticalGradient(
+                0f to ground.copy(alpha = 0f),
+                0.12f to ground.copy(alpha = 0.3f),
+                0.24f to ground.copy(alpha = 0.72f),
+                0.38f to ground.copy(alpha = 0.95f),
+                1f to ground,
+            ),
+        ),
+    )
 }
 
 /** The pill itself: its four slots, the highlight under the chosen one and the caption size they share. */

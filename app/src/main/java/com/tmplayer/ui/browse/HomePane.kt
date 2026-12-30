@@ -883,6 +883,7 @@ internal fun HomePane(
                                 watch = watch,
                                 chatTitle = chatTitle,
                                 active = active(),
+                                held = { listState.heroHeld() },
                                 onPlay = onPlayNow,
                                 onDetails = { pick ->
                                     val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
@@ -1229,7 +1230,7 @@ internal fun HomePane(
                         if (touch) {
                             FeaturedCarousel(
                                 picks = featured, height = carouselHeight, under = 0.dp, start = start, end = end, watch = watch,
-                                chatTitle = chatTitle, active = active(), onPlay = onPlayNow,
+                                chatTitle = chatTitle, active = active(), onPlay = onPlayNow, held = { listState.heroHeld() },
                                 onDetails = { pick ->
                                     val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
                                     if (series != null) opened.open(series) else onDetails(pick.item, chatTitle(pick.item.chatId))
@@ -2029,7 +2030,7 @@ private fun CaptionLine(text: String, ink: androidx.compose.ui.graphics.ColorPro
  * on a television it takes focus only from the row under it (see [HomePane]).
  */
 @Composable
-private fun RowHeading(
+internal fun RowHeading(
     title: String,
     start: Dp,
     end: Dp,
@@ -2362,8 +2363,15 @@ private fun KeepHeroComposed(shown: Boolean) {
 /** The content type every television Home row shares. */
 private const val TV_ROW_CONTENT = "row"
 
+/** How far the carousel's foot and the row gap under it are from the list's top, in px; far off while it is not in the list. */
+internal fun androidx.compose.foundation.lazy.LazyListState.heroHeld(): Float {
+    val info = layoutInfo
+    val hero = info.visibleItemsInfo.firstOrNull { it.key == FEATURED_KEY } ?: return Float.MAX_VALUE
+    return (hero.offset - info.viewportStartOffset + hero.size + info.mainAxisItemSpacing).toFloat()
+}
+
 /** The lazy key of the phone's featured carousel at the top of Home. */
-private const val FEATURED_KEY = "featured"
+internal const val FEATURED_KEY = "featured"
 
 /** A My channels tile: the picture and two lines of name. */
 private val CHANNEL_TILE_TOUCH = 96.dp

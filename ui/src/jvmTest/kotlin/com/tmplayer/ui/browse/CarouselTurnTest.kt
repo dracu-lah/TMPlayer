@@ -89,6 +89,19 @@ class CarouselTurnTest {
     }
 
     @Test
+    fun theHeadingReadsOnEveryGlow() {
+        val steps = listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
+        val colours = steps.flatMap { r -> steps.flatMap { g -> steps.map { b -> Color(r, g, b) } } }
+        for (scheme in listOf(TmSchemes.Dark, TmSchemes.Light, TmSchemes.Black)) {
+            for (picture in colours) {
+                val glow = heroGlowColour(picture, scheme.background)
+                assertTrue("on $glow from $picture", contrast(scheme.onBackground, glow) >= 4.5f)
+            }
+        }
+        assertEquals(TmSchemes.Dark.background, heroGlowColour(null, TmSchemes.Dark.background))
+    }
+
+    @Test
     fun aColourIsKeptPerPicture() {
         val one = ImageBitmap(2, 2)
         val two = ImageBitmap(2, 2)

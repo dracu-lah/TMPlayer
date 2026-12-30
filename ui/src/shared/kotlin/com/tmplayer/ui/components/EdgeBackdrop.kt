@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import kotlin.math.pow
 import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.data.Effects
 import androidx.compose.animation.Crossfade
@@ -70,6 +71,7 @@ fun EdgeBackdrop(
     cornerShade: Dp = 0.dp,
     overhang: Float = 0f,
     onPictured: (() -> Unit)? = null,
+    runOn: Dp = 0.dp,
     drift: (GraphicsLayerScope.() -> Unit)? = null,
 ) {
     val draw: @Composable (Modifier) -> Unit = { frame ->
@@ -83,6 +85,7 @@ fun EdgeBackdrop(
             cornerShade = cornerShade,
             overhang = overhang,
             onPictured = onPictured,
+            runOn = runOn,
             drift = drift,
         )
     }
@@ -128,6 +131,12 @@ fun EdgeBackdropOf(
     overhang: Float = 0f,
     /** Called once the first picture (or the cover standing for it) is drawn. */
     onPictured: (() -> Unit)? = null,
+    /**
+     * The foot of an upright frame that lies behind what comes under the hero (a phone's Home
+     * heading): the picture is still faintly there at its top and dies out across it, so it runs
+     * on rather than ending above. 0 ends the picture at the frame's foot as always.
+     */
+    runOn: Dp = 0.dp,
     /**
      * Moves the picture alone (a parallax), inside its fades: the fades stay on the frame, so a
      * drifting picture never carries its foot fade away and leaves a hard edge above what is
@@ -217,7 +226,11 @@ fun EdgeBackdropOf(
                             val stops = fadeOut(START_FADE)
                             Brush.horizontalGradient(*(if (rtl) stops.reversedStops(startCap) else stops.inStops(startCap)))
                         } else null
-                        val foot = Brush.verticalGradient(*fadeOut(footReach(size.height, frameH)).reversedStops())
+                        val foot = if (runOn > 0.dp && !wide) {
+                            Brush.verticalGradient(*runOnFoot(size.height, runOn.toPx()).map { (at, kept) -> at to Color.Black.copy(alpha = kept) }.toTypedArray())
+                        } else {
+                            Brush.verticalGradient(*fadeOut(footReach(size.height, frameH)).reversedStops())
+                        }
                         val dim = SolidColor(ground.copy(alpha = PICTURE_DIM))
                         // Read in the draw block, not here: the top fade follows the scroll, and a
                         // state read in this cache block rebuilt every gradient on each frame of it.
@@ -439,6 +452,30 @@ private const val PICTURE_DIM = 0.10f
  */
 private fun footReach(pictureH: Float, frameH: Int): Float =
     if (pictureH <= 0f) FOOT_FADE else ((pictureH - frameH * (1f - FOOT_FADE)) / pictureH).coerceIn(FOOT_FADE, 1f)
+
+/**
+ * The foot mask of a picture [height] px tall whose last [runOn] px run on under the next heading,
+ * as (position, how much of the picture stays). Above that it is the usual foot fade, which ends
+ * [runOn] higher, except that it settles at [RUN_ON_KEEP] instead of nothing; below, it dies out.
+ * The two are joined by a fourth power mean, so what the words stand on is what it always was.
+ */
+internal fun runOnFoot(height: Float, runOn: Float): List<Pair<Float, Float>> {
+    fun ease(t: Float) = t.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+    val foot = (height - runOn).coerceAtLeast(1f)
+    return (0..48).map { i ->
+        val y = height * i / 48f
+        val kept = if (y < foot) {
+            val usual = ease((foot - y) / (FOOT_FADE * foot))
+            (usual.pow(4) + RUN_ON_KEEP.pow(4)).pow(0.25f).coerceAtMost(1f)
+        } else {
+            RUN_ON_KEEP * ease((height - y) / (height - foot).coerceAtLeast(1f))
+        }
+        i / 48f to kept
+    }
+}
+
+/** How much of the picture is left at the carousel's foot where it runs on ([runOnFoot]). */
+private const val RUN_ON_KEEP = 0.28f
 
 /**
  * Measured with no height limit and laid at the top, reporting no more than the frame has: the
