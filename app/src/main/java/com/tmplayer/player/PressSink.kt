@@ -19,7 +19,7 @@ private const val HELD_MS = 600L
  * button's [Motion.IconPressScale]. It listens only: the click happens exactly as before. Nothing at
  * Subtle or Off, or with the system's animations off.
  */
-internal fun View.pressSinks() {
+internal fun View.pressSinks(swallows: (MotionEvent) -> Boolean = { false }) {
     val sink = PressSink(this)
     setOnKeyListener { _, code, event ->
         if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
@@ -31,6 +31,7 @@ internal fun View.pressSinks() {
         false
     }
     setOnTouchListener { _, event ->
+        if (swallows(event)) return@setOnTouchListener true
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> sink.down()
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> sink.up()

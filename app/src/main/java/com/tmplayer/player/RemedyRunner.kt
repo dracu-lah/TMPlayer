@@ -89,9 +89,6 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         /** The video moved into [decision]'s engine at the same place; false when it cannot go there. */
         fun switchEngine(decision: EngineDecision): Boolean
 
-        /** One plain line on screen. */
-        fun say(text: String)
-
         /** A one-tap chip; [onTap] takes the offered step. */
         fun offer(text: String, action: String, onTap: () -> Unit)
 
@@ -752,7 +749,6 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
                 exhaust(l, k, hop.evidence, error)
                 return error == null
             }
-            host.say(L.playerRemedyAnotherWay)
             return true
         }
         replacing()
@@ -761,13 +757,6 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
             exhaust(l, k, hop.evidence, error)
             return error == null
         }
-        host.say(
-            when (hop.remedy) {
-                Remedy.Reload -> L.playerRemedyPictureRestart
-                Remedy.AudioSoftware, Remedy.PassthroughOff -> L.playerRemedySoundAnotherWay
-                else -> L.playerRemedyAnotherWay
-            },
-        )
         return true
     }
 

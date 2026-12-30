@@ -110,6 +110,30 @@ class PlayerFeedbackTest {
     }
 
     @Test
+    fun `a finger does not press an offer that has only just come`() {
+        var started = 0
+        feedback.offer("Resuming from 12:30", "Start over") { started++ }
+        idle(100)
+        val button = findText(root, "Start over")!!
+        tap(button)
+        assertEquals(0, started)
+        idle(500)
+        tap(button)
+        idle(1_000)
+        assertEquals(1, started)
+    }
+
+    private fun tap(view: View) {
+        val at = android.os.SystemClock.uptimeMillis()
+        for (action in intArrayOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val event = android.view.MotionEvent.obtain(at, at, action, 1f, 1f, 0)
+            view.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
     fun `an offer left alone goes away on its own`() {
         feedback.offer("Resuming from 12:30", "Start over") {}
         idle(10_000)

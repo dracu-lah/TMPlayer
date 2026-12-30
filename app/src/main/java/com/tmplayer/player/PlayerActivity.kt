@@ -4138,7 +4138,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 engineSwitches++
                 remedies.engineSwitched()
                 moveToEngine(com.tmplayer.data.PlayerEngine.Vlc, EngineReason.SwitchedAfterFailure)
-                feedback?.message(L.playerEngineSwitchedVlc, holdMs = SEEK_NOTICE_MS)
                 return true
             }
             if (com.tmplayer.data.PlayerEngine.Vlc in enginesFailed) return showBothEnginesFailed()
@@ -11980,8 +11979,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /**
      * What the row and the menus no longer show: on a phone that a double tap jumps and which swipes
-     * are on (see [FirstRunHint]), with "Got it" to put it away sooner; on a television that the
-     * arrows jump and More lists every key. Said once ever, the first time the row goes away over a
+     * fast is on (see [FirstRunHint]), with "Got it" to put it away sooner; on a television that the
+     * arrows jump. Said once ever, the first time the row goes away over a
      * playing video, and not while the resume offer is up. The tour leaves these to this moment.
      */
     private fun showFirstRunHint() {
@@ -11993,7 +11992,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val _ = runCatchingCancellable { settings.markPlayerHintSeen() }.logFailure("PlayerActivity", "markPlayerHintSeen")
             if (FormFactor.isTv(this@PlayerActivity)) {
                 // Said once through the hint registry (HintIds.PLAYER); Remote keys always sits in More, Help (WP-20).
-                feedback?.message(L.playerRemoteHint + "\n" + L.playerRemoteKeysHint, holdMs = HINT_MS)
+                feedback?.message(FirstRunHint.tv(L), holdMs = HINT_MS)
             } else {
                 val lines = FirstRunHint.phone(touchPrefs, L)
                 feedback?.offer(lines.joinToString("\n"), L.commonGotIt, holdMs = PHONE_HINT_MS) {}
@@ -13292,9 +13291,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             engineSwitches++
             loopHandler.post { moveToEngine(decision.engine, decision.reason, L.commonLoading) }
             return true
-        }
-        override fun say(text: String) {
-            feedback?.message(text, holdMs = SEEK_NOTICE_MS)
         }
         override fun offer(text: String, action: String, onTap: () -> Unit) {
             feedback?.offer(text, action, holdMs = STUTTER_OFFER_MS, focus = FormFactor.isTv(this@PlayerActivity)) { onTap() }
