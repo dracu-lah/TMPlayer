@@ -497,9 +497,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // A file of the viewer's own, or one from the chat, replaces any online pick remembered for this video (HX25).
         files.onViewerChose = {
             keepSubtitles()
-            val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
-            OnlineSubtitles.current?.forgetPick(keys)
-            val _ = runCatching { filePicks.forget(keys) }
+            // The file pick itself is not forgotten: the one remembered next replaces it, and keeps
+            // the download that holds it, so it is never pushed out while the video is kept offline.
+            OnlineSubtitles.current?.forgetPick(com.tmplayer.online.SubtitlePicks.keysOf(currentItem()))
         }
         // A file from the device (the phone's picker or the television's browser) is remembered for this video.
         files.onFilePicked = { file, name -> rememberFilePick(file, name) }
