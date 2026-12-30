@@ -145,7 +145,7 @@ export function Folder() {
             <Show when={page()?.continues.length}>
                 <section class="home-row" aria-labelledby="folder-continue">
                     <h2 class="row-title" id="folder-continue">{t('home.row_continue')}</h2>
-                    <ul class="strip" classList={{ continues: form() !== 'tv' }}>
+                    <ul class="strip" data-row="folder-continue" classList={{ continues: form() !== 'tv' }}>
                         <For each={page()!.continues}>
                             {(tile) => (
                                 <li>
@@ -206,7 +206,7 @@ function ChatVideos(props: { chat: ChatItem; unwatched: boolean }) {
             <Show when={!tiles.loading && !tiles.error && seen() && !tiles()?.length}>
                 <p class="muted">{t('folders.no_videos')}</p>
             </Show>
-            <ul class="strip">
+            <ul class="strip" data-row={`folder-chat-${props.chat.id}`}>
                 <For each={tiles.error ? [] : tiles()}>
                     {(tile) => (
                         <li>

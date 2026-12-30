@@ -1,4 +1,5 @@
 import { finish, step } from './ui/startLoader'
+import { routing } from './ui/scrollPlace'
 import { startFailure } from './errors'
 import { faultLine, onceMore } from './startFault'
 import { StartFacts } from './ui/StartFacts'
@@ -7,7 +8,7 @@ import { onGlobal } from './ui/globalInput'
 import { enterPage } from './ui/pageEnter'
 import { createEffect, createMemo, createSignal, ErrorBoundary, lazy, Match, on, onCleanup, onMount, Show, Switch, type Component, type ParentProps } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
-import { A, Route, Router, useLocation, useNavigate } from '@solidjs/router'
+import { A, Route, Router, useLocation, useNavigate, useIsRouting } from '@solidjs/router'
 import { api, errorText, onUpgrades, sessionHere, useHere } from './tg/rpc'
 import { linkLine, online, unreachable, watchReach } from './net'
 import { back, entryState, me, sessionEndedElsewhere, setMe } from './session'
@@ -132,6 +133,9 @@ const [inAppStay, setInAppStay] = createSignal(false)
 
 /** Every page: waits for the session, sends a signed out visitor to sign in and back again after. */
 function Shell(props: ParentProps) {
+    // A page put back where it was waits until it is the one on screen (ui/scrollPlace.ts).
+    const isRouting = useIsRouting()
+    createEffect(() => routing(isRouting()))
     const location = useLocation()
     const navigate = useNavigate()
     const [error, setError] = createSignal<string | null>(null)
