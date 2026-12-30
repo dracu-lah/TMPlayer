@@ -141,14 +141,16 @@ Tizen Studio's Certificate Manager anyway. Apps2Samsung is a Windows tool and is
 
 ## The start check
 
-`https://web.tmplayer.org/tv/check.html` (`webapp/public/check.html`, the TV build only) is for a TV
+`https://web.tmplayer.org/libav/check` (`webapp/public/check.html`, the TV build only) is for a TV
 on which TMPlayer closes or crashes at start. It runs the parts of the start one at a time, 4 seconds
 apart, each named on the screen before it begins: ask for a photo of the screen, or a video. If the
 page dies, open it again: the first line says "Last time it stopped at step N" and nothing runs
 until OK is pressed. It never connects to Telegram and sends nothing.
 
-- Open it under `/tv/`: a TV is answered with the app for other addresses. In a browser that runs
-  the site (not the TV build), the site's service worker answers this address with the app too.
+- Give people the `/libav/check` address. It holds a copy (the deploy job makes it) that every
+  service worker the site has ever installed leaves to the network, so it opens on the first try.
+  `/tv/check.html` is the same page, but a browser still holding a worker from before the check
+  existed gets the app there.
 - Step 9 (the service worker) says "skipped" when the browser already holds one, as it does once
   TMPlayer got that far before. To run it, clear the browser's data for the site first: that also
   signs out, so never ask this of someone who is signed in.

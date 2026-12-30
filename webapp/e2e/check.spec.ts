@@ -15,6 +15,10 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.j
 // A signed in browser's own service worker, as the site registers one for `/`.
 const KEPT_WORKER = `self.addEventListener('fetch', () => {})`
 
+// The site's worker as a deploy writes it, and as the one already out there, without the check's line.
+const SITE_WORKER = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8').replace("const VERSION = 'dev'", "const VERSION = 'e2e'").replace('const SHELL = []', "const SHELL = ['/']")
+const OLD_WORKER = SITE_WORKER.replace(/^.*\/\^\\\/tv\\\/check.*\n/m, '')
+
 let out = ''
 let origin = ''
 let server: http.Server
@@ -30,6 +34,11 @@ test.beforeAll(async () => {
     server = http.createServer((req, res) => {
         const path = new URL(req.url!, 'http://x').pathname
         if (path === '/kept-worker.js') return void res.writeHead(200, { 'Content-Type': TYPES['.js'] }).end(KEPT_WORKER)
+        if (path === '/sw.js' || path === '/old-sw.js') return void res.writeHead(200, { 'Content-Type': TYPES['.js'] }).end(path === '/sw.js' ? SITE_WORKER : OLD_WORKER)
+        if (path === '/') return void res.writeHead(200, { 'Content-Type': TYPES['.html'] }).end('<title>the app</title>')
+        // Pages drops `.html`, and the deploy job puts the check's copy under /libav/ (webapp.yml).
+        if (path === '/libav/check.html') return void res.writeHead(308, { Location: '/libav/check' }).end()
+        if (path === '/libav/check') return void res.writeHead(200, { 'Content-Type': TYPES['.html'] }).end(readFileSync(join(out, 'check.html')))
         if (path === '/blank') return void res.writeHead(200, { 'Content-Type': TYPES['.html'] }).end('<title>blank</title>')
         const found = join(out, normalize(path.replace(/^\/tv\//, '/')))
         if (!path.startsWith('/tv/') || !existsSync(found) || !statSync(found).isFile()) return void res.writeHead(404).end()
@@ -138,4 +147,38 @@ test('a signed in browser is left as it was', async ({ page, context }) => {
     await expect(last(page)).toHaveText('Step 11: All steps passed, 1 skipped', { timeout: 120_000 })
     await expect(step(page, 9)).toContainText('skipped: one is there already')
     expect(await state(page)).toEqual(before)
+})
+
+/** Leaves `script` in control of every page of this origin, as a visit to the site does. */
+async function control(page: Page, script: string) {
+    await page.goto(`${origin}/blank`)
+    await page.evaluate(async (url) => {
+        await navigator.serviceWorker.register(url, { scope: '/' })
+        await navigator.serviceWorker.ready
+        if (!navigator.serviceWorker.controller) await new Promise((ok) => navigator.serviceWorker.addEventListener('controllerchange', ok, { once: true }))
+    }, script)
+}
+
+const controller = (page: Page) => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)
+
+test("the site's worker leaves the check page to the network", async ({ page }) => {
+    await control(page, '/sw.js')
+    await page.goto(`${origin}/tv/check.html`)
+    await expect(page).toHaveTitle('TMPlayer start check')
+    await expect(step(page, 1)).toBeVisible()
+    expect(await controller(page)).toBe(`${origin}/sw.js`)
+})
+
+test('with the worker from before the check in control, /libav/check still opens it', async ({ page }) => {
+    test.setTimeout(150_000)
+    expect(OLD_WORKER).not.toBe(SITE_WORKER)
+    await control(page, '/old-sw.js')
+    // Why the second address: that worker answers the first one with the app.
+    await page.goto(`${origin}/tv/check.html`)
+    await expect(page).toHaveTitle('the app')
+    await page.goto(`${origin}/libav/check.html`)
+    await expect(page).toHaveURL(`${origin}/libav/check`)
+    await expect(last(page)).toHaveText('Step 11: All steps passed, 1 skipped', { timeout: 120_000 })
+    await expect(step(page, 9)).toContainText('skipped: one is there already')
+    expect(await controller(page)).toBe(`${origin}/old-sw.js`)
 })

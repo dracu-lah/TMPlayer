@@ -105,6 +105,9 @@ jobs:
           rm -rf webapp/dist-tv/libav webapp/dist-tv/_headers webapp/dist-tv/_routes.json
           mv webapp/dist-tv webapp/dist/tv
           webapp/libav/sources.sh webapp/dist/libav/sources
+          # The TV's start check a second time under /libav/, which every service worker already out
+          # there leaves to the network: a browser holding one gets the check, not the app (tv/README.md).
+          cp webapp/dist/tv/check.html webapp/dist/libav/check.html
           echo "First load, gzip: $(cat webapp/dist/assets/index-*.js webapp/dist/assets/store-*.js webapp/dist/assets/rolldown-runtime-*.js | gzip -9 | wc -c) bytes of JS" >> "$GITHUB_STEP_SUMMARY"
 
       # A pull request has no secrets, but the old engine check needs only a build: made with a

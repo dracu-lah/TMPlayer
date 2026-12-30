@@ -42,6 +42,11 @@ test("its storage is its own, never a profile's", async () => {
     assert.ok(!['tmplayer', 'tmplayer-app', namesOf(ADOPTED).subpicks].includes(check.DB))
 })
 
+test('its second address is deployed, and not kept for a year', () => {
+    assert.match(at('../../.github/workflows/webapp.yml'), /cp webapp\/dist\/tv\/check\.html webapp\/dist\/libav\/check\.html/)
+    assert.match(at('../public/_headers'), /\/libav\/check\*\n  ! Cache-Control\n  Cache-Control: no-cache/)
+})
+
 test('the old TVs can read it, it is not listed, and its script is allowed', () => {
     parse(script, { ecmaVersion: 5 })
     assert.match(page, /<meta name="robots" content="noindex/)
