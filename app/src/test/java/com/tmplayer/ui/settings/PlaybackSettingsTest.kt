@@ -318,6 +318,16 @@ class PlaybackSettingsTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")
+    fun `a phone on its side shows the default player's choices together`() {
+        FormFactor.override(false)
+        rule.setContent { TmMaterialTheme(dark = true) { DefaultPlayerSheet(PlayerChoice.TmPlayer, emptyList(), onPick = {}, onClose = {}) } }
+        for (line in listOf(L.externalTmplayer, L.settingsDefaultPlayerAsk, L.settingsDefaultPlayerReset)) {
+            rule.onNodeWithText(line).assertIsDisplayed()
+        }
+    }
+
+    @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `without a second engine the engine rows are hidden, not greyed`() {
         show(touch = true, vlcShown = false)

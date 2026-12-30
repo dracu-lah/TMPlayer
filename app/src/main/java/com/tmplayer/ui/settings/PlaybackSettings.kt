@@ -342,7 +342,9 @@ internal fun DefaultPlayerSheet(
         apps.isEmpty() -> s.settingsDefaultPlayerNone
         else -> s.settingsDefaultPlayerNote
     }
-    ChoiceSheet(title = s.settingsDefaultPlayer, note = note, onDismiss = onClose, onClose = onClose) {
+    // A phone on its side fills the screen with it: the floating panel showed one line there.
+    val low = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+    ChoiceSheet(title = s.settingsDefaultPlayer, note = note, onDismiss = onClose, onClose = onClose, fullScreen = low) {
         ChoiceList {
             fun marked(selected: Boolean) = if (selected) Modifier.focusRequester(focus) else Modifier
             ChoiceLine(
