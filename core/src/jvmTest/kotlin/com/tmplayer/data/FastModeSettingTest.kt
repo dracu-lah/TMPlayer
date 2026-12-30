@@ -96,6 +96,18 @@ class FastModeSettingTest {
     }
 
     @Test
+    fun `1_29_11's weak pair keeps a short television still`() = runBlocking {
+        val box = FastFacts(totalMemoryBytes = 2L * 1024 * 1024 * 1024, tv = true, process64Bit = false)
+        val pair = arrayOf("reduce_motion" to true, "lighter_pictures" to true)
+        DeviceMemory.short = true
+        assertEquals(true, store().apply { old(*pair) }.still(box).first())
+        for (one in pair) assertEquals(one.first, false, store().apply { old(one) }.still(box).first())
+        assertEquals(false, store().apply { old(*pair, "effects" to Effects.Subtle.stored) }.still(box).first())
+        DeviceMemory.short = false
+        assertEquals(false, store().apply { old(*pair) }.still(box).first())
+    }
+
+    @Test
     fun `measured slow is kept until Automatic is picked again`() = runBlocking {
         val settings = store().apply { setFastSlow() }
         assertEquals(FastVerdict(true, FastReason.SlowFrames), settings.fastMode(strong).first())

@@ -66,6 +66,7 @@ class HeroAutoTurnTest {
         Motion.reduced = false
         Motion.level = com.tmplayer.data.Effects.Full
         Motion.lowEnd = false
+        Motion.still = false
     }
 
     private val picks: List<FeaturedPick> = HomeFeatured.pick(
@@ -139,6 +140,26 @@ class HeroAutoTurnTest {
         rule.onNodeWithText("Play").assertIsFocused()
         pass(Motion.HeroAdvanceMs)
         assertPage(3)
+    }
+
+    @Test
+    fun `a television that stands still never turns, also with Fast mode off for it`() {
+        Motion.still = true
+        open()
+        pass(Motion.HeroAdvanceMs * 3)
+        assertPage(1)
+    }
+
+    @Test
+    fun `Reduce animations stops the turning, and the arrows still turn the page`() {
+        Motion.level = com.tmplayer.data.Effects.reducing(true)
+        open()
+        pass(Motion.HeroAdvanceMs * 3)
+        assertPage(1)
+        down(Key.DirectionLeft)
+        up(Key.DirectionLeft)
+        pass(1_000)
+        assertPage(5)
     }
 
     @Test

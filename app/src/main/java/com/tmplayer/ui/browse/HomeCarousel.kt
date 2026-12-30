@@ -86,7 +86,6 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Scrims
 import com.tmplayer.ui.theme.rememberMotionAllowed
 import com.tmplayer.ui.theme.rememberReducedMotion
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -257,24 +256,19 @@ internal fun FeaturedCarousel(
             val from = actualSlideIndex(settled, count)
             val wanted = snapshotFlow { pictures.next(keysOfPages, keysOfPages[from])?.takeIf(pictures::isReady) }.filterNotNull().first()
             val steps = (keysOfPages.indexOf(wanted) - from).mod(count)
-            try {
-                val next = if (settled + steps < pager.pageCount) settled + steps else loopStartPage(count, actualSlideIndex(settled + steps, count))
+            val next = if (settled + steps < pager.pageCount) settled + steps else loopStartPage(count, actualSlideIndex(settled + steps, count))
+            // Outside this effect: it starts again when the page changes and when Home stops being
+            // in front, and a turn cancelled half way rested there, a sliver of the slide before
+            // beside the side rail. A finger still takes the pager over.
+            scope.launch {
                 // Sliding past a passed over page would show its empty frame: that cuts too.
                 if (cut || steps > 1) {
-                    // Outside this effect, which starts again the moment the page has changed.
-                    scope.launch {
-                        arriving.snapTo(if (motion.pictureMs > 0) CUT_FADE_FROM else 1f)
-                        if (motion.pictureMs > 0) arriving.animateTo(1f, Motion.settle(motion.pictureMs))
-                    }
+                    arriving.snapTo(if (motion.pictureMs > 0) CUT_FADE_FROM else 1f)
                     pager.scrollToPage(next)
+                    if (motion.pictureMs > 0) arriving.animateTo(1f, Motion.settle(motion.pictureMs))
                 } else {
                     pager.animateScrollToPage(next, animationSpec = turn)
                 }
-            } catch (e: CancellationException) {
-                if (pager.settledPage == settled) {
-                    progress.floatValue = 0f
-                }
-                throw e
             }
         }
         // The page up's pill fills with its time; empty on the incoming one until the turn settles,

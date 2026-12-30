@@ -39,6 +39,16 @@ class FastModeStillTest {
     }
 
     @Test
+    fun `a weak box that 1_29_11 set to no motion stands still, unless a choice says otherwise`() {
+        fun setup(facts: FastFacts, choice: FastChoice = FastChoice.Automatic, effects: Effects? = null) =
+            FastMode.still(choice, facts, false, effects?.stored, setupLight = true)
+        assertTrue(setup(twoGb))
+        assertFalse(setup(twoGb, choice = FastChoice.Off))
+        assertFalse(setup(twoGb, effects = Effects.Full))
+        assertFalse(setup(FastFacts(totalMemoryBytes = 2 * gb)))
+    }
+
+    @Test
     fun `a phone is never made still here`() {
         assertFalse(still(FastFacts(lowRamDevice = true, totalMemoryBytes = gb), choice = FastChoice.On, slow = true))
     }

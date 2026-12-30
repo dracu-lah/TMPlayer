@@ -70,10 +70,13 @@ object FastMode {
      * also counts 2 GB televisions with a 32-bit app, strong ones among them. Really weak is
      * [LowEndDevice.isLowEnd], measured slow, or Fast mode set on by hand. Fast mode Off keeps the
      * motion, and so does "Animations and effects" set to Full by hand ([effectsStored]).
+     * [setupLight] is a device short of memory that still holds 1.29.11's weak pair
+     * ([Effects.bySetup]) and no choice of its own: it stood still there, so it stays so.
      */
-    fun still(choice: FastChoice, facts: FastFacts, slow: Boolean, effectsStored: String?): Boolean =
+    fun still(choice: FastChoice, facts: FastFacts, slow: Boolean, effectsStored: String?, setupLight: Boolean = false): Boolean =
         facts.tv && choice != FastChoice.Off && effectsStored != Effects.Full.stored &&
-            (choice == FastChoice.On || slow || LowEndDevice.isLowEnd(facts.lowRamDevice, facts.totalMemoryBytes, tv = true))
+            (choice == FastChoice.On || slow || setupLight ||
+                LowEndDevice.isLowEnd(facts.lowRamDevice, facts.totalMemoryBytes, tv = true))
 
     /**
      * [slow] is the measured verdict, [effectsStored] the stored word of "Animations and effects":

@@ -358,6 +358,8 @@ class HomeGapTest {
         // Between the heading's words and See all, where nothing but the picture is drawn.
         for (y in foot - px(8) until rowTop + px(40)) most = maxOf(most, kotlin.math.abs(light(px(620), y + 1) - light(px(620), y)))
         assertTrue("step $most", most <= 4)
+        val worst = bitmap.headingContrast()
+        assertTrue("heading contrast on its side $worst", worst >= 4.5)
     }
 
     private fun scroll(to: Int): Bitmap {
