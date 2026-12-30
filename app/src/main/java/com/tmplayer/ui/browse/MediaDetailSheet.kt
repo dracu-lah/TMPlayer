@@ -538,7 +538,7 @@ focusConfirm = true,
     }
 
     if (asMenu) {
-        HoldMenu(item, chatTitle, watched, rows, onDismiss, onOpenDetails, pageLines, free, onActed)
+        HoldMenu(item, chatTitle, watched, rows, onDismiss, onOpenDetails, pageLines, onActed)
     } else {
         val bookmarkStore = remember(context) { BookmarkStore(context) }
         val bookmarks by remember(item.chatId, item.messageId) { bookmarkStore.bookmarks(item.chatId, item.messageId) }
@@ -567,18 +567,6 @@ internal class PageLines(
 )
 
 /**
- * The second line of a held menu's row. A remote's menu says what every press does. On a touch
- * screen the list is one line a row, keeping only a figure or a state: the room left for a
- * download, and where a queued one stands.
- */
-internal fun heldDetail(action: DetailAction, detail: String?, touch: Boolean, free: String?): String? = when {
-    !touch -> detail
-    action == DetailAction.Download || action == DetailAction.SaveToDownloads -> free
-    action == DetailAction.CancelDownload -> detail
-    else -> null
-}
-
-/**
  * The hold menu: what the file is in one line under its name (length, size, picture, codec and
  * chat), then the same lines on every page in the order [DetailActions.heldMenu] gives them, with
  * Details right under the way to play and the page's Remove after the download line.
@@ -592,7 +580,6 @@ private fun HoldMenu(
     onDismiss: () -> Unit,
     onOpenDetails: (() -> Unit)?,
     pageLines: PageLines?,
-    free: String?,
     onActed: () -> Unit,
 ) {
     val touch = isTouch()
@@ -613,7 +600,7 @@ private fun HoldMenu(
     fun line(action: DetailAction): MenuAction {
         val row = shown.first { it.action == action }
         val label = if (action == DetailAction.SelectVideos) s.browseSelect else row.label
-        return MenuAction(label, row.icon, heldDetail(action, row.detail, touch, free), row.destructive) { onActed(); row.onSelect() }
+        return MenuAction(label, row.icon, heldDetail(action, row.detail, touch, row.figure), row.destructive) { onActed(); row.onSelect() }
     }
     var more by remember { mutableStateOf(false) }
     val main = menu.main.map(::line).toMutableList()

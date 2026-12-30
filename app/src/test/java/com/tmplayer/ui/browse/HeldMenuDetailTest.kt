@@ -50,12 +50,13 @@ class HeldMenuDetailTest {
 
     @Test
     fun `on touch only the room left and a download's state stay`() {
-        assertNull(heldDetail(DetailAction.Play, "words", touch = true, free = "4 GB free"))
-        assertNull(heldDetail(DetailAction.StartOver, "words", touch = true, free = null))
-        assertEquals("4 GB free", heldDetail(DetailAction.Download, "words  ·  4 GB free", touch = true, free = "4 GB free"))
-        assertNull(heldDetail(DetailAction.Download, "words", touch = true, free = null))
-        assertEquals("No Wi-Fi", heldDetail(DetailAction.CancelDownload, "No Wi-Fi", touch = true, free = null))
-        assertEquals("words", heldDetail(DetailAction.Play, "words", touch = false, free = null))
+        assertNull(heldDetail(DetailAction.Play, "words", oneLine = true, figure = "4 GB free"))
+        assertEquals("words", heldDetail(DetailAction.RemoveFromHistory, "words", oneLine = true, figure = null))
+        assertNull(heldDetail(DetailAction.StartOver, "words", oneLine = true, figure = null))
+        assertEquals("4 GB free", heldDetail(DetailAction.Download, "words  ·  4 GB free", oneLine = true, figure = "4 GB free"))
+        assertNull(heldDetail(DetailAction.Download, "words", oneLine = true, figure = null))
+        assertEquals("No Wi-Fi", heldDetail(DetailAction.CancelDownload, "No Wi-Fi", oneLine = true, figure = null))
+        assertEquals("words", heldDetail(DetailAction.Play, "words", oneLine = false, figure = null))
     }
 
     private fun menu(font: Float) {

@@ -448,7 +448,6 @@ private fun CinemaLayout(page: DetailPage, holds: Holds, height: Dp, scroll: Scr
                             lines = if (tv) 3 else 2,
                         )
                     }
-                    ProtectedNote(page.item)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes))
@@ -517,7 +516,6 @@ private fun TvHeader(page: DetailPage, holds: Holds, unmatched: Boolean, episode
                 modifier = Modifier.offset(x = (-6).dp).widthIn(max = TV_STORY_WIDTH),
             )
         }
-        ProtectedNote(page.item, Modifier.padding(top = 8.dp))
         // Two lines of story are 8 dp taller than the design's box for them.
         Spacer(Modifier.height(if (story) 8.dp else 16.dp))
         Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes))
@@ -598,7 +596,7 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp,
             ) {
                 TitleBlock(page, holds, centered = centered, modifier = titleMark)
                 // A phone's facts stand on the picture, 20 dp under the title, and the fade ends under them.
-                if (centered) Box(Modifier.padding(top = 10.dp).revealFromTop()) { FactsBlock(page, holds, centered = true) }
+                if (centered) Box(Modifier.padding(top = 10.dp).revealFromTop()) { FactsBlock(page, holds, centered = true) } // size-ok: with the gap and the chip row, 20 dp
             }
         }
         Column(
@@ -624,7 +622,6 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp,
                     if (syn != null || (holds.synopsis && !unmatched)) {
                         SynopsisSlot(syn, waiting = !page.metaState.settled && !holds.expired, hold = holds.synopsis && !unmatched)
                     }
-                    ProtectedNote(page.item, if (centered) Modifier.align(Alignment.CenterHorizontally) else Modifier)
                     DetailBookmarks(page.bookmarks, page.onOpenBookmark)
                 }
             }
@@ -838,21 +835,6 @@ private fun synopsisOf(page: DetailPage): String? {
         ?: com.tmplayer.data.MediaText.overviewOf(page.item)
 }
 
-/** "This chat does not allow saving": said once, quietly, where the download would be. */
-@Composable
-private fun ProtectedNote(item: MediaItem, modifier: Modifier = Modifier) {
-    if (item.canBeSaved) return
-    Text(
-        LocalStrings.current.detailProtected,
-        style = MaterialTheme.typography.bodySmall,
-        color = Tone.muted,
-        modifier = modifier
-            .clip(RoundedCornerShape(Corner.Small))
-            .background(Tone.surfaceHigh)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    )
-}
-
 /**
  * Play (or Resume, with no time inside) and its actions in one row: [TvActionRow] on a television,
  * [OneActionRow] elsewhere, with the resume line under it. Everything else is a line of the More sheet.
@@ -890,7 +872,7 @@ private fun Actions(
     // A trailer the extras turned out not to have leaves no gap.
     val model = actionBarModel(page.rows, episodesRow, trailerRow?.takeIf { !it.placeholder || extrasWaiting }, unmatched)
     val fileDetails: @Composable () -> Unit = {
-        DetailFacts(page.item, rawFacts, s, overview = null, showSynopsis = false, noBadges = true)
+        DetailFacts(page.item, rawFacts, s, overview = null, showSynopsis = false)
     }
     val side = if (centered) Alignment.CenterHorizontally else Alignment.Start
     Column(
@@ -1075,7 +1057,7 @@ private fun BelowTheFold(
         val facts = remember(item) { MediaFacts.of(item) }
         Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(s.detailAbout, style = MaterialTheme.typography.titleSmall, color = Tone.text)
-            DetailFacts(item, facts, s, overview = null, showSynopsis = false, noBadges = true)
+            DetailFacts(item, facts, s, overview = null, showSynopsis = false)
         }
     }
 }

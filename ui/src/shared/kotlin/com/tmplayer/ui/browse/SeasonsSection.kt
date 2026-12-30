@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -187,26 +188,9 @@ fun SeasonsSection(
                 }
             }
         }
-        // Said plainly, in the caution colour: a gap in a season reads as the app losing episodes
-        // unless something says they were never posted here. Upcoming ones are not missing.
-        val missing = episodes.count { it.state == EpisodeGuide.State.Missing }
-        // The Play build never asks anyone to post the missing episodes, and says nothing of them.
+        // A gap is told once: the greyed rows and the season's "2 of 8 here".
         if (wholeRead != null && !complete) {
             MoreEpisodesLine(wholeRead, onCheckAgain = { attempt++ })
-        } else if (searched && showsMissingAsk(missing)) {
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(Corner.Medium))
-                    .background(Tone.caution.copy(alpha = 0.14f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(TmIcons.Info, contentDescription = null, tint = Tone.caution, modifier = Modifier.size(20.dp))
-                Text(s.detailMissingCount(missing), style = MaterialTheme.typography.bodyMedium, color = Tone.text)
-            }
-        } else if (searched && seasons.any { it.state != EpisodeGuide.State.InChat }) {
-            com.tmplayer.ui.components.DismissibleNote(com.tmplayer.data.CardIds.NOTE_NOT_IN_CHAT, s.detailNotInChatHint)
         }
 
         Column(Modifier.widthIn(max = listMax).dropStaleRepeats(), verticalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 4.dp)) {
@@ -337,6 +321,9 @@ private fun GuideRow(
     val inChat = episode.inChat
     val point = inChat?.let(watch::pointOf)
     val finished = inChat != null && watch.finishedEpisode(inChat)
+    // Not said of a chat still being searched: it may yet turn out to hold the episode.
+    val gap = episode.state == EpisodeGuide.State.Missing && searched
+    val toast = com.tmplayer.ui.components.rememberToast()
     // A card, as the show page's episodes are: the surface and a hairline at rest, the focus fill
     // under the remote, the accent's tint for the episode this page is about.
     Row(
@@ -361,6 +348,11 @@ private fun GuideRow(
                         role = Role.Button,
                         onClick = onOpen,
                     )
+                } else if (gap) {
+                    // A finger or a mouse is told on a press; a remote passes the row by.
+                    Modifier
+                        .semantics(mergeDescendants = true) { stateDescription = s.detailNotInChat }
+                        .then(if (tv) Modifier else Modifier.clickable(role = Role.Button) { toast(s.detailNotInChat) })
                 } else {
                     Modifier
                 },
@@ -411,7 +403,7 @@ private fun GuideRow(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (episode.state) {
                     EpisodeGuide.State.InChat -> Unit
-                    EpisodeGuide.State.Missing -> if (searched) StateBadge(s.detailMissingBadge, Tone.caution)
+                    EpisodeGuide.State.Missing -> Unit
                     EpisodeGuide.State.Upcoming -> StateBadge(s.detailUpcoming, Tone.muted)
                 }
                 if (line.isNotEmpty()) {
@@ -442,9 +434,6 @@ private fun StateBadge(label: String, tint: Color) {
             .padding(horizontal = 8.dp, vertical = 2.dp),
     )
 }
-
-/** The caution line that asks the chat's admin to post missing episodes: every build but Google Play, which says nothing of them. */
-internal fun showsMissingAsk(missing: Int): Boolean = missing > 0 && !PlayPolicy.storeBuild
 
 /**
  * Over a show not yet known whole: looking while the search runs, and where the chat could not be

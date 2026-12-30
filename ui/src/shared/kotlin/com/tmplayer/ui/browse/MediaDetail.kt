@@ -73,6 +73,7 @@ import com.tmplayer.ui.online.rememberMetaExtras
 import com.tmplayer.ui.online.rememberTrailerLauncher
 import com.tmplayer.ui.online.MetaPicture
 import com.tmplayer.ui.online.rememberMeta
+import com.tmplayer.online.MetaMatch
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.ui.theme.Corner
@@ -115,6 +116,8 @@ data class DetailRow(
      * shows these words, and they are read out with the label.
      */
     val blocked: String? = null,
+    /** The part of [detail] a one line menu keeps: the room left for a download. */
+    val figure: String? = null,
     /**
      * The icon the round button wears while this line is a switch that is ON (Watched, Watch later):
      * the button then draws filled, so it reads as a button that is pressed in and not as a status
@@ -157,6 +160,31 @@ fun downloadStatusLine(progress: com.tmplayer.data.OfflineDownloads.Progress, s:
 }
 
 /**
+ * The second line of a menu's row. A remote's menu and the desktop's say what every press does. On a
+ * phone ([oneLine]) the list is one line a row, keeping only a figure or a state: the room left for
+ * a download, where a queued one stands, and what removing from history takes.
+ */
+fun heldDetail(action: DetailAction, detail: String?, oneLine: Boolean, figure: String?): String? = when {
+    !oneLine -> detail
+    action == DetailAction.Download || action == DetailAction.SaveToDownloads -> figure
+    action == DetailAction.CancelDownload || action == DetailAction.RemoveFromHistory -> detail
+    else -> null
+}
+
+/**
+ * "Matched as ...", only when the match's name or year differs from what the file says, so a wrong
+ * match is seen and a right one is not repeated.
+ */
+internal fun matchedAsLine(meta: MetaInfo?, item: MediaItem, s: Messages): String? {
+    val match = meta ?: return null
+    val parsed = item.parsedName
+    val year = item.titleYear ?: parsed.year
+    val sameName = MetaMatch.normalise(match.title) == MetaMatch.normalise(parsed.title.ifBlank { item.title })
+    if (sameName && (match.year == null || year == null || match.year == year)) return null
+    return match.year?.let { s.detailMatchedAs(match.title, it.toString()) } ?: s.detailMatchedAsNoYear(match.title)
+}
+
+/**
  * The usual wording and icon for [action]. A platform overrides a line where it knows more, such
  * as which stage a queued download is at, by building that [DetailRow] itself.
  */
@@ -188,11 +216,11 @@ fun detailRow(
         DetailAction.AddToList -> DetailRow(action, s.listsAddTo, TmIcons.List, s.listsAddToDetail, onSelect = onSelect)
         DetailAction.RemoveFromHistory ->
             DetailRow(action, s.browseRemoveFromHistory, TmIcons.History, s.browseRemoveFromHistoryDetail, destructive = true, onSelect = onSelect)
-        DetailAction.Download -> DetailRow(action, s.gridDownload, TmIcons.Download, withFree(s.gridDownloadDetail), onSelect = onSelect)
+        DetailAction.Download -> DetailRow(action, s.gridDownload, TmIcons.Download, withFree(s.gridDownloadDetail), onSelect = onSelect, figure = free)
         DetailAction.DownloadNotAllowed ->
             DetailRow(action, s.gridDownload, TmIcons.Download, onSelect = {}, enabled = false, blocked = s.downloadsNotSavable)
         DetailAction.SaveToDownloads ->
-            DetailRow(action, s.gridSaveToDownloads, TmIcons.Download, withFree(s.gridSaveToDownloadsDetail), onSelect = onSelect)
+            DetailRow(action, s.gridSaveToDownloads, TmIcons.Download, withFree(s.gridSaveToDownloadsDetail), onSelect = onSelect, figure = free)
         DetailAction.InDownloads -> DetailRow(action, s.gridInDownloads, TmIcons.Download, s.gridInDownloadsDetail, onSelect = onSelect)
         DetailAction.RemoveDownload -> DetailRow(action, s.gridRemoveDownload, TmIcons.Delete, destructive = true, onSelect = onSelect)
         DetailAction.ResumeDownload -> DetailRow(action, s.commonResume, TmIcons.Download, onSelect = onSelect)
@@ -362,11 +390,10 @@ fun MediaDetailPanel(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { heading() },
                 )
-                // Where the name came from: the provider's match and what backed it, or the file.
-                if (metaEnabled == true) {
+                // A match under another name or year, so a wrong one is seen.
+                matchedAsLine(meta, item, s)?.takeIf { metaEnabled == true }?.let {
                     Text(
-                        meta?.let { m -> m.year?.let { s.detailMatchedAs(m.title, it.toString()) } ?: s.detailMatchedAsNoYear(m.title) }
-                            ?: s.detailFromFileName,
+                        it,
                         style = MaterialTheme.typography.labelSmall,
                         color = Tone.muted,
                         maxLines = 2,
@@ -393,18 +420,6 @@ fun MediaDetailPanel(
             val startOverRow = rows.firstOrNull { it.action == DetailAction.StartOver }
             ResumeLine(watched, finished, item.durationSec, onStartOver = startOverRow?.onSelect)
             PiecesMissingLine(item)
-        }
-
-        if (!item.canBeSaved) {
-            Text(
-                s.detailProtected,
-                style = MaterialTheme.typography.bodySmall,
-                color = Tone.muted,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(Corner.Small))
-                    .background(Tone.surfaceHigh)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            )
         }
 
         // One bright pill for Play or Resume, then every other action as a round button.
@@ -512,8 +527,6 @@ internal fun DetailFacts(
     large: Boolean = false,
     /** A long file name may run to more lines, breaking anywhere, rather than be cut at three (a wide page's About block). */
     wrapName: Boolean = false,
-    /** No badge row sits on this page (the phone's About block), so the file-name note has no tooltip to live in. */
-    noBadges: Boolean = false,
 ) {
     val factStyle = if (large) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall
     val interactions = remember { MutableInteractionSource() }
@@ -555,11 +568,6 @@ internal fun DetailFacts(
     }
     val synopsis = (overview?.takeIf { it.isNotBlank() } ?: com.tmplayer.data.MediaText.overviewOf(item))
         ?.takeIf { showSynopsis }
-    // Some of it read from the file name: the hollow badge's tooltip says so, which a remote cannot
-    // open and a page without badges does not have, so there the note is a closable line.
-    val fromName = (facts.videoCodec != null || facts.audio != null || facts.tracks.isNotEmpty()) &&
-        (noBadges || com.tmplayer.ui.components.deviceForm() == com.tmplayer.data.DeviceForm.Tv)
-
     Column(
         Modifier
             .fillMaxWidth()
@@ -604,9 +612,6 @@ internal fun DetailFacts(
                     )
                 }
             }
-        }
-        if (fromName) {
-            com.tmplayer.ui.components.DismissibleNote(com.tmplayer.data.CardIds.NOTE_FROM_NAME, s.detailFromNameNote, style = MaterialTheme.typography.labelSmall)
         }
         if (synopsis != null) {
             Spacer(Modifier.height(4.dp))

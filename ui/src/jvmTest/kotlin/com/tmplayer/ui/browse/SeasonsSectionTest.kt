@@ -1,5 +1,12 @@
 package com.tmplayer.ui.browse
 
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import com.tmplayer.ui.components.LocalToastHost
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -51,19 +58,30 @@ class SeasonsSectionTest {
     private val extras = MetaExtras(seasonList = listOf(MetaSeason(1, 3, "2020-01-01"), MetaSeason(2, 3, "2021-01-01")))
 
     @Before
-    fun nothingKnown() = KnownMedia.clear()
+    fun nothingKnown() {
+        // The toast's queue runs on Main, which a test has only when it says so.
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        KnownMedia.clear()
+    }
 
     @After
     fun putBack() {
         WholeSeries.search = telegram
         KnownMedia.clear()
+        Dispatchers.resetMain()
     }
 
     private fun page(items: List<MediaItem>) = MediaPage(items, MediaCursors(), endReached = true)
 
+    private val toasts = SnackbarHostState()
+
     private fun ComposeUiTest.open(item: MediaItem) {
         PageQueries.cache.remove { it == QueryKey.SeriesOf(item.id) }
-        setContent { TmMaterialTheme(dark = true) { SeasonsSection(item, meta = null, extras = extras, onOpenItem = {}) } }
+        setContent {
+            CompositionLocalProvider(LocalToastHost provides toasts) {
+                TmMaterialTheme(dark = true) { SeasonsSection(item, meta = null, extras = extras, onOpenItem = {}) }
+            }
+        }
     }
 
     private fun ComposeUiTest.untilText(text: String) =
@@ -82,9 +100,13 @@ class SeasonsSectionTest {
         onAllNodesWithText(L.detailNotInChat).assertCountEquals(0)
 
         answer.complete(page(copies + video(3, "Harbour.Lights.S02E01.mkv", 51)))
-        untilText(L.detailMissingCount(1))
-        onNodeWithText(L.detailInChatCount(2, 3)).assertExists()
-        onAllNodesWithText(L.detailMissingBadge).assertCountEquals(1)
+        untilText(L.detailInChatCount(2, 3))
+        // Told once, by the greyed row and the count: no box and no badge.
+        onAllNodesWithText(L.detailMissingCount(1)).assertCountEquals(0)
+        onAllNodesWithText(L.detailMissingBadge).assertCountEquals(0)
+        onAllNodesWithText(L.detailNotInChatHint).assertCountEquals(0)
+        onNode(hasStateDescription(L.detailNotInChat)).performClick()
+        waitUntil(timeoutMillis = 10_000) { toasts.currentSnackbarData?.visuals?.message == L.detailNotInChat }
     }
 
     @Test

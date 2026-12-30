@@ -267,17 +267,6 @@ fun WideDetailPanel(
             }
         }
         val actionsBlock: @Composable () -> Unit = {
-            if (!item.canBeSaved) {
-                Text(
-                    s.detailProtected,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Tone.muted,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(Corner.Small))
-                        .background(Tone.surfaceHigh)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-            }
             var moreOpen by remember { mutableStateOf(false) }
             val moreFocus = remember { FocusRequester() }
             // Not state: it is only read as the sheet opens.
@@ -316,7 +305,7 @@ fun WideDetailPanel(
                     title = headingOf(item, meta),
                     rows = dropped + bar.more,
                     onDismiss = { moreOpen = false },
-                    fileDetails = { DetailFacts(item, facts, s, overview = null, showSynopsis = false, noBadges = true) },
+                    fileDetails = { DetailFacts(item, facts, s, overview = null, showSynopsis = false) },
                 )
             }
             trailers.unopened?.let { TrailerQr(it, Modifier.padding(vertical = 4.dp)) }
@@ -438,12 +427,8 @@ fun WideDetailPanel(
                 posterWhy?.takeIf { meta == null }?.let { PosterWhyLine(it, onTurnOn = { online?.setEnabled(true) }, onFix = fixMatchOf(rows)) }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     meta?.let { MetaCredit(it) }
-                    if (lookupsOn) {
-                        Text(
-                            meta?.let { m -> m.year?.let { s.detailMatchedAs(m.title, it.toString()) } ?: s.detailMatchedAsNoYear(m.title) } ?: s.detailFromFileName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Tone.muted,
-                        )
+                    matchedAsLine(meta, item, s)?.takeIf { lookupsOn }?.let {
+                        Text(it, style = MaterialTheme.typography.labelMedium, color = Tone.muted)
                     }
                 }
             }

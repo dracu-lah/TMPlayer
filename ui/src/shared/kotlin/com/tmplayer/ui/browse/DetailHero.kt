@@ -940,6 +940,8 @@ internal fun DetailMoreSheet(
     rows: List<DetailRow>,
     onDismiss: () -> Unit,
     fileDetails: (@Composable () -> Unit)? = null,
+    /** A phone's list: one line a row ([heldDetail]). */
+    oneLine: Boolean = deviceForm() == DeviceForm.Phone,
 ) {
     val s = LocalStrings.current
     val sheet = LocalSheetHost.current?.takeIf { isTouch() }
@@ -1016,7 +1018,8 @@ internal fun DetailMoreSheet(
                         modifier = if (index == 0) Modifier.focusRequester(firstLine) else Modifier,
                         label = row.label,
                         icon = row.roundIcon,
-                        detail = row.detail,
+                        detail = row.blocked ?: heldDetail(row.action, row.detail, oneLine, row.figure),
+                        spoken = row.blocked ?: row.detail,
                         destructive = row.destructive,
                         enabled = row.enabled,
                         on = row.on,
@@ -1077,6 +1080,8 @@ private fun DetailMoreLine(
     label: String,
     icon: ImageVector,
     detail: String?,
+    /** What a screen reader hears, the whole line where [detail] is cut for the eye. */
+    spoken: String? = detail,
     destructive: Boolean,
     enabled: Boolean,
     on: Boolean,
@@ -1115,7 +1120,7 @@ private fun DetailMoreLine(
                 onClick = onClick,
             )
             .semantics {
-                contentDescription = listOfNotNull(label, detail).joinToString(". ")
+                contentDescription = listOfNotNull(label, spoken).joinToString(". ")
                 if (on) selected = true
                 if (!enabled) disabled()
             }
