@@ -364,6 +364,9 @@ if (flags.has('dolby')) messages.get(clips.id)!.push(msg(clips, 'Dolby Five.mp4'
 if (flags.has('crosscopies')) messages.get(quiet.id)!.push(msg(quiet, 'Big.Buck.Bunny.2008.480p.DVDRip.x264.mkv', { file: 'h264-aac.mkv' }))
 
 const dialogs: Peer[] = [me, clips, shows, locked, quiet, copies]
+// `archived`: a small group with one video, which only its own search finds (searchGlobal leaves it out).
+const ARCHIVED = -5000
+if (flags.has('archived')) messages.set(ARCHIVED, [msg(peer(ARCHIVED, 'Group 0', 'chat'), 'Cellar Notes.mp4', { file: 'h264-aac.mp4', video: true })])
 if (!flags.has('huge')) for (let i = 0; i < 1500; i++) dialogs.push(peer(-5000 - i, `Group ${i}`, 'chat'))
 dialogs.push(lighthouse)
 
@@ -711,7 +714,7 @@ export class TelegramClient {
         const words = fold(p.query ?? '').split(/\s+/).filter(Boolean)
         if (flags.has('taggedslow') && words.some((w) => w.includes('lanterns'))) await delay(2500)
         const all = (messages.get(p.chatId) ?? [])
-            .filter((m) => filterOf(m) === p.filter!._ && (!p.threadId || m.topic === p.threadId) && words.every((w) => fold(`${m.media.fileName ?? ''} ${m.text}`).includes(w)))
+            .filter((m) => (!p.filter || p.filter._ === 'inputMessagesFilterEmpty' || filterOf(m) === p.filter._) && (!p.threadId || m.topic === p.threadId) && words.every((w) => fold(`${m.media.fileName ?? ''} ${m.text}`).includes(w)))
             .sort((a, b) => b.id - a.id)
         const from = p.offset ?? 0
         const page = Object.assign(all.slice(from, from + p.limit), { total: all.length, next: from + p.limit < all.length ? from + p.limit : undefined })
@@ -732,12 +735,15 @@ export class TelegramClient {
         if (flags.has('recentfails') && globalFailsLeft-- > 0) throw rpcError('INTERNAL_SERVER_ERROR', 500)
         // `crowded`: more was found than a page holds, and the chosen chats' videos are past it.
         if (flags.has('crowded') && p.query) return Object.assign([], { total: 5000, next: undefined })
+        // `slowacross`: the search across chats takes longer than one chat is given. `inexact`: it says it sent all it found, and did not.
+        if (flags.has('slowacross') && p.query) await delay(7000)
+        if (flags.has('inexact') && p.query) return Object.assign([], { total: 0, next: undefined })
         const wantVideo = p.filter._ === 'inputMessagesFilterVideo'
         const q = p.query?.toLowerCase() ?? ''
         // With words, as a chat's own search matches: every word, in the file name or the caption.
         const words = fold(q).split(/\s+/).filter(Boolean)
-        const all = [...messages.values()]
-            .flat()
+        const all = [...messages.entries()]
+            .flatMap(([id, list]) => (flags.has('archived') && id === ARCHIVED ? [] : list))
             .filter((m) => (words.length ? filterOf(m) === p.filter._ && words.every((w) => fold(`${m.media.fileName ?? ''} ${m.text}`).includes(w)) : m.isVideo === wantVideo))
             .sort((a, b) => b.date.getTime() - a.date.getTime())
         // The scale test's videos follow the small chats', all older: a page is cut across both.

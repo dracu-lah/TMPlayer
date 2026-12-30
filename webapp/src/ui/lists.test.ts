@@ -112,19 +112,34 @@ test('the Home switch and garbage from the store', () => {
     assert.equal(readLists(huge, NOW).lines.length, 5_000)
 })
 
-test('Undo puts a removed line back in its place, and no merge takes it off again', () => {
+const order = (d: ListsDoc) => visible(d)[0].lines.map((l) => l.item.messageId)
+
+function three(): [ListsDoc, string] {
     const [base, [id]] = made('L')
     let full = base
     for (const n of [1, 2, 3]) full = add(full, id, { item: item(1, n) }, NOW + n)[0]
-    const line = full.lines[1]
+    return [full, id]
+}
+
+test('Undo before a sync brings the line back with its own time and touches no other', () => {
+    const [full, id] = three()
     const off = removeLines(full, id, new Set(['1:2']), NOW + 10)
-    const back = restoreLines(off, [line], NOW + 20, NOW + 30)
-    const order = (d: ListsDoc) => visible(d)[0].lines.map((l) => l.item.messageId)
+    const back = restoreLines(off, [full.lines[1]], 0)
     assert.deepEqual(order(back), [1, 2, 3])
-    assert.deepEqual(back.removed, [])
-    // Merged with the copies that still hold the removal, or the old times.
-    assert.deepEqual(order(merge(back, off, NOW + 40)), [1, 2, 3])
-    assert.deepEqual(order(merge(off, back, NOW + 40)), [1, 2, 3])
-    assert.deepEqual(order(merge(back, full, NOW + 40)), [1, 2, 3])
-    assert.deepEqual(restoreLines(deleteList(off, id, NOW + 11), [line], 0, NOW + 30).lines, [])
+    assert.deepEqual(back.lines.map((l) => l.at).sort(), full.lines.map((l) => l.at).sort())
+    // A second device took the third line off meanwhile: it stays off.
+    const other = removeLines(full, id, new Set(['1:3']), NOW + 15)
+    assert.deepEqual(order(merge(back, other, NOW + 40)), [1, 2])
+})
+
+test('Undo after a sync outdates the removal, keeps the place, and moves no line that is already later', () => {
+    const [full, id] = three()
+    const off = removeLines(full, id, new Set(['1:2']), NOW + 10)
+    const later = add(off, id, { item: item(1, 4) }, NOW + 500)[0]
+    const back = restoreLines(later, [full.lines[1]], NOW + 20)
+    assert.deepEqual(order(back), [1, 2, 3, 4])
+    assert.equal(back.lines.find((l) => l.item.messageId === 4)!.at, NOW + 500)
+    assert.equal(back.lines.find((l) => l.item.messageId === 1)!.at, NOW + 1)
+    assert.deepEqual(order(merge(back, off, NOW + 600)), [1, 2, 3, 4])
+    assert.deepEqual(restoreLines(deleteList(off, id, NOW + 11), [full.lines[1]], 0).lines, [])
 })

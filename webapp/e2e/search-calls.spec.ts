@@ -61,24 +61,29 @@ for (const n of [0, 5, 8, 30, 100]) {
         const back = searches(await workerCalls(page)) - before
         const background = typed.slice(opened.length).filter((c) => !/^search(Messages|Global) /.test(c))
         console.log(`CALLS chats=${n || 'all'} open=${searches(opened)} typed=${searches(typed) - searches(opened)} back=${back} other=${JSON.stringify(background.slice(0, 12))} otherN=${background.length}`)
-        // A word Telegram answers in full across the account needs a handful of requests however many chats are ticked; Back asks nothing.
-        expect(searches(typed) - searches(opened)).toBeLessThanOrEqual(15)
+        // The search across the account, one request for each ticked chat it showed nothing of (30 at most), and its release spellings.
+        expect(searches(typed) - searches(opened)).toBeLessThanOrEqual(n ? 3 + Math.min(n, 30) + 8 : 8)
         expect(back).toBe(0)
     })
 }
 
-// Telegram's search across the account may stop before a small chat's old video: that chat is then asked by itself.
-for (const [name, flags] of [['whole', []], ['more than a page', ['crowded']]] as const) {
-    test(`a small group's video is found when the search across chats is ${name}`, async ({ page, context }) => {
-        if (flags.length) await fakeCase(context, ...flags)
+// What the search across the account leaves out, and each chat's own search finds.
+for (const [name, flag, words, title] of [
+    ['has more than a page', 'crowded', 'native clip', 'Native Clip'],
+    ['says it sent all and did not', 'inexact', 'native clip', 'Native Clip'],
+    ['does not list an archived group', 'archived', 'cellar notes', 'Cellar Notes'],
+    ['takes longer than a chat is given', 'slowacross', 'native clip', 'Native Clip'],
+] as const) {
+    test(`a ticked chat's video is found when the search across chats ${name}`, async ({ page, context }) => {
+        test.slow()
+        await fakeCase(context, flag)
         await noSizeFloor(page)
         await chosen(page, 8)
         await page.goto('/search')
-        await page.getByRole('searchbox').fill('native clip')
-        await expect(page.locator('.card').filter({ hasText: 'Native Clip' }).first()).toBeVisible()
-        await quiet(page)
-        const calls = await workerCalls(page)
-        expect(calls.some((c) => c.startsWith('searchMessages -1001 '))).toBe(flags.length > 0)
+        await page.getByRole('searchbox').fill(words)
+        await expect(page.locator('.card').filter({ hasText: title }).first()).toBeVisible({ timeout: 30_000 })
+        // No chat is said to have been too slow.
+        await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
     })
 }
 
