@@ -547,6 +547,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     if (OnlineSubtitles.current?.picks?.recall(keys) != null) null else filePicks.recall(keys)
                 } ?: return@launch
                 if (isFinishing || isDestroyed || player == null) return@launch
+                // One a download brought, never picked: only where the viewer's subtitle settings ask for it.
+                if (pick.auto) {
+                    val playing = player?.currentTracks ?: return@launch
+                    val audio = tracksOfType(playing, C.TRACK_TYPE_AUDIO)
+                        .firstOrNull { (group, index) -> group.isTrackSelected(index) }
+                        ?.let { (group, index) -> group.getTrackFormat(index).language }
+                    val texts = tracksOfType(playing, C.TRACK_TYPE_TEXT).map { (group, index) -> group.getTrackFormat(index).language }
+                    if (!com.tmplayer.data.DownloadSubtitles.applies(trackPlan.subtitles, audio, texts, pick.name)) return@launch
+                }
                 suggestHandled = true
                 pickRestored = true
                 if (pick.chat == null) {
