@@ -331,3 +331,31 @@ test("an ask's other names are part of what the session keys it by, and are aske
     assert.deepEqual(otherAsks(captioned).map(query), ['k=film&t=Nome+Longo&y=2009'])
     assert.deepEqual(otherAsks({ ...captioned, picked: true }), [])
 })
+
+test('another name is asked only with a year or a video of a minute or more, and its failure leaves the first answer', async () => {
+    const src = readFileSync(new URL('./posters.ts', import.meta.url), 'utf8')
+    const cut = src
+        .slice(0, src.indexOf('let imageActive'))
+        .replace(/^import .*$/gm, '')
+        .replace(/^export /gm, '')
+    const asked: string[] = []
+    const fetch = async (url: string) => {
+        asked.push(url)
+        if (url.includes('Nome+Longo')) return new Response('', { status: 500 })
+        return new Response('{"match":false}')
+    }
+    const js = `${stripTypeScriptTypes(cut)}\nreturn { askOf, answer, otherAsks, unsettledPosterUrls, query };`
+    const settings = () => ({ posters: true })
+    const { askOf, answer, otherAsks, unsettledPosterUrls, query } = new Function('fetch', 'settings', 'noMatchOf', 'pickOf', 'touch', 'fresh', 'storable', 'POSTERS', js)(
+        fetch, settings, () => false, () => null, () => {}, () => false, () => true, 'p',
+    ) as { askOf: (item: any) => any; answer: (ask: any) => Promise<any>; otherAsks: (ask: any) => any[]; unsettledPosterUrls: Set<string>; query: (ask: any) => string }
+
+    const poster = { title: 'Saga', year: 2009, kind: 'film', tmdbId: null, imdbId: null, series: false, anime: false, languages: [], hints: [], episode: null, others: [{ title: 'Nome Longo', year: null }] }
+    const item = { chatId: 1, messageId: 1, title: 'Saga.mkv', duration: 45, poster }
+    assert.deepEqual(otherAsks(askOf(item)), [], 'a short clip and no year')
+    const long = askOf({ ...item, duration: 6000 })
+    assert.deepEqual(otherAsks(long).map(query), ['k=film&t=Nome+Longo&d=100'])
+    assert.deepEqual(await answer(long), { match: false })
+    assert.equal(asked.length, 2)
+    assert.equal(unsettledPosterUrls.has(`/tmdb/poster?${query(long)}`), true, 'the session asks again')
+})

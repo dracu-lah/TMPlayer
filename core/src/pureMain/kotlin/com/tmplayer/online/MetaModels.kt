@@ -91,6 +91,8 @@ data class MetaQuery(
      * search of TMDB's films in the viewer's language, and nothing else.
      */
     val fallbackOnly: Boolean = false,
+    /** The video's length for [others] alone, so [title] is asked and kept as it was ([withLength]). */
+    val lengthSec: Int = 0,
 ) {
     internal data class ResolveContext(
         val fileName: String,
@@ -155,9 +157,19 @@ data class MetaQuery(
             kind = MetaKind.Film,
             languages = languages,
             hints = hints,
-            durationSec = durationSec,
+            durationSec = maxOf(durationSec, lengthSec),
             fallbackOnly = true,
         )
+    }
+
+    /**
+     * This question knowing the video is [seconds] long, which only its other names use: one with no
+     * year is asked, and taken, where the length fits the provider's runtime and not otherwise.
+     */
+    fun withLength(seconds: Int): MetaQuery = when {
+        fallbackOnly -> copy(durationSec = seconds).carrying()
+        others.isNotEmpty() -> copy(lengthSec = seconds).carrying()
+        else -> this
     }
 
     /** The same question for the show alone, which is all a tile needs. */

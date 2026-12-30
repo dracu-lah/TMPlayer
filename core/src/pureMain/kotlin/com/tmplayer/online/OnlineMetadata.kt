@@ -584,6 +584,9 @@ class OnlineMetadata(
         if (query.resolveContext?.edgeOnly == true) {
             return resolveEdgeFallback(query, lang, noLocalTmdbKey = !tmdbUsable(store.now), hadDeterministicProviders = false)
         }
+        // Another name is taken on a year or a fitting length, never on a title alone: with neither
+        // there is nothing to ask ([MetaQuery.usesDuration] has [pickVerified] check the length).
+        if (query.fallbackOnly && query.year == null && !query.usesDuration) return MetaResult.NoMatch to true
         var networkBlocked = false
         var noLocalTmdbKey = false
         val order = when {

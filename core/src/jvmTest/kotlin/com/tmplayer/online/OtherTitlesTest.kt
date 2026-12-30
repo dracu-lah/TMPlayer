@@ -98,6 +98,7 @@ class OtherTitlesTest {
             requests += request.url
             val body = when {
                 "search/movie" in request.url && "query=A+Saga+Nome&" in request.url -> saga
+                "/movie/77" in request.url -> """{"id":77,"title":"A Saga Nome","release_date":"2009-04-10","runtime":100}"""
                 "search/" in request.url -> """{"results":[]}"""
                 else -> return@HttpTransport HttpResponse(404, body = "{}".encodeToByteArray())
             }
@@ -115,7 +116,7 @@ class OtherTitlesTest {
     @Test
     fun theStrippedNameIsFoundAfterTheNameAndBothAnswersAreKept() = runBlocking {
         val online = metadata()
-        val query = MetaQuery.of("01-05 A Saga Nome.mkv")!!
+        val query = MetaQuery.of("01-05 A Saga Nome.mkv")!!.withLength(LONG)
         assertNull(online.peek(query))
         assertEquals("A Saga Nome", (online.lookup(query) as MetaResult.Found).info.title)
         assertEquals(1, searches("A Saga Nome"))
@@ -129,7 +130,7 @@ class OtherTitlesTest {
     @Test
     fun aMissIsKeptTooAndCostsOneSearchForEachOtherTitle() = runBlocking {
         val online = metadata()
-        val query = MetaQuery.of("01 - Nothing Here.mkv", "Also Nothing")!!
+        val query = MetaQuery.of("01 - Nothing Here.mkv", "Also Nothing")!!.withLength(LONG)
         assertEquals(MetaResult.NoMatch, online.lookup(query))
         assertEquals(1, searches("Also Nothing"))
         assertEquals(1, searches("Nothing Here"))
@@ -137,5 +138,32 @@ class OtherTitlesTest {
         val before = requests.size
         assertEquals(MetaResult.NoMatch, online.lookup(query))
         assertEquals(before, requests.size)
+    }
+
+    @Test
+    fun aRetryNeedsAYearOrAFittingLength() = runBlocking {
+        val online = metadata()
+        for (length in listOf(0, 45)) {
+            for (query in listOf(MetaQuery.of("01.mkv", "A Saga Nome")!!, MetaQuery.of("01 - A Saga Nome.mkv")!!)) {
+                val found = online.lookup(query.withLength(length))
+                assertEquals("$length ${query.title}", MetaResult.NoMatch, found)
+            }
+        }
+        // The other length is another film's.
+        assertEquals(MetaResult.NoMatch, online.lookup(MetaQuery.of("02.mkv", "A Saga Nome")!!.withLength(1_200)))
+    }
+
+    @Test
+    fun aLongVideoOfACollectionMatchesByItsCaptionAndLength() = runBlocking {
+        val online = metadata()
+        for (query in listOf(MetaQuery.of("01.mkv", "A Saga Nome")!!, MetaQuery.of("01 - Nothing Here.mkv", "A Saga Nome")!!)) {
+            val found = online.lookup(query.withLength(LONG))
+            assertEquals(query.title, "A Saga Nome", (found as? MetaResult.Found)?.info?.title)
+        }
+    }
+
+    private companion object {
+        /** 100 minutes, the runtime the fake provider gives. */
+        const val LONG = 6_000
     }
 }

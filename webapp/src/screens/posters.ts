@@ -59,7 +59,8 @@ interface ResolveMeta {
     resolveOnly: boolean
 }
 
-type DatedAsk = PickedAsk & { durationMin?: number; resolveSig?: string }
+/** `long`: the video is a minute or more, the least its length can back another name with (MetaQuery.usesDuration). */
+type DatedAsk = PickedAsk & { durationMin?: number; long?: boolean; resolveSig?: string }
 
 const withDuration = new WeakMap<PosterAsk, Map<number, DatedAsk>>()
 const resolveMetaByAsk = new WeakMap<PosterAsk, ResolveMeta>()
@@ -380,7 +381,9 @@ export function askOf(item: AskableItem): PickedAsk | null {
     const poster = item.poster
     if (!poster) return buildFallbackAsk(item)
     let out: DatedAsk = poster
-    if (!poster.year && !poster.series && !poster.tmdbId && !poster.imdbId) {
+    const long = (item.duration ?? 0) >= 60
+    const yearless = !poster.year || (long && !!poster.others?.some((o) => !o.year))
+    if (yearless && !poster.series && !poster.tmdbId && !poster.imdbId) {
         const durationMin = durationMinutes(item.duration)
         if (durationMin) {
             let byMin = withDuration.get(poster)
@@ -388,10 +391,12 @@ export function askOf(item: AskableItem): PickedAsk | null {
                 byMin = new Map()
                 withDuration.set(poster, byMin)
             }
-            let wrapped = byMin.get(durationMin)
+            // 45 seconds and 60 are both one minute: only the second may ask by length alone.
+            const at = long ? durationMin : -durationMin
+            let wrapped = byMin.get(at)
             if (!wrapped) {
-                wrapped = { ...poster, durationMin }
-                byMin.set(durationMin, wrapped)
+                wrapped = { ...poster, durationMin, long }
+                byMin.set(at, wrapped)
             }
             out = wrapped
         }
@@ -441,13 +446,16 @@ function query(a: DatedAsk): string {
  */
 function sharedKey(a: DatedAsk): string {
     const q = query(a)
-    return a.others?.length ? `${q}|${JSON.stringify(a.others)}` : q
+    return a.others?.length ? `${q}|${JSON.stringify(a.others)}${a.long ? '|l' : ''}` : q
 }
 
-/** The ask's other names (MetaQuery.others) as asks of their own: a film each, asked only after a miss. */
+/**
+ * The ask's other names (MetaQuery.others) as asks of their own: a film each, asked only after a miss, and only
+ * with a year or a length to back it, never on a title alone.
+ */
 function otherAsks(a: DatedAsk): DatedAsk[] {
     if (a.picked || a.tmdbId || a.resolveSig) return []
-    return (a.others ?? []).map((o) => ({
+    return (a.others ?? []).filter((o) => o.year || a.long).map((o) => ({
         title: o.title,
         year: o.year ?? null,
         kind: 'film',
@@ -822,8 +830,14 @@ async function firstMatch(a: DatedAsk, url: string): Promise<Answer> {
     const first = await fetchPosterAnswer(a, url)
     if (first.match || unsettledPosterUrls.has(url)) return first
     for (const other of otherAsks(a)) {
-        const found = await fetchPosterAnswer(other, `/tmdb/poster?${query(other)}`, true)
-        if (found.match) return found
+        try {
+            const found = await fetchPosterAnswer(other, `/tmdb/poster?${query(other)}`, true)
+            if (found.match) return found
+        } catch {
+            // The first answer was a clean miss and stands; unsettled, so this session asks again.
+            unsettledPosterUrls.add(url)
+            break
+        }
     }
     return first
 }
