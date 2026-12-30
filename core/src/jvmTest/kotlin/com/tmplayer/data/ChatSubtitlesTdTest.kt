@@ -101,6 +101,20 @@ class ChatSubtitlesTdTest {
         assertEquals(ChatSubtitleFound.Unavailable, ChatSubtitleFinder(hanging, kids = { null }, timeoutMs = 50).find(1, video, "Film.mkv"))
     }
 
+    @Test
+    fun aRememberedChatFileIsLookedUpAgainAndIsQuietWhenItIsNotThere() = runBlocking<Unit> {
+        val wanted = doc(101, "Film.es.zip")
+        val file = com.tmplayer.online.FileSubtitlePicks.ChatFile(1, wanted.messageId)
+        val hit = ChatSubtitleLoad.again(FakeCalls(listOf(doc(100, "other.srt"), wanted)), file, kids = { null })!!
+        assertEquals("es", hit.language)
+        assertTrue(hit.archive)
+        assertEquals(null, ChatSubtitleLoad.again(FakeCalls(listOf(doc(100, "other.srt"))), file, kids = { null }))
+        assertEquals(null, ChatSubtitleLoad.again(FakeCalls(answer = ChatSubtitleDocs.Failed("offline")), file, kids = { null }))
+        val locked = FakeCalls(listOf(wanted))
+        assertEquals(null, ChatSubtitleLoad.again(locked, file, kids = { setOf(5L) }))
+        assertEquals(0, locked.searches)
+    }
+
     // ---- reading a fetched file ---------------------------------------------------------------
 
     private val srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n\n"

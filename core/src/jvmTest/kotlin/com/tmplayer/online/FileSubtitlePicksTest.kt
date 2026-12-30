@@ -34,7 +34,7 @@ class FileSubtitlePicksTest {
         val again = FileSubtitlePicks(stateFile).recall(keys)
         assertNotNull(again)
         assertEquals("Night Sky.es.srt", again!!.name)
-        assertEquals(srt, again.kept.readText())
+        assertEquals(srt, again.kept!!.readText())
     }
 
     @Test
@@ -99,6 +99,52 @@ class FileSubtitlePicksTest {
         val read = FileSubtitlePicks(stateFile)
         assertNull(read.recall(listOf("msg:1:1")))
         assertNull(read.recall(listOf("msg:1:2")))
+    }
+
+    @Test
+    fun aChatPickKeepsWhereItWasPostedAndACopyOnlyWhereSavingIsAllowed() {
+        val file = FileSubtitlePicks.ChatFile(-100L, 55L)
+        assertTrue(picks.rememberChat(listOf("msg:1:1"), "Night Sky.es.zip", file, source()))
+        assertTrue(picks.rememberChat(listOf("msg:1:2"), "Night Sky.fr.srt", file, null))
+        val again = FileSubtitlePicks(stateFile)
+        val copied = again.recall(listOf("msg:1:1"))!!
+        assertEquals(file, copied.chat)
+        assertEquals("Night Sky.es.zip", copied.name)
+        assertEquals(srt, copied.kept!!.readText())
+        val restricted = again.recall(listOf("msg:1:2"))!!
+        assertEquals(file, restricted.chat)
+        assertNull(restricted.kept)
+        assertEquals(1, File(dir, "picked-files").listFiles()!!.size)
+    }
+
+    @Test
+    fun aChatPickBelongsToTheProfileThatMadeIt() {
+        var profile = "a"
+        val mine = FileSubtitlePicks(stateFile, owner = { profile })
+        mine.rememberChat(listOf("msg:1:1"), "a.srt", FileSubtitlePicks.ChatFile(1, 2), source())
+        profile = "b"
+        assertNull(mine.recall(listOf("msg:1:1")))
+        profile = "a"
+        assertNotNull(mine.recall(listOf("msg:1:1")))
+    }
+
+    @Test
+    fun dataWrittenBeforeChatPicksStillLoads() {
+        File(dir, "picked-files").mkdirs()
+        File(dir, "picked-files/abc.srt").writeText(srt)
+        stateFile.writeText("""{"v":1,"picks":[{"key":"msg:1:1","at":1,"name":"Old.srt","kept":"abc.srt"}]}""")
+        val pick = picks.recall(listOf("msg:1:1"))!!
+        assertEquals("Old.srt", pick.name)
+        assertNull(pick.chat)
+    }
+
+    @Test
+    fun aChatPickWithWrongTypesIsNoPick() {
+        stateFile.writeText("""{"v":1,"picks":[{"key":"msg:1:1","name":"x","chat":"y","message":{}},{"key":"msg:1:2","chat":5,"message":6}]}""")
+        val read = FileSubtitlePicks(stateFile)
+        assertNull(read.recall(listOf("msg:1:1")))
+        assertNull(read.recall(listOf("msg:1:2")))
+        assertFalse(read.rememberChat(listOf("msg:1:1"), "a.srt", FileSubtitlePicks.ChatFile(0, 1), null))
     }
 
     @Test
