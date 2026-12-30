@@ -24,6 +24,17 @@ test('a shared link in the address opens its video, at the time it names', async
     await expect(page.getByRole('button', { name: /0:05/ }).first()).toBeVisible()
 })
 
+test('the link\'s time holds for one Play, not for every return to the page', async ({ page }) => {
+    const id = await firstId(page)
+    await page.goto(`/open?url=${encodeURIComponent(`https://t.me/linkroom/${id}?t=5`)}`)
+    await expect(page).toHaveURL(new RegExp(`/video/${ROOM}/${id}$`))
+    await page.getByRole('button', { name: /0:05/ }).first().click()
+    await expect(page.locator('video')).toBeAttached()
+    await page.goBack()
+    await expect(page).toHaveURL(new RegExp(`/video/${ROOM}/${id}$`))
+    expect(await page.evaluate(() => history.state?.linkStart)).toBeUndefined()
+})
+
 test('the private form of a link, a post that is gone and a look-alike host', async ({ page }) => {
     const id = await firstId(page)
     await page.goto(`/open?url=${encodeURIComponent(`https://t.me/c/1234567890/${id}`)}`)

@@ -251,6 +251,11 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
     const play = (from?: 'start') => {
         if (from === 'start') dropResume(item.chatId, item.messageId)
         armStart(item.chatId, item.messageId, from === 'start' ? 0 : linkStart)
+        // The link's time is for this press: the page's entry drops it, so coming back resumes as ever.
+        if (linkStart > 0) {
+            const { linkStart: _, ...state } = history.state ?? {}
+            history.replaceState(state, '')
+        }
         navigate(watchPath(item), { state: { video: item } })
     }
     const minutesLeft = () => {
