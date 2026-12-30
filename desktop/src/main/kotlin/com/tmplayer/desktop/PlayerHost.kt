@@ -16,6 +16,8 @@ import com.tmplayer.desktop.os.KeepAwake
 import com.tmplayer.desktop.os.MediaKeyEcho
 import com.tmplayer.desktop.os.MediaSession
 import com.tmplayer.desktop.os.MediaSessionCallbacks
+import com.tmplayer.desktop.os.SleepWatch
+import com.tmplayer.desktop.os.pauseWhenAway
 import com.tmplayer.desktop.os.WindowsTimer
 import com.tmplayer.desktop.player.EpisodeControls
 import com.tmplayer.desktop.player.PlaybackEngine
@@ -120,6 +122,12 @@ fun PlayerHost(
             timer.close()
             session.release()
         }
+    }
+
+    // Sleep and the screen locking pause the video; nothing starts it again on the way back.
+    DisposableEffect(Unit) {
+        val watch = SleepWatch.start { event -> SwingUtilities.invokeLater { engine?.let { pauseWhenAway(event, it) } } }
+        onDispose { watch.close() }
     }
 
     // Before a profile switch, a sign out or Remove all accounts (HX88): the player closes, which
