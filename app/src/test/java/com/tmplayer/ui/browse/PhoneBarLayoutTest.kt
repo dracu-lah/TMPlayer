@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.test.assertIsSelected
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
@@ -195,6 +196,18 @@ class PhoneBarLayoutTest {
     fun `a phone on its side, the rail`() {
         show()
         checkEven("bar-800-land.png")
+    }
+
+    /** The rail has no room for the longest word past the default font: the names go on purpose, not what they say. */
+    @Test
+    @Config(sdk = [35], qualifiers = "w800dp-h360dp-land-night-xhdpi")
+    fun `the rail at 1_3 times the font still names each button and marks the chosen one`() {
+        show(fontScale = 1.3f)
+        listOf(L.browseTabHome, L.browseTabChats, L.commonSearch, L.navDownloads).forEach {
+            rule.onNode(hasContentDescription(it)).assertExists()
+        }
+        rule.onNode(hasContentDescription(L.browseTabHome)).assertIsSelected()
+        checkEven("bar-800-land-font1.3.png")
     }
 
     @Test
