@@ -6,7 +6,8 @@
 # is answered by the service worker, whose response carries none of these headers.
 #
 # The full policy is Report-Only for now: the browser logs what it would block and blocks nothing.
-# Before it is enforced: the five inline scripts in index.html are allowed by hash (recompute them
+# Before it is enforced: the five inline scripts in index.html and
+# check.html are allowed by hash (recompute them
 # when one changes, or the browser reports it), and the too-old check's `new Function` needs
 # 'unsafe-eval' or another test, else every browser is told it is too old. connect-src keeps https:
 # because subtitle add-ons are any host the viewer adds.
@@ -17,7 +18,7 @@
   Cache-Control: public, max-age=0, must-revalidate
   X-Frame-Options: DENY
   Content-Security-Policy: frame-ancestors 'none'
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-LWp07iv1SOQ7Lp5Rfa/ke5XAmF6W5HJ2O53PBjo/6rY=' 'sha256-VfEStJ2bvZigx2n2j01Uem0hKH+PdE8/EW0F4kGDtvo=' 'sha256-aFkpNwQGZkWU3qcfRErgfMIHhlgbcSh48ltdsJFDzLc=' 'sha256-mggBY/9HD+iZFAvDIeUpWYqeqzbd8XbElHhTFdnoTjY=' 'sha256-thteDI4xdyoIlSherDVqnp46PoesWT75aLuuVh+roX0=' 'sha256-TqhCz1e3ddJJ+QnsQm2u/KEJFKgSf3+DbP/Q40MyH3M=' 'sha256-7QVuVI9IG0Q62FKj99hM0H70CXMDBqix1h5hObNSCrM=' 'sha256-BgPDviF4DjY82+zSDJiScPSihmoGEKGkPdFPX3k5cQY=' 'sha256-CXrM2sivO/n2B1Xpv7cDiCz9ye7RQmp+APZBbjsDy6s='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob: data: https: wss://*.web.telegram.org; frame-src 'self' https://www.youtube-nocookie.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-LWp07iv1SOQ7Lp5Rfa/ke5XAmF6W5HJ2O53PBjo/6rY=' 'sha256-VfEStJ2bvZigx2n2j01Uem0hKH+PdE8/EW0F4kGDtvo=' 'sha256-aFkpNwQGZkWU3qcfRErgfMIHhlgbcSh48ltdsJFDzLc=' 'sha256-mggBY/9HD+iZFAvDIeUpWYqeqzbd8XbElHhTFdnoTjY=' 'sha256-thteDI4xdyoIlSherDVqnp46PoesWT75aLuuVh+roX0=' 'sha256-TqhCz1e3ddJJ+QnsQm2u/KEJFKgSf3+DbP/Q40MyH3M=' 'sha256-7QVuVI9IG0Q62FKj99hM0H70CXMDBqix1h5hObNSCrM=' 'sha256-BgPDviF4DjY82+zSDJiScPSihmoGEKGkPdFPX3k5cQY=' 'sha256-CXrM2sivO/n2B1Xpv7cDiCz9ye7RQmp+APZBbjsDy6s=' 'sha256-s4rLld0+k4hF1T06kS40tR5dmuZwowfMzj5iU6QAzpg='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob: data: https: wss://*.web.telegram.org; frame-src 'self' https://www.youtube-nocookie.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /assets/*
   ! Cache-Control
@@ -32,6 +33,11 @@
 /libav/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
+
+# The start check's copy (webapp.yml) is a page, not one of libav's files: never kept for a year.
+/libav/check*
+  ! Cache-Control
+  Cache-Control: no-cache
 
 /sw.js
   ! Cache-Control

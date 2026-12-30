@@ -44,6 +44,16 @@ test('a wasm global that crosses the module', () => {
     assert.deepEqual(wasmFaults(module.slice(0, 8)), [])
 })
 
+test('a call_indirect written for reference types, which Chromium 91 to 95 refuses', () => {
+    // () -> (), one table, one function: i32.const 0, call_indirect type 0 of table [table].
+    const module = (table: number[]) => {
+        const body = [0, 0x41, 0, 0x11, 0, ...table, 0x0b]
+        return new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 0x60, 0, 0, 3, 2, 1, 0, 4, 4, 1, 0x70, 0, 1, 10, body.length + 2, 1, body.length, ...body])
+    }
+    assert.deepEqual(wasmFaults(module([0])), [])
+    assert.equal(wasmFaults(module([0x80, 0x80, 0x80, 0x80, 0])).length, 1)
+})
+
 test('the worker in public/, which no build step lowers', () => {
     assert.deepEqual(oldEngineFaults(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8')), [])
 })

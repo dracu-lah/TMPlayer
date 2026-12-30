@@ -55,7 +55,11 @@ function syntaxFault(node, source) {
  */
 export function wasmFaults(bytes) {
     const module = new WebAssembly.Module(bytes)
-    return [...WebAssembly.Module.imports(module), ...WebAssembly.Module.exports(module)].filter((e) => e.kind === 'global').map((e) => `wasm global "${e.name}" crosses the module`)
+    const out = [...WebAssembly.Module.imports(module), ...WebAssembly.Module.exports(module)].filter((e) => e.kind === 'global').map((e) => `wasm global "${e.name}" crosses the module`)
+    // call_indirect (0x11), its type, then table 0 padded to five bytes as the linker writes it: that is reference
+    // types (Chromium 96). Chromium 91 to 95 has SIMD without them and refuses the whole module.
+    if (/\x11[\x80-\xff]{0,4}[\x00-\x7f]\x80\x80\x80\x80\x00/.test(Buffer.from(bytes).toString('latin1'))) out.push('wasm call_indirect with a long table index (reference types)')
+    return out
 }
 
 /** Every fault of one script, as `line: why`. */
@@ -103,9 +107,8 @@ export function oldEngineFaults(source) {
  * libav's `.mjs` builds are for node's tests (player/libavload.ts loads the classic ones);
  * hevc.js's decoder glue is fetched only for a video in a browser without an HEVC decoder, and a failure
  * there reaches the player as an error. Lowering it would add imports its eval cannot resolve.
- * mtcute's SIMD build is only asked for where the engine has SIMD (Chromium 91).
  */
-const NEVER_AT_START = /^libav\/[^/]+\.mjs$|^assets\/hevc-decode-[\w-]+\.(js|wasm)$|^assets\/mtcute-simd-[\w-]+\.wasm$/
+const NEVER_AT_START = /^libav\/[^/]+\.mjs$|^assets\/hevc-decode-[\w-]+\.(js|wasm)$/
 
 /** Every fault under a built folder, as `file:line: why`. */
 export function folderFaults(dir) {
