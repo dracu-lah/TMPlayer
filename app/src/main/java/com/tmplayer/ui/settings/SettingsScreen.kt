@@ -2700,7 +2700,7 @@ fun SettingsScreen(
                             )
                         }
                         item(key = "chats_tab") {
-                            Column {
+                            Column(Modifier.seekable(com.tmplayer.ui.lock.ChatsTabWords.title)) {
                                 Text(
                                     com.tmplayer.ui.lock.ChatsTabWords.title,
                                     style = MaterialTheme.typography.titleMedium,

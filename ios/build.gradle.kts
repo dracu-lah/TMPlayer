@@ -350,6 +350,8 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
         include("com/tmplayer/SearchKeyGuard.kt")
         // App.kt's two helpers: the pictures given back once the app is left, and Android 9's blend mode warm up.
         include("com/tmplayer/AwayTrim.kt", "com/tmplayer/WarmClasses.kt")
+        // When the visit to Chats ends, which App.kt and MainActivity.kt ask.
+        include("com/tmplayer/ChatsVisit.kt")
         include("com/tmplayer/player/PlayerBookmarkSheets.kt", "com/tmplayer/player/SmootherPick.kt")
         exclude("com/tmplayer/ui/browse/DebugFakeChats.kt")
         // The Android television's accessibility check, called by MainActivity alone.
