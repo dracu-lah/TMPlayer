@@ -33,6 +33,8 @@ import com.tmplayer.desktop.os.NativeInventory
 import com.tmplayer.desktop.os.SingleInstance
 import com.tmplayer.desktop.os.StartupFailure
 import com.tmplayer.desktop.os.SystemQuit
+import com.tmplayer.desktop.os.MacMenuBar
+import com.tmplayer.desktop.os.fromMenu
 import com.tmplayer.desktop.os.WindowMemory
 import com.tmplayer.desktop.os.WindowsTitleBar
 import com.tmplayer.desktop.os.UndecoratedFrame
@@ -110,6 +112,8 @@ fun main(args: Array<String>) {
     NonReparentingWm.applyIfNeeded()
     // A fractional output scale on sway and kin: an unscaled X server of our own (see XwaylandSatellite).
     com.tmplayer.desktop.os.XwaylandSatellite.applyIfNeeded()
+    // A Mac's menu bar goes to the top of the screen only when AWT is told before it starts.
+    com.tmplayer.desktop.os.MacMenu.beforeAwt()
     // Linux fractional scale for X11/XWayland, also before AWT loads (see LinuxScale).
     com.tmplayer.desktop.os.LinuxScale.applyIfNeeded()
     // TDLib's Windows DLL needs the C++ runtime; take the bundled JVM's copy (see WindowsRuntime).
@@ -596,6 +600,33 @@ fun main(args: Array<String>) {
                 DesktopServices.selfUpdate.beforeQuit = quitGuard::request
                 shell.quit = quit
                 shell.minimize = if (undecorated) ({ windowState.isMinimized = true }) else null
+                MacMenuBar { item -> shell.fromMenu(item) { windowState.isMinimized = true } }
+                LaunchedEffect(Unit) {
+                    fun settingsPage(open: ShellState.() -> Unit) {
+                        val now = shellNow.value
+                        if (!now.shellShown) return
+                        raise()
+                        if (now.playerUp) now.closePlayer()
+                        now.open()
+                    }
+                    com.tmplayer.desktop.os.MacMenu.handlers(
+                        about = { settingsPage { openSettings(com.tmplayer.desktop.ui.SettingsCategory.About) } },
+                        settings = { settingsPage { go(com.tmplayer.desktop.ui.Destination.Settings) } },
+                        quit = { answer ->
+                            if (quitGuard.wouldAsk()) {
+                                // The system's quit is turned down, and ours asks in the window.
+                                answer(false)
+                                raise()
+                                quitGuard.request(quitNow)
+                            } else {
+                                quitGuard.request {
+                                    quitNow()
+                                    answer(true)
+                                }
+                            }
+                        },
+                    )
+                }
                 // Transfers show outside the window too, once there is a window for the taskbar bar.
                 LaunchedEffect(Unit) {
                     DesktopStorage.closePlayer = { shellNow.value.closePlayer() }

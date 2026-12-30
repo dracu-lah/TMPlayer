@@ -32,6 +32,9 @@ class QuitGuard(
     var asked: Int by mutableStateOf(0)
         private set
 
+    /** Whether a quit now would put the question up: something is running and it was not waved off. */
+    fun wouldAsk(): Boolean = running() > 0 && !skip()
+
     fun request(proceed: () -> Unit) {
         if (pending != null) return
         val count = running()
