@@ -347,10 +347,13 @@ internal fun BoxScope.VideoGestures(
     canPan: () -> Boolean = { false },
     /** A drag's step on the zoomed picture, in pixels. */
     onPan: (Offset) -> Unit = {},
+    /** The drag has gone past the slop, before its first step. */
+    onPanStart: () -> Unit = {},
 ) {
     val click by rememberUpdatedState(onClick)
     val panNow by rememberUpdatedState(canPan)
     val pan by rememberUpdatedState(onPan)
+    val panStart by rememberUpdatedState(onPanStart)
     val double by rememberUpdatedState(onDoubleClick)
     val right by rememberUpdatedState(onRightClick)
     val back by rememberUpdatedState(onMouseBack)
@@ -392,6 +395,7 @@ internal fun BoxScope.VideoGestures(
                                 holdTimer?.cancel()
                                 holdTimer = null
                                 lastAt = pressedAt
+                                panStart()
                             }
                             pan(at - lastAt)
                             lastAt = at
@@ -533,6 +537,8 @@ internal fun BoxScope.PlayerOverlay(
     castButton: (@Composable () -> Unit)? = null,
     /** The Subtitles button; false while a cast goes without subtitles ([com.tmplayer.cast.CAST_SUBTITLES]). */
     subtitlesButton: Boolean = true,
+    /** The window is the mini player: only the controls that fit it ([MiniControls]). */
+    mini: Boolean = false,
 ) {
     val s = LocalStrings.current
     // The More button, which the keyboard returns to as the panel it opened closes.
@@ -562,6 +568,13 @@ internal fun BoxScope.PlayerOverlay(
         Box(Modifier.fillMaxSize()) {
             // The 30 % tint over the whole picture, so white glyphs read on a bright frame.
             Box(Modifier.matchParentSize().background(Color(0x4D000000)))
+            if (mini) {
+                MiniControls(
+                    status, positionMs, bufferedMs, episodes,
+                    onExpand = onMiniPlayer, onClose = onBack, onTogglePlay, onEpisode, onSeekTo, onHoverControls,
+                )
+                return@Box
+            }
             // The scrims, each a fixed reach from its edge whatever the bars hold.
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(TopScrimHeight).background(TopScrim))
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(BottomScrimHeight).background(BottomScrim))
@@ -2352,6 +2365,61 @@ internal fun PlayerTransport(
     }
 }
 
+/**
+ * The mini player's controls, in a window as small as [com.tmplayer.desktop.os.MiniGeometry.MIN_SHORT]
+ * a side: back to full size and close in the corners, Previous, Play and Next in the middle, and the
+ * timebar alone along the bottom. No words: the picture is small, and the tooltips name each one.
+ */
+@Composable
+private fun BoxScope.MiniControls(
+    status: PlaybackStatus,
+    positionMs: () -> Long,
+    bufferedMs: () -> Long,
+    episodes: Episodes,
+    onExpand: () -> Unit,
+    onClose: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onEpisode: (MediaItem) -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onHoverControls: (Boolean) -> Unit,
+) {
+    val s = LocalStrings.current
+    val previous = episodes.previous
+    val next = episodes.next
+    Box(Modifier.align(Alignment.TopStart).padding(8.dp).hoverReport(onHoverControls)) {
+        OverlayButton(TmIcons.PictureInPicture, s.playerMiniExpand, onExpand, tonal = true, modifier = Modifier.testTag("mini-expand"))
+    }
+    Box(Modifier.align(Alignment.TopEnd).padding(8.dp).hoverReport(onHoverControls)) {
+        OverlayButton(TmIcons.Close, s.playerMiniClose, onClose, tonal = true, modifier = Modifier.testTag("mini-close"))
+    }
+    Row(
+        Modifier.align(Alignment.Center).hoverReport(onHoverControls),
+        horizontalArrangement = Arrangement.spacedBy(TRANSPORT_GAP),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Fixed slots, as the full transport's, so Play stays in the middle.
+        Box(Modifier.size(MINI_SIDE.dp)) {
+            if (previous != null) {
+                OverlayButton(TmIcons.SkipPrevious, s.playerPreviousEpisodeHint(s.playerPreviousUp(episodes.labelFor(previous))), { onEpisode(previous) }, tonal = true, modifier = Modifier.testTag("mini-previous"))
+            }
+        }
+        PlayPauseButton(status, onTogglePlay, TRANSPORT_SIDE)
+        Box(Modifier.size(MINI_SIDE.dp)) {
+            if (next != null) {
+                OverlayButton(TmIcons.SkipNext, s.playerNextEpisodeHint(s.playerNextUp(episodes.labelFor(next))), { onEpisode(next) }, tonal = true, modifier = Modifier.testTag("mini-next"))
+            }
+        }
+    }
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(MiniScrimHeight).background(BottomScrim))
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().hoverReport(onHoverControls).padding(horizontal = 12.dp, vertical = 4.dp)) {
+        TimeBar(positionMs(), status.durationMs, bufferedMs(), onSeekTo)
+    }
+}
+
+/** [OverlayButton]'s own size, which the mini player's side buttons keep. */
+private const val MINI_SIDE = 40
+private val MiniScrimHeight = 56.dp
+
 /** One side slot of the transport: [content] when there is one, else the same room left empty. */
 @Composable
 private fun TransportSlot(present: Boolean, content: @Composable () -> Unit) {
@@ -2414,12 +2482,12 @@ private const val SKIP_GLYPH_SHARE = 0.6f
  * reader hears "Paused" or "Playing" as it changes.
  */
 @Composable
-private fun PlayPauseButton(status: PlaybackStatus, onTogglePlay: () -> Unit) {
+private fun PlayPauseButton(status: PlaybackStatus, onTogglePlay: () -> Unit, size: Int = PLAY_SIDE) {
     val s = LocalStrings.current
     Tip("${if (status.playing) s.playerPause else s.playerPlay} (${s.keysSpaceK})") {
         val interactions = remember { MutableInteractionSource() }
         Box(
-            Modifier.size(PLAY_SIDE.dp).videoGlass(CircleShape)
+            Modifier.size(size.dp).videoGlass(CircleShape)
                 .pressScale(interactions)
                 .overlayFocusRing(interactions, CircleShape)
                 .clickable(interactionSource = interactions, indication = LocalIndication.current, role = Role.Button, onClick = onTogglePlay)
@@ -2437,7 +2505,7 @@ private fun PlayPauseButton(status: PlaybackStatus, onTogglePlay: () -> Unit) {
                 SwapIcon(
                     if (status.playing) TmIcons.PauseSolid else TmIcons.PlaySolid,
                     Color.White,
-                    (PLAY_SIDE * 0.7f).dp,
+                    (size * 0.7f).dp,
                     Modifier.semantics { contentDescription = label },
                 )
             }
