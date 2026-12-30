@@ -19,7 +19,12 @@ import java.security.MessageDigest
  * out; a state file that is missing, cut short or wrong is read as no picks at all.
  *
  * A file picked from the chat is kept here too ([rememberChat]): where it was posted, and a copy
- * only where the chat allows saving. It belongs to the profile that picked it ([owner]).
+ * only where the chat allows saving. Every pick belongs to the profile that made it ([owner]): one
+ * profile's pick or Off never touches another's, and [forgetOwner] takes one profile's away. A
+ * device file kept before picks had an owner is everybody's, as it was.
+ *
+ * Every instance of one state file, and [wipe], share one lock and one count of wipes, so a live
+ * instance drops what it holds after a wipe, and a write asked for before it ([mark]) is refused.
  */
 class FileSubtitlePicks(
     private val file: File,
@@ -37,94 +42,114 @@ class FileSubtitlePicks(
      */
     class Pick(val name: String, val kept: File?, val at: Long, val chat: ChatFile? = null)
 
+    /** When a pick was asked for and by which profile, for a write that lands later. */
+    class Mark internal constructor(internal val wipes: Long, internal val owner: String)
+
     private class Entry(
         val key: String,
         var at: Long,
         val name: String,
         val kept: String?,
         val chat: ChatFile? = null,
-        val owner: String = "",
+        /** Null only for a device file kept before picks had an owner. */
+        val owner: String? = "",
     )
 
-    private var entries: LinkedHashMap<String, Entry>? = null
+    private var entries: LinkedHashMap<Pair<String?, String>, Entry>? = null
+    private var loadedAt = 0L
+    private val path = file.absolutePath
+
+    fun mark(): Mark = synchronized(lock) { Mark(wipesOf(path), owner()) }
+
+    /** [block], or null when there was a wipe since [mark]; no wipe starts while it runs. */
+    fun <T> unlessWiped(mark: Mark, block: () -> T): T? = synchronized(lock) { if (mark.wipes == wipesOf(path)) block() else null }
 
     /**
      * The pick for the first of [keys] that has one, or null. A device file counts while its copy is
      * there; a chat file counts for the profile that picked it, copy or not.
      */
-    @Synchronized
-    fun recall(keys: List<String>): Pick? {
+    fun recall(keys: List<String>): Pick? = synchronized(lock) {
         val all = load()
+        val mine = owner()
         for (key in keys) {
-            val entry = all[key] ?: continue
-            if (entry.chat != null && entry.owner != owner()) continue
+            val entry = all[mine to key] ?: all[null to key] ?: continue
             val kept = entry.kept?.let { File(keptDir, it) }?.takeIf { runCatching { it.isFile && it.length() > 0 }.getOrDefault(false) }
             if (kept == null && entry.chat == null) continue
-            all.remove(key)
+            val id = entry.owner to entry.key
+            all.remove(id)
             entry.at = now()
-            all[key] = entry
+            all[id] = entry
             return Pick(entry.name, kept, entry.at, entry.chat)
         }
-        return null
+        null
     }
 
     /**
      * Remembers [source] (a UTF-8 subtitle the player can read) for the video under [keys], shown as
      * [name]. False when nothing was kept: no keys, a file that is empty, gone or over [MAX_FILE_BYTES].
      */
-    @Synchronized
-    fun remember(keys: List<String>, name: String, source: File): Boolean {
-        if (keys.isEmpty()) return false
-        val copy = keep(source) ?: return false
-        put(keys, name.trim().take(MAX_NAME).ifEmpty { copy }, copy, null)
-        return true
-    }
+    fun remember(keys: List<String>, name: String, source: File, mark: Mark = mark()): Boolean = unlessWiped(mark) {
+        if (keys.isEmpty()) return@unlessWiped false
+        val copy = keep(source) ?: return@unlessWiped false
+        put(keys, name.trim().take(MAX_NAME).ifEmpty { copy }, copy, null, mark.owner)
+        true
+    } == true
 
     /**
      * Remembers the file [name] picked from a chat for the video under [keys]. [source] is its text
      * as the player reads it, or null where the chat restricts saving: then only [chat] is kept and
      * the file is fetched again. False when nothing was remembered.
      */
-    @Synchronized
-    fun rememberChat(keys: List<String>, name: String, chat: ChatFile, source: File?): Boolean {
-        if (keys.isEmpty() || chat.chatId == 0L || chat.messageId == 0L) return false
-        val shown = name.trim().takeLast(MAX_NAME).ifEmpty { return false }
-        put(keys, shown, source?.let(::keep), chat)
-        return true
-    }
+    fun rememberChat(keys: List<String>, name: String, chat: ChatFile, source: File?, mark: Mark = mark()): Boolean = unlessWiped(mark) {
+        if (keys.isEmpty() || chat.chatId == 0L || chat.messageId == 0L) return@unlessWiped false
+        val shown = name.trim().takeLast(MAX_NAME).ifEmpty { return@unlessWiped false }
+        put(keys, shown, source?.let(::keep), chat, mark.owner)
+        true
+    } == true
 
-    private fun put(keys: List<String>, name: String, kept: String?, chat: ChatFile?) {
+    private fun put(keys: List<String>, name: String, kept: String?, chat: ChatFile?, mine: String) {
         val all = load()
-        val mine = if (chat != null) owner() else ""
         for (key in keys) {
             if (key.isBlank() || key.length > MAX_KEY) continue
-            all.remove(key)
-            all[key] = Entry(key, now(), name, kept, chat, mine)
+            all.remove(null to key)
+            all.remove(mine to key)
+            all[mine to key] = Entry(key, now(), name, kept, chat, mine)
             while (all.size > maxEntries) all.remove(all.keys.firstOrNull() ?: break)
         }
         save(all)
     }
 
-    /** Forgets whatever is remembered for [keys]. */
-    @Synchronized
-    fun forget(keys: List<String>) {
+    /** Forgets whatever the open profile has remembered for [keys]. */
+    fun forget(keys: List<String>): Unit = synchronized(lock) {
         val all = load()
+        val mine = owner()
         var changed = false
-        for (key in keys) if (all.remove(key) != null) changed = true
+        for (key in keys) {
+            if (all.remove(mine to key) != null) changed = true
+            if (all.remove(null to key) != null) changed = true
+        }
         if (changed) save(all)
     }
 
+    /** Every pick of the profile [gone], its file names and the copies only it used (its sign out). */
+    fun forgetOwner(gone: String): Unit = synchronized(lock) {
+        val all = load()
+        loadedAt = wiped(path)
+        all.values.removeAll { it.owner == gone }
+        save(all)
+    }
+
     /** Every pick, and the copies kept with them. */
-    @Synchronized
-    fun clear() {
+    fun clear(): Unit = synchronized(lock) {
+        loadedAt = wiped(path)
         entries = LinkedHashMap()
         val _ = runCatching { file.delete() }
+        val _ = runCatching { File("$path.tmp").delete() }
         val _ = runCatching { keptDir.deleteRecursively() }
     }
 
     /** How many picks are kept. */
-    @Synchronized
-    fun size(): Int = load().size
+    fun size(): Int = synchronized(lock) { load().size }
 
     /** A copy of [source] in [keptDir] named by its content; null when it cannot be kept. */
     private fun keep(source: File): String? = runCatching {
@@ -145,9 +170,11 @@ class FileSubtitlePicks(
         name
     }.getOrNull()
 
-    private fun load(): LinkedHashMap<String, Entry> {
-        entries?.let { return it }
-        val read = LinkedHashMap<String, Entry>()
+    private fun load(): LinkedHashMap<Pair<String?, String>, Entry> {
+        val wipes = wipesOf(path)
+        entries?.let { if (loadedAt == wipes) return it }
+        loadedAt = wipes
+        val read = LinkedHashMap<Pair<String?, String>, Entry>()
         val _ = runCatching {
             if (file.isFile && file.length() <= MAX_STATE_BYTES) {
                 val array = JSONObject(file.readText()).optJSONArray("picks") ?: JSONArray()
@@ -160,7 +187,8 @@ class FileSubtitlePicks(
                     val chat = if (chatId != 0L && messageId != 0L) ChatFile(chatId, messageId) else null
                     if (kept == null && chat == null) continue
                     val name = o.optString("name").take(MAX_NAME).ifBlank { kept ?: continue }
-                    read[key] = Entry(key, o.optLong("at"), name, kept, chat, o.optString("owner"))
+                    val by = if (o.has("owner") || chat != null) o.optString("owner") else null
+                    read[by to key] = Entry(key, o.optLong("at"), name, kept, chat, by)
                 }
             }
         }
@@ -169,12 +197,13 @@ class FileSubtitlePicks(
         return read
     }
 
-    private fun save(all: LinkedHashMap<String, Entry>) {
+    private fun save(all: LinkedHashMap<Pair<String?, String>, Entry>) {
         val array = JSONArray()
         for (entry in all.values) {
             val o = JSONObject().put("key", entry.key).put("at", entry.at).put("name", entry.name)
             entry.kept?.let { o.put("kept", it) }
-            entry.chat?.let { o.put("chat", it.chatId).put("message", it.messageId).put("owner", entry.owner) }
+            entry.chat?.let { o.put("chat", it.chatId).put("message", it.messageId) }
+            entry.owner?.let { o.put("owner", it) }
             array.put(o)
         }
         // A state file not written (a full disk) only means the file is picked again (HX10).
@@ -199,11 +228,20 @@ class FileSubtitlePicks(
 
     companion object {
         /** Deletes the state file and the kept copies by path, for a sign out where no instance is alive. */
-        fun wipe(stateFile: File) {
+        fun wipe(stateFile: File): Unit = synchronized(lock) {
+            val _ = wiped(stateFile.absolutePath)
             val _ = runCatching { stateFile.delete() }
             val _ = runCatching { File(stateFile.absolutePath + ".tmp").delete() }
-            val _ = runCatching { File(stateFile.absoluteFile.parentFile ?: return, "picked-files").deleteRecursively() }
+            val _ = runCatching { File(stateFile.absoluteFile.parentFile ?: File("."), "picked-files").deleteRecursively() }
         }
+
+        /** One lock and one count of wipes per state file, for every instance of it. */
+        private val lock = Any()
+        private val wipeCounts = HashMap<String, Long>()
+
+        private fun wipesOf(path: String): Long = wipeCounts[path] ?: 0L
+
+        private fun wiped(path: String): Long = (wipesOf(path) + 1).also { wipeCounts[path] = it }
 
         const val MAX_ENTRIES = 200
         const val MAX_FILE_BYTES = 4L * 1024 * 1024

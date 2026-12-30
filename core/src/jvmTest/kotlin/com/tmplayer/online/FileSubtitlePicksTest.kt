@@ -154,4 +154,40 @@ class FileSubtitlePicksTest {
         assertFalse(stateFile.exists())
         assertFalse(File(dir, "picked-files").exists())
     }
+
+    @Test
+    fun aLiveInstanceHoldsNothingAfterAWipeAndAWriteAskedForBeforeItIsRefused() {
+        val keys = listOf("msg:1:1")
+        picks.rememberChat(keys, "a.srt", FileSubtitlePicks.ChatFile(5, 6), source())
+        val before = picks.mark()
+        FileSubtitlePicks.wipe(stateFile)
+        assertFalse(picks.rememberChat(keys, "a.srt", FileSubtitlePicks.ChatFile(5, 6), source(), before))
+        assertFalse(picks.remember(keys, "a.srt", source(), before))
+        assertNull(picks.recall(keys))
+        assertFalse(stateFile.exists())
+        assertFalse(File(dir, "picked-files").exists())
+        picks.remember(listOf("msg:2:2"), "b.srt", source())
+        assertFalse(stateFile.readText().contains("a.srt"))
+    }
+
+    @Test
+    fun oneProfilesPickOffAndSignOutNeverTouchAnothers() {
+        var who = "a"
+        val shared = FileSubtitlePicks(stateFile, owner = { who })
+        val keys = listOf("msg:1:1")
+        shared.rememberChat(keys, "A.srt", FileSubtitlePicks.ChatFile(5, 6), source("a.srt", srt + "a"))
+        who = "b"
+        assertNull(shared.recall(keys))
+        shared.forget(keys)
+        shared.remember(keys, "B.srt", source("b.srt", srt + "b"))
+        assertEquals("B.srt", shared.recall(keys)!!.name)
+        who = "a"
+        assertEquals("A.srt", shared.recall(keys)!!.name)
+        FileSubtitlePicks(stateFile).forgetOwner("a")
+        assertNull(shared.recall(keys))
+        assertFalse(stateFile.readText().contains("A.srt"))
+        assertEquals(1, File(dir, "picked-files").listFiles()!!.size)
+        who = "b"
+        assertEquals("B.srt", shared.recall(keys)!!.name)
+    }
 }

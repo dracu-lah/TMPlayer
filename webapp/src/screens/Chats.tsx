@@ -57,7 +57,17 @@ export function Chats() {
     const toAllChats = () => setParams({ folder: undefined }, { replace: true })
     if (params.folder && staleEntry((history.state as { chatsVisit?: unknown } | null)?.chatsVisit)) toAllChats()
     const location = useLocation()
-    createEffect(on(() => [location.search, expiries()], () => queueMicrotask(() => history.replaceState({ ...history.state, chatsVisit: expiries() }, ''))))
+    // Only a folder's entry is stamped, and only when the stamp is new: nothing else reads it, and a rewrite counts as a navigation.
+    createEffect(
+        on(
+            () => [location.search, expiries()],
+            () =>
+                queueMicrotask(() => {
+                    const state = history.state as { chatsVisit?: unknown } | null
+                    if (new URLSearchParams(window.location.search).has('folder') && state?.chatsVisit !== expiries()) history.replaceState({ ...state, chatsVisit: expiries() }, '')
+                }),
+        ),
+    )
     // Home's Folders row narrows the list to one folder (`?folder=`); one Telegram no longer has leaves the whole list.
     const folder = () => Number(params.folder) || 0
     const [held, { refetch: refetchHeld }] = createResource(

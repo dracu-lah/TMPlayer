@@ -6,6 +6,8 @@ import com.sun.jna.ptr.IntByReference
 import com.sun.jna.win32.StdCallLibrary
 import java.io.File
 import java.util.Properties
+import java.util.ServiceLoader
+import javax.accessibility.AccessibilityProvider
 
 /**
  * Keeps a screen reader bridge that this runtime does not have from ending the app at start.
@@ -19,7 +21,7 @@ import java.util.Properties
  * window, and the app never opens (Sentry TMPLAYER-ANDROID-4M, two Windows machines). A Linux
  * desktop with a stray `-Djavax.accessibility.assistive_technologies=...` does the same.
  *
- * [apply] runs first in `main`: when any named class cannot be loaded, the property is set to the
+ * [apply] runs first in `main`: when any named bridge cannot be found, the property is set to the
  * ones that can (often none, an empty value, which AWT reads as "nothing to load" without looking
  * at the files). A bridge that is present keeps working.
  *
@@ -74,11 +76,21 @@ object AssistiveTechnologyGuard {
     }
 
     private fun canLoad(name: String): Boolean = try {
-        Class.forName(name, false, ClassLoader.getSystemClassLoader())
+        find(name)
         if (name == WINDOWS_BRIDGE && OsInfo.isWindows) loadBridgeLibrary()
         true
     } catch (_: Throwable) {
         false
+    }
+
+    /**
+     * Finds [name] as AWT does, or throws: first among the accessibility providers, then as a class.
+     * The Windows bridge is only a provider's name, its class is `internal.AccessBridge`.
+     */
+    fun find(name: String, loader: ClassLoader = ClassLoader.getSystemClassLoader()) {
+        if (ServiceLoader.load(AccessibilityProvider::class.java, loader).none { it.name == name }) {
+            Class.forName(name, false, loader)
+        }
     }
 
     /**
