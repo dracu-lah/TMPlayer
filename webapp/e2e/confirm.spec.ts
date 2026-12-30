@@ -4,7 +4,7 @@
 // Delete list, Sign out. Run on the phone, the desktop and Safari forms; the TV has its own walk below.
 import { mkdirSync } from 'node:fs'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { fakeCase, noSizeFloor, openClips, openDetail, openTvSettingsPage } from './helpers'
+import { fakeCase, goTo, noSizeFloor, openClips, openDetail, openTvSettingsPage } from './helpers'
 import { shotsDir } from './shots'
 
 const SHOTS = shotsDir('web-gaps/WB8')
@@ -29,14 +29,14 @@ async function watched(page: Page, name = 'Native Clip') {
 
 test('Clear history asks first (nothing in it asks nothing): focus on Cancel, Escape and Cancel keep it, the answer clears, Undo follows', async ({ page }, info) => {
     // With nothing in it, Clear history asks nothing and says it is done.
-    await page.goto('/settings/library')
+    await goTo(page, '/settings/library')
     await page.getByRole('button', { name: /^Clear history/ }).click()
     await expect(dialog(page)).toHaveCount(0)
     await expect(page.getByText('History cleared')).toBeVisible()
     await watched(page)
-    await page.goto('/history/watched')
+    await goTo(page, '/history/watched')
     await expect(page.locator('.card')).toHaveCount(1)
-    await page.goto('/settings/library')
+    await goTo(page, '/settings/library')
     const row = app(page).getByRole('button', { name: /^Clear history/ })
     await row.click()
     const ask = page.getByRole('dialog', { name: 'Clear history?' })
@@ -55,16 +55,16 @@ test('Clear history asks first (nothing in it asks nothing): focus on Cancel, Es
     await row.click()
     await dialog(page).getByRole('button', { name: 'Cancel' }).click()
     await expect(dialog(page)).toHaveCount(0)
-    await page.goto('/history/watched')
+    await goTo(page, '/history/watched')
     await expect(page.locator('.card')).toHaveCount(1)
     // Confirming clears, with the toast's Undo still there.
-    await page.goto('/settings/library')
+    await goTo(page, '/settings/library')
     await row.click()
     await dialog(page).getByRole('button', { name: 'Clear history' }).click()
     await expect(dialog(page)).toHaveCount(0)
     await expect(page.getByText('History cleared')).toBeVisible()
     await page.getByRole('button', { name: 'Undo' }).click()
-    await page.goto('/history/watched')
+    await goTo(page, '/history/watched')
     await expect(page.locator('.card')).toHaveCount(1)
 })
 
@@ -73,7 +73,7 @@ test('Clear Watch later asks first; Cancel keeps the list, the answer takes it, 
     await openClips(page)
     await openDetail(page, 'Native Clip')
     await page.locator('.detail-round', { hasText: 'Watch later' }).click()
-    await page.goto('/history/later')
+    await goTo(page, '/history/later')
     const card = page.locator('.card').filter({ hasText: 'Native Clip' })
     await expect(card).toHaveCount(1)
     await app(page).getByRole('button', { name: 'Clear Watch later' }).click()
@@ -94,7 +94,7 @@ test('a question closes itself when what it is about is gone', async ({ page }) 
     await openClips(page)
     await openDetail(page, 'Native Clip')
     await page.locator('.detail-round', { hasText: 'Watch later' }).click()
-    await page.goto('/history/later')
+    await goTo(page, '/history/later')
     await expect(page.locator('.card')).toHaveCount(1)
     await app(page).getByRole('button', { name: 'Clear Watch later' }).click()
     await expect(dialog(page)).toHaveCount(1)
@@ -108,7 +108,7 @@ test('a question closes itself when what it is about is gone', async ({ page }) 
 })
 
 test('Delete list asks first with how many videos go; Cancel keeps it', async ({ page }, info) => {
-    await page.goto('/lists')
+    await goTo(page, '/lists')
     await page.getByRole('button', { name: 'New list' }).click()
     await page.getByLabel('List name').fill('Weekend')
     await page.getByRole('button', { name: 'Create' }).click()
@@ -128,7 +128,7 @@ test('Delete list asks first with how many videos go; Cancel keeps it', async ({
 
 test('Clear cache says how much goes and that the account stays; Cancel keeps it', async ({ page, browserName }, info) => {
     test.skip(browserName !== 'chromium', 'the estimate is read in Chromium')
-    await page.goto('/settings/storage')
+    await goTo(page, '/settings/storage')
     const clear = app(page).getByRole('button', { name: 'Clear cache' })
     await expect(clear).toBeVisible()
     await clear.click()
@@ -145,7 +145,7 @@ test('Clear cache says how much goes and that the account stays; Cancel keeps it
 })
 
 test('Sign out: focus on Cancel, Escape keeps the session', async ({ page }) => {
-    await page.goto('/settings')
+    await goTo(page, '/settings')
     await page.getByRole('button', { name: 'Sign out of Telegram' }).click()
     await expect(page.getByRole('dialog', { name: 'Sign out of Telegram as Dana Test?' })).toBeVisible()
     expect(await focusedText(page)).toBe('Cancel')
@@ -165,7 +165,7 @@ test('Sync file: Replace and Turn off and delete ask first; Escape and Cancel ke
     // A file in Saved Messages that this version cannot read: sync says so and offers Replace.
     const garbage = Buffer.from('not a sync file').toString('base64')
     await cloud('put', { date: Date.now(), text: '#TMPlayerSyncFile\n', fileName: 'tmplayer-sync.json.gz', bytes: garbage })
-    await page.goto('/settings/privacy')
+    await goTo(page, '/settings/privacy')
     const sw = page.getByRole('switch', { name: /^Sync across my devices/ })
     await sw.click()
     await page.getByRole('dialog', { name: 'Sync across my devices?' }).getByRole('button', { name: 'Yes, sync it' }).click()
@@ -200,7 +200,7 @@ test('Sync file: Replace and Turn off and delete ask first; Escape and Cancel ke
 
 /** The layout set to TV, written where the app keeps it before it starts (as tv.spec does). */
 async function tv(page: Page) {
-    await page.goto('/__e2e/sizes')
+    await goTo(page, '/__e2e/sizes')
     await page.evaluate(
         () =>
             new Promise<void>((resolve, reject) => {
@@ -226,7 +226,7 @@ test.describe('TV remote', () => {
     test('Clear history: OK opens the question on Cancel, Back keeps everything and returns to the button, Right then OK clears', async ({ page, context }, info) => {
         await fakeCase(context)
         await tv(page)
-        await page.goto('/settings')
+        await goTo(page, '/settings')
         const press = async (key: string, times = 1) => {
             for (let i = 0; i < times; i++) {
                 await page.keyboard.press(key)
@@ -261,7 +261,7 @@ test.describe('TV remote', () => {
     test('Remove selected asks first on the TV: OK on Cancel keeps the ticked cards, the red button removes them', async ({ page, context }, info) => {
         await fakeCase(context)
         await tv(page)
-        await page.goto('/history/watched')
+        await goTo(page, '/history/watched')
         const cards = page.locator('.card')
         await expect(cards).toHaveCount(1)
         await page.getByRole('button', { name: 'Select', exact: true }).click()
@@ -285,7 +285,7 @@ test.describe('TV remote', () => {
     test('Sign out: OK on Cancel keeps the session, Back too', async ({ page, context }) => {
         await fakeCase(context)
         await tv(page)
-        await page.goto('/settings')
+        await goTo(page, '/settings')
         const out = page.locator('.danger-button')
         await out.focus()
         await page.keyboard.press('Enter')

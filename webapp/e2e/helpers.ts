@@ -26,6 +26,15 @@ export async function noSizeFloor(page: Page) {
     )
 }
 
+/**
+ * `page.goto` once a just closed dialog's step back has landed (ui/modalHistory.ts). `dialog[open]` is gone
+ * before that step is even asked for, and a load started while it is under way is aborted (net::ERR_ABORTED).
+ */
+export async function goTo(page: Page, url: string) {
+    await page.waitForFunction(() => !(history.state as { tmModal?: number } | null)?.tmModal)
+    await page.goto(url)
+}
+
 /** Opens Test Clips from the Chats page. */
 export async function openClips(page: Page) {
     await page.goto('/chats')

@@ -1,6 +1,6 @@
 // A chat's filters on the Sort menu (U6) and Play random (U16), over the fake Telegram, in every form.
 import { expect, test, type Page } from '@playwright/test'
-import { noSizeFloor, openDetail } from './helpers'
+import { goTo, noSizeFloor, openDetail } from './helpers'
 import { shotsDir, writeShots } from './shots'
 
 test.beforeEach(async ({ page }) => {
@@ -177,7 +177,7 @@ test('a list has Play all, which starts a run over its cards and goes on from th
     await page.locator('dialog[open][aria-label="Add to a list"]').getByRole('button', { name: /New list/ }).click()
     await page.getByLabel('List name').fill('Mix')
     await page.getByRole('button', { name: 'Create' }).click()
-    await page.goto('/lists')
+    await goTo(page, '/lists')
     await expect(page.getByRole('link', { name: 'Mix' })).toBeVisible()
     await page.getByRole('button', { name: 'Play all' }).click()
     await expect(page).toHaveURL(/\/watch\/-1001\/\d+$/)

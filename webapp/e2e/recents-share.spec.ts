@@ -2,7 +2,7 @@
 // Remember searches switch), Share on a video's card menu and page (the browser's share sheet, stubbed),
 // and History in the bar's fourth place.
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { fakeCase, noSizeFloor } from './helpers'
+import { fakeCase, goTo, noSizeFloor } from './helpers'
 
 const box = (page: Page) => page.getByRole('searchbox')
 const recents = (page: Page) => page.locator('.search-recents')
@@ -92,7 +92,7 @@ test.describe('Share', () => {
         expect(sent!.url).toMatch(/^https:\/\/t\.me\/linkroom\/\d+$/)
         expect(sent!.title).toContain('Plain Clip')
 
-        await page.goto('/chat/-1005555555555')
+        await goTo(page, '/chat/-1005555555555')
         const sealed = page.locator('.card').first()
         await expect(sealed).toBeVisible()
         await menuOf(page, sealed)
