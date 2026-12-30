@@ -535,10 +535,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 val pick = withContext(Dispatchers.IO) {
                     if (OnlineSubtitles.current?.picks?.recall(keys) != null) null else filePicks.recall(keys)
                 } ?: return@launch
+                // Only a file from this device is remembered here, and it always has its copy.
+                val kept = pick.kept ?: return@launch
                 if (isFinishing || isDestroyed || player == null) return@launch
                 suggestHandled = true
                 pickRestored = true
-                subtitleFiles.attachFile(pick.kept, pick.name, fromDevice = true)
+                subtitleFiles.attachFile(kept, pick.name, fromDevice = true)
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
             } catch (e: Exception) {
