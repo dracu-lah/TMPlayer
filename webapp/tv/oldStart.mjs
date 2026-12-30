@@ -15,8 +15,8 @@ const chrome = process.env.CHROMIUM
 if (!chrome || !tv) throw new Error('usage: CHROMIUM=<chrome> node tv/oldStart.mjs <siteDist> <tvDist>')
 
 const headers = readFileSync(join(site, '_headers'), 'utf8')
-for (const dist of [site, tv]) {
-    for (const [, script] of readFileSync(join(dist, 'index.html'), 'utf8').matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) {
+for (const [dist, page] of [[site, 'index.html'], [tv, 'index.html'], [tv, 'check.html']]) {
+    for (const [, script] of readFileSync(join(dist, page), 'utf8').matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) {
         const hash = `'sha256-${createHash('sha256').update(script).digest('base64')}'`
         if (!headers.includes(hash)) throw new Error(`public/_headers lacks ${hash} (${dist}: ${script.trim().slice(0, 80)})`)
     }
@@ -29,7 +29,9 @@ function file(path) {
     let found = join(root, normalize(inTv ? path.slice(3) : path))
     // Every address is the same page.
     if (!existsSync(found) || statSync(found).isDirectory()) found = join(root, 'index.html')
-    return new Response(readFileSync(found), { headers: { 'Content-Type': TYPES[extname(found)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' } })
+    // public/_headers lets the TV build's worker take the whole site.
+    const allowed = path === '/tv/sw.js' ? { 'Service-Worker-Allowed': '/' } : {}
+    return new Response(readFileSync(found), { headers: { 'Content-Type': TYPES[extname(found)] ?? 'application/octet-stream', 'Cache-Control': 'no-store', ...allowed } })
 }
 
 // A service worker left from before: it keeps the site's page and answers every page load with it.
@@ -161,6 +163,17 @@ const cases = {
         stalled = null
         for (const type of ['keyDown', 'keyUp']) await tab.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : undefined })
         await reachesSignIn(tab, 'after-reload', 2)
+    }],
+    // The start check: every step ends, those this engine cannot run saying so.
+    'tv-check': [TIZEN, async (tab) => {
+        await tab.go('/tv/check.html')
+        let said = ''
+        for (let i = 0; i < 120 && !/Step 11:/.test(said); i++) {
+            await sleep(1000)
+            said = (await tab.value('document.body.innerText')) || ''
+        }
+        await tab.shot('tv-check')
+        if (!/Step 11: All steps passed/.test(said)) throw new Error(`tv-check: ${said}`)
     }],
     'tv-without-webassembly': [TIZEN, async (tab) => {
         await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: 'delete window.WebAssembly' })

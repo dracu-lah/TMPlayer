@@ -154,6 +154,41 @@ function earlyWorker(): Plugin {
 }
 
 /**
+ * public/check.html, the TV's start check (tv/README.md): its file names are this build's, filled in
+ * after the files are written. It is the TV build's alone, at /tv/check.html; the site's build drops it.
+ */
+function startCheck(tv: boolean): Plugin {
+    let outDir = 'dist'
+    let base = '/'
+    const files: Record<string, RegExp> = {
+        '%POLYFILLS%': /^polyfills-[\w-]+\.js$/,
+        '%TG_WORKER%': /^worker-[\w-]+\.js$/,
+        '%WASM%': /^mtcute-(?!simd-)[\w-]+\.wasm$/,
+        '%WASM_SIMD%': /^mtcute-simd-[\w-]+\.wasm$/,
+    }
+    return {
+        name: 'tmplayer-start-check',
+        apply: 'build',
+        configResolved: (config) => {
+            outDir = resolve(config.root, config.build.outDir)
+            base = config.base
+        },
+        closeBundle() {
+            const page = join(outDir, 'check.html')
+            if (!tv) return rmSync(page, { force: true })
+            const assets = readdirSync(join(outDir, 'assets'))
+            let html = readFileSync(page, 'utf8')
+            for (const [place, name] of Object.entries(files)) {
+                const found = assets.filter((f) => name.test(f))
+                if (found.length !== 1 || !html.includes(place)) this.error(`check.html: ${place} wants one built file and its place in the page, found ${found.length} files`)
+                html = html.replace(place, `${base}assets/${found[0]}`)
+            }
+            writeFileSync(page, html)
+        },
+    }
+}
+
+/**
  * `import { A, B as C } from '@hugeicons/core-free-icons'` becomes one import per icon from the
  * package's own subpaths. The package's index re-exports all 6,000 icons: the dev server turned it
  * into one 21 MB module for every cold page and Node aborted on it in the middle of an end to end
@@ -428,7 +463,7 @@ export default defineConfig(({ mode }) => {
     tvBuild = tv
     return {
         base: tv ? TV_BASE : '/',
-        plugins: [hugeiconsPerIcon(), solid(), pageStrings(), pageCatalogs(), tooOldStrings(), earlyWorker(), needsApiId(), tmdbProxy(), ...licences.page, tv ? tvLegacy() : offlineShell()],
+        plugins: [hugeiconsPerIcon(), solid(), pageStrings(), pageCatalogs(), tooOldStrings(), earlyWorker(), startCheck(tv), needsApiId(), tmdbProxy(), ...licences.page, tv ? tvLegacy() : offlineShell()],
         define: {
             __TG_API_ID__: JSON.stringify(Number(secret('TG_API_ID')) || 0),
             __TG_API_HASH__: JSON.stringify(secret('TG_API_HASH')),
