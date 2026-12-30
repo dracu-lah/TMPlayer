@@ -31,7 +31,10 @@ package() {
   # lib/ carries xwayland-satellite (MPL-2.0) in lib/satellite; no extra depends.
   cp -a bin lib "${pkgdir}/opt/tmplayer/"
   install -dm755 "${pkgdir}/usr/bin"
-  ln -s /opt/tmplayer/bin/TMPlayer "${pkgdir}/usr/bin/tmplayer"
+  # The start script gives the app its class archive; tarballs up to 1.29.12 have none.
+  local start=TMPlayer
+  [ -x bin/tmplayer-start ] && start=tmplayer-start
+  ln -s "/opt/tmplayer/bin/${start}" "${pkgdir}/usr/bin/tmplayer"
   install -Dm644 "share/applications/${_appid}.desktop" "${pkgdir}/usr/share/applications/${_appid}.desktop"
   install -Dm644 "share/metainfo/${_appid}.metainfo.xml" "${pkgdir}/usr/share/metainfo/${_appid}.metainfo.xml"
   cp -a share/icons "${pkgdir}/usr/share/"

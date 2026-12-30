@@ -939,8 +939,17 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
 
 // The class archive of the release app image (ClassArchive in the app). The packaged app is run
 // once with an empty profile of its own and writes a dynamic archive over the JDK's, so a refused
-// one still leaves the JDK's. It halves the time to the window. The run needs a display and must not
-// open a window on a developer's screen, so -PtmCds decides:
+// one still leaves the JDK's. It halves the time to the window.
+//
+// The JVM refuses the archive unless every jar is found under the name it was recorded with, so
+// that name must hold on the viewer's computer, not only here (JDK 21):
+//   Linux: /proc/self/fd/9/<jar>. AppRun and the tarball's bin/tmplayer-start open the app's jar
+//          folder as descriptor 9, wherever that folder is. bin/TMPlayer alone starts without it.
+//   Windows: app\<jar>, relative to the install folder, where the shortcuts start the app.
+//   macOS: recorded from /Applications/TMPlayer.app, where the DMG says to put the app. A copy
+//          elsewhere starts without it. The archive is copied back before the bundle is signed.
+// The proof is a copy of the image in another place, with the build's own folder gone.
+// The run needs a display and must not open a window on a developer's screen, so -PtmCds decides:
 //   auto (default): Linux where xvfb-run is installed, Windows and macOS on CI; else skipped.
 //   require: CI's, the same but a missing or unused archive fails the build.
 //   on: on the display this shell names. off: never.
@@ -983,19 +992,25 @@ fun addProbeLauncher(images: File) {
 fun recordClassArchive(images: File, work: File, mode: String) {
     val required = mode == "require"
     val windows = hostOs.contains("win")
-    val (launcher, appDir) = when {
-        hostMac -> images.resolve("TMPlayer.app").let { it.resolve("Contents/MacOS/TMPlayer") to it.resolve("Contents/app") }
-        windows -> images.resolve("TMPlayer").let { it.resolve("TMPlayer.exe") to it.resolve("app") }
-        else -> images.resolve("TMPlayer").let { it.resolve("bin/TMPlayer") to it.resolve("lib/app") }
-    }
-    val config = appDir.resolve("TMPlayer.cfg")
-    check(launcher.isFile && config.isFile) { "no app image in $images to record the class archive from" }
     val linux = !windows && !hostMac
+    val image = images.resolve(if (hostMac) "TMPlayer.app" else "TMPlayer")
+    fun launcherIn(root: File) = root.resolve(if (hostMac) "Contents/MacOS/TMPlayer" else if (windows) "TMPlayer.exe" else "bin/TMPlayer")
+    fun appDirIn(root: File) = root.resolve(if (hostMac) "Contents/app" else if (windows) "app" else "lib/app")
+    val appDir = appDirIn(image)
+    val config = appDir.resolve("TMPlayer.cfg")
+    check(launcherIn(image).isFile && config.isFile) { "no app image in $images to record the class archive from" }
     val xvfb = linux && mode != "on" && System.getenv("PATH").orEmpty().split(File.pathSeparator).any { File(it, "xvfb-run").canExecute() }
     val usable = mode == "on" || xvfb || (!linux && (required || System.getenv("CI") != null))
     if (!usable) {
         check(!required) { "no xvfb-run: the class archive cannot be recorded" }
         logger.warn("The app image carries no class archive (no xvfb-run, or not CI; -PtmCds=on records it on this display)")
+        return
+    }
+    // Where a Mac's viewer has the app. Never written over: a developer's own install stays.
+    val installed = File("/Applications/TMPlayer.app")
+    if (hostMac && installed.exists()) {
+        check(!required) { "$installed is in the way: the class archive is recorded from there" }
+        logger.warn("The app image carries no class archive ($installed is in the way)")
         return
     }
     work.deleteRecursively()
@@ -1006,10 +1021,14 @@ fun recordClassArchive(images: File, work: File, mode: String) {
     val archive = appDir.resolve("tmplayer.jsa")
     archive.delete()
 
-    fun run(options: List<String>, args: List<String>): String {
-        val command = (if (xvfb) listOf("xvfb-run", "-a") else emptyList()) + launcher.absolutePath + args
+    fun run(root: File, options: List<String>, args: List<String>): String {
+        // Descriptor 9 as AppRun opens it; harmless where no name goes through it.
+        val opened = if (linux) listOf("sh", "-c", "exec 9<\"$1\"; shift; exec \"$@\"", "sh", appDirIn(root).absolutePath) else emptyList()
+        val command = (if (xvfb) listOf("xvfb-run", "-a") else emptyList()) + opened + launcherIn(root).absolutePath + args
         val log = work.resolve("run.log")
         val builder = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log)
+        // Windows: the names in the archive are relative to the install folder.
+        builder.directory(if (windows) root else work)
         val env = builder.environment()
         if (xvfb) listOf("WAYLAND_DISPLAY", "SWAYSOCK", "HYPRLAND_INSTANCE_SIGNATURE").forEach(env::remove)
         env["JAVA_TOOL_OPTIONS"] = options.joinToString(" ") { "\"$it\"" }
@@ -1024,10 +1043,27 @@ fun recordClassArchive(images: File, work: File, mode: String) {
         return log.readText()
     }
 
-    val output = run(
-        listOf("-XX:ArchiveClassesAtExit=${archive.absolutePath}", "-Dtmplayer.cdsTraining=10000", "-Dtmplayer.dataRoot=${work.resolve("profile").absolutePath}"),
-        emptyList(),
-    )
+    val profile = "-Dtmplayer.dataRoot=${work.resolve("profile").absolutePath}"
+    val shipped = config.readText()
+    val recordIn = if (hostMac) installed else image
+    var output = ""
+    try {
+        if (hostMac) {
+            ditto(image, installed)
+        } else {
+            // The names the archive is to carry, for this one run: the config is put back below.
+            val prefix = if (windows) "app\\" else "/proc/self/fd/9/"
+            val renamed = shipped.replace("app.classpath=\$APPDIR${File.separator}", "app.classpath=$prefix")
+            check(renamed != shipped) { "no \$APPDIR class path in $config to record the class archive with" }
+            config.writeText(renamed)
+        }
+        val recorded = appDirIn(recordIn).resolve("tmplayer.jsa")
+        output = run(recordIn, listOf("-XX:ArchiveClassesAtExit=${recorded.absolutePath}", "-Dtmplayer.cdsTraining=10000", profile), emptyList())
+        if (hostMac && recorded.isFile) recorded.copyTo(archive)
+    } finally {
+        config.writeText(shipped)
+        if (hostMac) installed.deleteRecursively()
+    }
     if (!archive.isFile) {
         check(!required) { "the training run wrote no class archive:\n${output.takeLast(3000)}" }
         logger.warn("The training run wrote no class archive; the app image starts without one")
@@ -1035,15 +1071,32 @@ fun recordClassArchive(images: File, work: File, mode: String) {
     }
     archive.setWritable(true)
     config.appendText("java-options=-XX:SharedArchiveFile=\$APPDIR${File.separator}tmplayer.jsa\n")
-    // The proof that the launcher finds it and the JVM takes it: our classes come out of it.
-    val loads = work.resolve("classload.log")
-    run(listOf("-Xlog:class+load:file=${loads.name}", "-Dtmplayer.dataRoot=${work.resolve("profile").absolutePath}"), listOf("--self-test"))
-    val written = loads.takeIf { it.isFile } ?: File(loads.name)
-    val shared = if (written.isFile) written.useLines { lines -> lines.count { " com.tmplayer." in it && "shared objects file" in it } } else 0
-    written.delete()
-    check(shared > 500) { "the class archive is not used: $shared of the app's classes came from it" }
+
+    // The proof that it holds away from the build: the image moved elsewhere (a Mac's to
+    // /Applications), our classes come out of the archive. Moved back whatever happens.
+    val moved = if (hostMac) installed else work.resolve("moved/TMPlayer")
+    moved.parentFile.mkdirs()
+    Files.move(image.toPath(), moved.toPath())
+    val shared = try {
+        val loads = "classload.log"
+        run(moved, listOf("-Xlog:class+load:file=$loads", profile), listOf("--self-test"))
+        val written = (if (windows) moved else work).resolve(loads)
+        val count = if (written.isFile) written.useLines { lines -> lines.count { " com.tmplayer." in it && "shared objects file" in it } } else 0
+        written.delete()
+        count
+    } finally {
+        Files.move(moved.toPath(), image.toPath())
+    }
+    check(shared > 500) { "the class archive is not used by a moved app: $shared of the app's classes came from it" }
     logger.lifecycle("Class archive: ${archive.length() / (1 shl 20)} MB, $shared of the app's classes load from it")
     work.resolve("profile").deleteRecursively()
+}
+
+/** A Mac bundle's copy, with its links, permissions and times as they are. */
+fun ditto(from: File, to: File) {
+    val p = ProcessBuilder("ditto", from.absolutePath, to.absolutePath).redirectErrorStream(true).start()
+    val out = p.inputStream.readBytes().decodeToString()
+    check(p.waitFor() == 0) { "ditto to $to failed: $out" }
 }
 
 // The Windows installer is made from that app image, so that it carries the archive too; Compose

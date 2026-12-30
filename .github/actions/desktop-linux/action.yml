@@ -66,18 +66,27 @@ runs:
       shell: bash
       run: OUT="$PWD/dist" desktop/packaging/linux/package.sh "${{ inputs.version }}"
 
-    - name: Self-test the tarball
+    # With the build folder gone, so that nothing the packages say can lean on it: each must take
+    # over 500 of the app's classes from its class archive, whose jar names go through descriptor 9
+    # (AppRun, bin/tmplayer-start). The JVM refuses an archive without failing anything itself.
+    - name: Self-test the tarball and the AppImage, class archive included
       shell: bash
       run: |
         mkdir -p "$RUNNER_TEMP/tar"
         tar -C "$RUNNER_TEMP/tar" -xJf "dist/TMPlayer-${{ inputs.version }}-linux-x64.tar.xz"
-        "$RUNNER_TEMP/tar/TMPlayer-${{ inputs.version }}/bin/TMPlayer" --self-test
-
-    - name: Self-test the AppImage
-      shell: bash
-      run: |
+        mv desktop/build/compose/binaries "$RUNNER_TEMP/binaries-away"
+        trap 'mv "$RUNNER_TEMP/binaries-away" desktop/build/compose/binaries' EXIT
+        check() {
+          name="$1"; shift
+          log="$RUNNER_TEMP/classload-$name.log"
+          JAVA_TOOL_OPTIONS="-Xlog:class+load:file=$log" "$@" --self-test
+          shared=$(grep -c ' com\.tmplayer\..*shared objects file' "$log" || true)
+          echo "$name: $shared of the app's classes from its class archive"
+          [ "$shared" -gt 500 ] || { echo "::error::the $name does not use its class archive"; exit 1; }
+        }
+        check tarball "$RUNNER_TEMP/tar/TMPlayer-${{ inputs.version }}/bin/tmplayer-start"
         # No FUSE on the runner: the AppImage unpacks itself and runs from there instead.
-        APPIMAGE_EXTRACT_AND_RUN=1 "dist/TMPlayer-${{ inputs.version }}-x86_64.AppImage" --self-test
+        APPIMAGE_EXTRACT_AND_RUN=1 check AppImage "dist/TMPlayer-${{ inputs.version }}-x86_64.AppImage"
 
     # The runner is Ubuntu 26.04, so the self-tests above would pass even if a library needed
     # glibc 2.38 again. This runs the glibc floor check and the --self-test of the AppImage and

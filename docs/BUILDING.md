@@ -93,6 +93,13 @@ are wrapped from the `createReleaseDistributable` folder by the release workflow
 `desktop/packaging/linux/package.sh`. The libmpv runtime pulled in is the one for
 the host only, since each is 30 to 75 MB and the other systems' would never load.
 
+`createReleaseDistributable` also records a class archive (`tmplayer.jsa` beside the jars,
+`-PtmCds`, see `desktop/build.gradle.kts`), which makes the app open much sooner. The JVM uses it
+only where every jar is found under the recorded name: on Linux through `AppRun` or the tarball's
+`bin/tmplayer-start` (not `bin/TMPlayer`), on Windows started in the install folder, on macOS from
+`/Applications`. Elsewhere the app starts without it. CI counts the classes loaded from it with the
+build folder moved away, and fails under 500.
+
 Every release task first runs `./gradlew :desktop:verifyReleaseClasses`, which loads and links each
 `com.tmplayer` class of ProGuard's jars with the bytecode verifier on (a few seconds), and the
 packaged app's `--self-test` does the same on its bundled runtime. ProGuard writes each method's
