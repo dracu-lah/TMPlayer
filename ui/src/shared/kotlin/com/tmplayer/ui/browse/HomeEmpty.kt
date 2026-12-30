@@ -361,7 +361,7 @@ fun KeepPlaceCard(
     offer: com.tmplayer.data.SyncChats? = null,
     onUseOffer: () -> Unit = {},
     /** Where the PIN is asked before [onUseOffer] runs: taking the offer changes which chats show. */
-    offerGate: com.tmplayer.ui.lock.KidsPinGate? = null,
+    offerGate: com.tmplayer.ui.lock.KidsPinGate,
     /** Called once the card has stood on screen for [SEEN_AFTER_MS]. */
     onSeen: () -> Unit = {},
 ) {
@@ -397,7 +397,7 @@ fun KeepPlaceCard(
         extra = offerText?.let { text -> { leave -> OfferRow(text, tv = !isTouch(), onUse = {
             // The remote leaves the card as the offer is taken, so it stays on it while the pad is up.
             val take = { leave(); onUseOffer() }
-            if (offerGate != null) offerGate.run(take) else take()
+            offerGate.run(take)
         }) } },
     )
 }

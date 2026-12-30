@@ -157,7 +157,7 @@ class KeepPlaceTest {
                                         .focusable(),
                                 )
                             }
-                            item { KeepPlaceCard(onYes = yes, onNotNow = no, start = 16.dp, end = 16.dp) }
+                            item { KeepPlaceCard(onYes = yes, onNotNow = no, start = 16.dp, end = 16.dp, offerGate = com.tmplayer.ui.lock.KidsPinGate()) }
                         }
                     }
                 }
@@ -236,7 +236,7 @@ class KeepPlaceTest {
                         item {
                             Box(Modifier.size(120.dp).background(Tone.surface).focusRequester(above).testTag("last-row").focusable())
                         }
-                        if (state.visible) item { KeepPlaceCard(onYes = state::yes, onNotNow = state::notNow, start = 16.dp, end = 16.dp) }
+                        if (state.visible) item { KeepPlaceCard(onYes = state::yes, onNotNow = state::notNow, start = 16.dp, end = 16.dp, offerGate = com.tmplayer.ui.lock.KidsPinGate()) }
                     }
                 }
             }
@@ -300,7 +300,7 @@ class KeepPlaceTest {
     fun `composed for less than a second is not seen`() {
         var seen = 0
         rule.mainClock.autoAdvance = false
-        rule.setContent { TMPlayerTheme { KeepPlaceCard(onYes = {}, onNotNow = {}, start = 16.dp, end = 16.dp, onSeen = { seen++ }) } }
+        rule.setContent { TMPlayerTheme { KeepPlaceCard(onYes = {}, onNotNow = {}, start = 16.dp, end = 16.dp, onSeen = { seen++ }, offerGate = com.tmplayer.ui.lock.KidsPinGate()) } }
         rule.mainClock.advanceTimeBy(600)
         assertEquals(0, seen)
         rule.mainClock.advanceTimeBy(800)
@@ -313,7 +313,7 @@ class KeepPlaceTest {
         var used = 0
         val offer = com.tmplayer.data.SyncChats(all = false, ids = listOf(1L, 2L), at = 1L, device = "Living room TV")
         rule.setContent {
-            TMPlayerTheme { KeepPlaceCard(onYes = {}, onNotNow = {}, start = 16.dp, end = 16.dp, found = true, offer = offer, onUseOffer = { used++ }) }
+            TMPlayerTheme { KeepPlaceCard(onYes = {}, onNotNow = {}, start = 16.dp, end = 16.dp, found = true, offer = offer, onUseOffer = { used++ }, offerGate = com.tmplayer.ui.lock.KidsPinGate()) }
         }
         rule.onNodeWithText("Your other device already syncs. Use it here?").assertExists()
         rule.onNode(hasText("Use the 2 chats from Living room TV", substring = true) and hasClickAction()).performClick()

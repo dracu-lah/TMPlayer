@@ -42,7 +42,7 @@ class KeepPlaceCardTest {
     fun `Tab reaches both buttons and Enter presses them`() = runComposeUiTest {
         var yes = 0
         var no = 0
-        setContent { TmMaterialTheme(dark = true) { KeepPlaceCard(onYes = { yes++ }, onNotNow = { no++ }, start = 16.dp, end = 16.dp) } }
+        setContent { TmMaterialTheme(dark = true) { KeepPlaceCard(onYes = { yes++ }, onNotNow = { no++ }, start = 16.dp, end = 16.dp, offerGate = com.tmplayer.ui.lock.KidsPinGate()) } }
         onNodeWithText("Sync your progress across devices?").assertExists()
         onNodeWithText("One small file in your Saved Messages", substring = true).assertExists()
         onRoot().performKeyInput { pressKey(Key.Tab) }
@@ -97,7 +97,7 @@ class KeepPlaceCardTest {
                 val bytes = ImageComposeScene(width, 360, Density(1f)) {
                     TmMaterialTheme(dark = dark) {
                         Box(Modifier.fillMaxSize().background(Tone.background).padding(top = 24.dp)) {
-                            KeepPlaceCard(onYes = {}, onNotNow = {}, start = 32.dp, end = 32.dp)
+                            KeepPlaceCard(onYes = {}, onNotNow = {}, start = 32.dp, end = 32.dp, offerGate = com.tmplayer.ui.lock.KidsPinGate())
                         }
                     }
                 }.use { scene ->
