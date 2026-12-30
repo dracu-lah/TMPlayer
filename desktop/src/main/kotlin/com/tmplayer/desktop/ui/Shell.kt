@@ -74,6 +74,7 @@ import com.tmplayer.data.Td
 import com.tmplayer.ui.browse.ChatListViewModel
 import com.tmplayer.ui.browse.BrowseTab
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -432,6 +433,13 @@ private fun LockedSettings(state: ShellState, content: @Composable () -> Unit) {
     }
 }
 
+/**
+ * Each page's scroll, tab and typed words, by name, kept while another page or a chat is shown and
+ * found again on the way back, as the phone keeps its tabs. It leaves with Browse, so with the account.
+ */
+@Composable
+internal fun rememberPages(): SaveableStateHolder = rememberSaveableStateHolder()
+
 @Composable
 private fun Browse(state: ShellState, player: PlayerContent) {
     val s = LocalStrings.current
@@ -610,13 +618,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         wasPlaying = playing
     }
 
-    // A chat opened from a page takes that page's place, so the page is kept here while the chat
-    // is open: back from the chat finds its search, its tab and its scroll as they were. Going
-    // to another page from the floating bar forgets them, as before.
-    val pages = rememberSaveableStateHolder()
-    LaunchedEffect(state.destination) {
-        Destination.entries.filter { it != state.destination && it != state.pageDestination }.forEach { pages.removeState(it.name) }
-    }
+    val pages = rememberPages()
     // A folder's page and its model last while it is open, a chat over it included.
     val folderId = state.folderPage
     val folderModel = folderId?.let { androidx.compose.runtime.key(it) { rememberFolderModel(state, it) } }

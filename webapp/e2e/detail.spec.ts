@@ -403,3 +403,16 @@ test('choosing the copy already shown pins it over the recommendation for its ca
     await page.goto('/chat/-1005')
     await expect(page.locator('.card').filter({ hasText: 'Big Buck Bunny' }).first()).toHaveAttribute('href', /\/video\/-1005\/27$/)
 })
+
+test('on a phone the chat name above Play is no link; the one under About still is', async ({ page }, info) => {
+    await page.goto('/video/-1001/1')
+    const name = page.locator('a.detail-chat')
+    await expect(name).toBeVisible()
+    const touch = info.project.use.hasTouch === true
+    await expect(name).toHaveCSS('pointer-events', touch ? 'none' : 'auto')
+    await name.click({ force: true })
+    if (touch) await expect(page).toHaveURL(/\/video\//)
+    else await expect(page).toHaveURL(/\/chat\//)
+    await page.goto('/video/-1001/1')
+    await expect(page.locator('.detail-chat-line a')).toBeVisible()
+})
