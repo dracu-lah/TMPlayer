@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.ImageComposeScene
@@ -222,5 +223,16 @@ class SettingsMapDesktopTest {
         assertEquals(2, onAllNodesWithText("Add a TV by its address").fetchSemanticsNodes().size)
         assertTrue(onAllNodesWithText("Add TV").fetchSemanticsNodes().isNotEmpty())
         assertTrue(onAllNodesWithText("IP address or description link").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun `Settings has no line about saving as you go`() = runComposeUiTest {
+        setContent {
+            TmMaterialTheme(dark = true) {
+                Surface(Modifier.fillMaxSize(), color = Tone.background) { SettingsPage(shell, "2.0.0") }
+            }
+        }
+        waitForIdle()
+        onAllNodesWithText(L.settingsSavesAsYouGo).assertCountEquals(0)
     }
 }

@@ -2532,20 +2532,6 @@ fun SettingsScreen(
                             },
                         )
                     }
-                    // The two devices keep different bargains, so the wording names the one in hand: a
-                    // phone also holds downloads the viewer deletes themselves.
-                    settingsNote {
-                        Text(
-                            when {
-                                !touch -> s.settingsStorageNoteTv
-                                keepsSeveral -> s.settingsStorageNotePhoneRoom
-                                else -> s.settingsStorageNotePhone
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Tone.muted,
-                            modifier = Modifier.padding(horizontal = if (touch) 16.dp else 4.dp, vertical = 8.dp),
-                        )
-                    }
                     // Where downloads go (HX26): internal storage, or an SD card or USB drive the
                     // device has mounted, from a plain list rather than a folder picker, which a
                     // television's remote can reach too. Left out entirely when there is nothing but

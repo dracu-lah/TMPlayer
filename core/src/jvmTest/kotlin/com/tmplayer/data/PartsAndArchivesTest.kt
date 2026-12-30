@@ -125,18 +125,10 @@ class PartsAndArchivesTest {
     }
 
     @Test
-    fun `selection says what is mixed in and what cannot be picked`() {
+    fun `a selection ticks a cut video as one and never a bare piece`() {
         val whole = (1..3).map { file("Darkness.2024.1080p.mkv.%03d".format(it), size = 3_900 * MB) }
         val cut = SplitPieces.joined(whole)
         val plain = file("Night.Train.2019.1080p.mkv", mime = "video/x-matroska")
-        fun archive(id: Long) = ArchiveFile(9, id, id.toInt(), "Colony.1080p.part$id.rar", 2_000 * MB, 0, ArchiveKind.Rar, volume = true)
-        val mix = SelectionMix.of(listOf(cut, plain), listOf(archive(1), archive(2)))
-        assertEquals(2, mix.archives)
-        assertEquals(1, mix.cutVideos)
-        assertTrue(mix.any)
-        assertEquals(false, SelectionMix.of(listOf(plain), emptyList()).any)
-        assertNull(SelectionMix.of(listOf(plain), emptyList()).note)
-        assertNotNull(mix.note)
         assertTrue(SelectionMix.pickable(cut))
         assertTrue(SelectionMix.pickable(plain))
         // A lone piece that the listing did not join plays nothing: not tickable.

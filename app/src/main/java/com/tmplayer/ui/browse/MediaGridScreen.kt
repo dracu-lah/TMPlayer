@@ -925,7 +925,6 @@ fun MediaGridScreen(
             // have lost half its videos never reads as TMPlayer losing them.
             val filterTotal = arrangedShelf?.total ?: 0
             val filterHidden = arrangedShelf?.hidden ?: 0
-            val filterUnknown = arrangedShelf?.unknown ?: 0
             val filterLabel = videoFiltersLabel(shownFilter, shownFacets, s)
             LaunchedEffect(arrangedShelf?.languages) { arrangedShelf?.languages?.let { if (grouping) gridLanguages = it } }
             LaunchedEffect(arrangedShelf?.years) { arrangedShelf?.years?.let { if (grouping) gridYears = it } }
@@ -945,20 +944,15 @@ fun MediaGridScreen(
             val looking = remember(chatId) { KeepLookingFocus() }
             val landing = remember { FocusRequester() }
             val lookFrom = { action: () -> Unit -> { looking.pressed(shelf.size, lastTile.value?.key, shelf.map { it.key }); action() } }
-            val filterNote = (filterLabel != null && !hidesAll && (filterHidden > 0 || filterUnknown > 0)) || (filterPaused && filtersOn && grouping)
+            val filterNote = (filterLabel != null && !hidesAll && filterHidden > 0) || (filterPaused && filtersOn && grouping)
             // Self-destructing videos are left out (only Telegram opens them): a quiet line says so.
             val selfDestructing by viewModel.selfDestructing.collectAsStateWithLifecycle()
             val selfDestructNote = query.isBlank() && selfDestructing > 0
-            // What ticking mixes in (WP: archives and cut videos): archives cannot be picked and a cut
-            // video is picked with all its parts, said above the tiles while ticking.
-            val mixNote = if (selecting) remember(list.items, list.archives) { com.tmplayer.data.SelectionMix.of(list.items, list.archives).note } else null
             // A closed note takes no header line, so the header item and the index offset count only what shows.
             val loadedNote = com.tmplayer.ui.components.rememberNoteDismissal(com.tmplayer.data.CardIds.NOTE_SORT_LOADED)
             val selfDestructNoteState = com.tmplayer.ui.components.rememberNoteDismissal(com.tmplayer.data.CardIds.NOTE_SELF_DESTRUCT)
-            val mixNoteState = com.tmplayer.ui.components.rememberNoteDismissal(com.tmplayer.data.CardIds.NOTE_SELECTION_MIX)
             val loadedNoteShown = loadedOnly && loadedNote.shown
             val selfDestructShown = selfDestructNote && selfDestructNoteState.shown
-            val mixShown = mixNote != null && mixNoteState.shown
             // One place for every note above the list.
             val noteModifier = Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp) // size-ok: the gap the lines above the list have always had
             val courseHeader: @Composable () -> Unit = {
@@ -968,7 +962,6 @@ fun MediaGridScreen(
                 if (filterNote) {
                     FilterNote(
                         hidden = filterHidden,
-                        unknown = filterUnknown,
                         paused = filterPaused,
                         onShowThem = { filterPaused = true },
                         onFilterAgain = { filterPaused = false },
@@ -991,14 +984,6 @@ fun MediaGridScreen(
                         s.gridSelfDestructingHidden(selfDestructing),
                         noteModifier,
                         dismissal = selfDestructNoteState,
-                    )
-                }
-                if (mixNote != null) {
-                    com.tmplayer.ui.components.DismissibleNote(
-                        com.tmplayer.data.CardIds.NOTE_SELECTION_MIX,
-                        mixNote,
-                        noteModifier,
-                        dismissal = mixNoteState,
                     )
                 }
                 course?.let {
@@ -1139,7 +1124,7 @@ fun MediaGridScreen(
                         if (metaNotice) {
                             item(key = "meta-notice", span = { GridItemSpan(maxLineSpan) }) { metaNoticeCard() }
                         }
-                        if (course != null || loadedNoteShown || filterNote || selfDestructShown || mixShown || (touch && totalsLabel != null)) {
+                        if (course != null || loadedNoteShown || filterNote || selfDestructShown || (touch && totalsLabel != null)) {
                             listingHeader { courseHeader() }
                         }
                         if (hidesAll) {
@@ -1523,7 +1508,7 @@ fun MediaGridScreen(
                 if (at < 0) return@scroll false
                 // The notes the listing may start with are items of their own.
                 val lead = (if (metaNotice) 1 else 0) +
-                    (if (course != null || loadedNoteShown || filterNote || selfDestructShown || mixShown) 1 else 0) +
+                    (if (course != null || loadedNoteShown || filterNote || selfDestructShown) 1 else 0) +
                     (if (hidesAll) 1 else 0)
                 gridState.scrollToItem(lead + at)
                 true
@@ -4233,7 +4218,6 @@ internal fun LazyGridScope.shelfGrid(
 @Composable
 internal fun FilterNote(
     hidden: Int,
-    unknown: Int,
     paused: Boolean,
     onShowThem: () -> Unit,
     onFilterAgain: () -> Unit,
@@ -4248,12 +4232,7 @@ internal fun FilterNote(
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val line = when {
-            paused -> s.gridFilterPaused
-            unknown > 0 && hidden > 0 -> "${s.gridFilterHidden(hidden)}. ${s.gridFilterUnknown(unknown)}"
-            unknown > 0 -> s.gridFilterUnknown(unknown)
-            else -> s.gridFilterHidden(hidden)
-        }
+        val line = if (paused) s.gridFilterPaused else s.gridFilterHidden(hidden)
         Text(line, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.align(Alignment.CenterVertically))
         if (paused) {
             com.tmplayer.ui.components.TmSecondaryButton(onClick = onFilterAgain) { Text(s.gridFilterAgain) }

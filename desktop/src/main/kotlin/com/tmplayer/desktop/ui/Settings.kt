@@ -441,7 +441,7 @@ fun SettingsPage(
             if (wide) {
                 val shown = open ?: settingsCategories.first()
                 Column(Modifier.fillMaxSize()) {
-                    PageHeader(s().settingsTitle, s().settingsSavesAsYouGo, leading = { com.tmplayer.ui.components.AppTile(36.dp) })
+                    PageHeader(s().settingsTitle, leading = { com.tmplayer.ui.components.AppTile(36.dp) })
                     Row(
                         Modifier.fillMaxSize().padding(start = pageMargin()),
                         horizontalArrangement = Arrangement.spacedBy(PANE_GAP),
@@ -491,7 +491,7 @@ fun SettingsPage(
                             )
                             Column(Modifier.widthIn(max = PAGE_MAX).padding(horizontal = pageMargin())) { aboutPage(about) }
                         } else if (open == null) {
-                            PageHeader(s().settingsTitle, s().settingsSavesAsYouGo, leading = { com.tmplayer.ui.components.AppTile(36.dp) })
+                            PageHeader(s().settingsTitle, leading = { com.tmplayer.ui.components.AppTile(36.dp) })
                             Column(Modifier.widthIn(max = PAGE_MAX).padding(horizontal = pageMargin())) { list() }
                         } else {
                             PageHeader(

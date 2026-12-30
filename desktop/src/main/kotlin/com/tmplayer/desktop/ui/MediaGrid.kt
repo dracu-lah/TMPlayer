@@ -528,7 +528,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
             // everything loaded, the empty state with Clear filters takes the grid's place.
             val filterLabel = com.tmplayer.ui.browse.videoFiltersLabel(shownFilter, shownFacets, s)
             val hidesAll = filterLabel != null && arranged.isEmpty() && sortedAll.isNotEmpty()
-            val filterNote = (filterLabel != null && !hidesAll && (screened.hidden > 0 || screened.unknown > 0 || sortedAll.size > arranged.size)) ||
+            val filterNote = (filterLabel != null && !hidesAll && (screened.hidden > 0 || sortedAll.size > arranged.size)) ||
                 (filterPaused && filtersOn && grouping)
             if (hidesAll) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -576,12 +576,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     val hidden = sortedAll.size - arranged.size
                                     Text(
-                                        when {
-                                            filterPaused -> s.gridFilterPaused
-                                            screened.unknown > 0 && hidden > 0 -> "${s.gridFilterHidden(hidden)}. ${s.gridFilterUnknown(screened.unknown)}"
-                                            screened.unknown > 0 -> s.gridFilterUnknown(screened.unknown)
-                                            else -> s.gridFilterHidden(hidden)
-                                        },
+                                        if (filterPaused) s.gridFilterPaused else s.gridFilterHidden(hidden),
                                         color = Tone.muted,
                                     )
                                     if (filterPaused) {
