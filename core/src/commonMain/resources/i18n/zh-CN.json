@@ -1486,6 +1486,7 @@
     "sort_year": "年份",
     "sponsored_hidden": "Telegram 已隐藏赞助消息。",
     "sponsored_no_app": "没有应用可以打开此赞助链接。",
+    "sponsored_page": "赞助商页面",
     "sponsored_premium": "隐藏赞助消息需要 Telegram Premium。",
     "sponsored_reported": "已举报赞助消息。",
     "sponsored_unavailable": "此赞助消息已无法再举报。",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "加入前先看看这个聊天",
     "private_not_member": "这条帖子在一个你未加入的私密聊天中。请索取它的邀请链接。",
     "request_note": "管理员会逐一批准新成员。",
-    "share_not_a_link": "TMPlayer 可以打开指向你聊天中视频的链接"
+    "share_not_a_link": "TMPlayer 可以打开指向你聊天中视频的链接",
+    "this_chat_in_telegram": "Telegram 中的此聊天"
   },
   "lists": {
     "add_to": "添加到列表",

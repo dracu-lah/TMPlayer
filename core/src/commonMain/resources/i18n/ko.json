@@ -1486,6 +1486,7 @@
     "sort_year": "연도순",
     "sponsored_hidden": "Telegram에서 스폰서 메시지를 숨겼어요.",
     "sponsored_no_app": "이 스폰서 링크를 열 수 있는 앱이 없어요.",
+    "sponsored_page": "스폰서 페이지",
     "sponsored_premium": "스폰서 메시지를 숨기려면 Telegram Premium이 필요해요.",
     "sponsored_reported": "스폰서 메시지를 신고했어요.",
     "sponsored_unavailable": "이 스폰서 메시지는 더 이상 신고할 수 없어요.",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "참여하기 전에 채팅 보기",
     "private_not_member": "이 게시물은 참여하지 않은 비공개 채팅에 있어요. 초대 링크를 요청하세요.",
     "request_note": "관리자가 새 멤버를 한 명씩 승인해요.",
-    "share_not_a_link": "TMPlayer는 채팅 속 영상 링크를 열어요"
+    "share_not_a_link": "TMPlayer는 채팅 속 영상 링크를 열어요",
+    "this_chat_in_telegram": "Telegram의 이 채팅"
   },
   "lists": {
     "add_to": "목록에 추가",

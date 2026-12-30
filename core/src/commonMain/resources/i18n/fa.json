@@ -1486,6 +1486,7 @@
     "sort_year": "سال",
     "sponsored_hidden": "پیام‌های تبلیغاتی را Telegram پنهان کرد.",
     "sponsored_no_app": "هیچ برنامه‌ای نمی‌تواند این پیوند تبلیغاتی را باز کند.",
+    "sponsored_page": "صفحهٔ حامی مالی",
     "sponsored_premium": "برای پنهان کردن پیام‌های تبلیغاتی به Telegram Premium نیاز است.",
     "sponsored_reported": "پیام تبلیغاتی گزارش شد.",
     "sponsored_unavailable": "دیگر نمی‌توان این پیام تبلیغاتی را گزارش کرد.",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "گفتگو را پیش از پیوستن ببینید",
     "private_not_member": "این پست در گفتگوی خصوصی‌ای است که به آن نپیوسته‌اید. پیوند دعوتش را بخواهید.",
     "request_note": "مدیرانش هر عضو تازه را تأیید می‌کنند.",
-    "share_not_a_link": "TMPlayer پیوند ویدیوهای گفتگوهای شما را باز می‌کند"
+    "share_not_a_link": "TMPlayer پیوند ویدیوهای گفتگوهای شما را باز می‌کند",
+    "this_chat_in_telegram": "این گفتگو در Telegram"
   },
   "lists": {
     "add_to": "افزودن به یک فهرست",

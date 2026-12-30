@@ -41,12 +41,12 @@ object PlayListing {
     private fun has(context: Context, name: String): Boolean =
         runCatching { context.packageManager.getApplicationInfo(name, 0).enabled }.getOrDefault(false)
 
-    /** The Play Store's page, or the web one where the store does not answer. */
+    /** The Play Store's page, or, away from a television, the web one where the store does not answer. */
     fun open(context: Context): Boolean = runCatching {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(MARKET)).setPackage(PLAY_STORE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
-    }.isSuccess || openWeb(context, URL, outside = true)
+    }.isSuccess || (!FormFactor.isTv(context) && openWeb(context, URL, outside = true))
 }
 
 /** Whether Settings, About has its Google Play row. */
