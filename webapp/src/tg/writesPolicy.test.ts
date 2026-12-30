@@ -14,7 +14,7 @@ const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'build', 'test', 'fixtures
 
 /** mtcute client methods that only read, or only touch this device or the sign in. */
 const CLIENT_READS = new Set([
-    'call', 'searchMessages', 'searchGlobal', 'getMessages', 'getPeer', 'getHistory', 'getMe', 'getFullUser', 'getFullChat',
+    'call', 'searchMessages', 'searchGlobal', 'getMessages', 'getPeer', 'getChat', 'getHistory', 'getMe', 'getFullUser', 'getFullChat',
     'getForumTopics', 'getForumTopicsById', 'getPasswordHint', 'getApiCredentials', 'resolvePeer', 'iterDialogs',
     'downloadAsBuffer', 'prepare', 'notifyLoggedIn', 'notifyLoggedOut', 'checkPassword', 'signInQr',
 ])

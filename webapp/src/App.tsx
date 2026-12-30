@@ -62,6 +62,7 @@ const Chats = lazy(loadChats)
 const Chat = lazy(loadChat)
 const ChatInfo = lazy(loadChatInfo)
 const Search = lazy(loadSearch)
+const OpenLink = lazy(() => import('./screens/OpenLink').then((m) => ({ default: m.OpenLink })))
 const Recent = lazy(loadRecent)
 const loadFolder = () => import('./screens/Folder').then((m) => ({ default: m.Folder }))
 const Folder = lazy(loadFolder)
@@ -391,6 +392,7 @@ export function App() {
             <Route path="/chat/:chatId" component={Chat} />
             <Route path="/chat/:chatId/info" component={ChatInfo} />
             <Route path="/search" component={Search} />
+            <Route path="/open" component={OpenLink} />
             <Route path="/recent" component={Recent} />
             <Route path="/added-chats" component={AddChats} />
             <Route path="/setup/chats" component={SetupChats} />

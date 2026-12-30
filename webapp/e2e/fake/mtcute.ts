@@ -164,13 +164,14 @@ interface Peer {
     isSelf: boolean
     isBot: boolean
     isForum: boolean
+    isMember: boolean
     photo: unknown
     raw: Record<string, unknown>
 }
 
 const peers = new Map<number, Peer>()
 function peer(id: number, title: string, type: 'user' | 'chat', extra: Partial<Peer> = {}): Peer {
-    const p: Peer = { id, displayName: title, type, chatType: 'supergroup', isSelf: false, isBot: false, isForum: false, photo: null, raw: {}, ...extra }
+    const p: Peer = { id, displayName: title, type, isMember: type === 'chat', chatType: 'supergroup', isSelf: false, isBot: false, isForum: false, photo: null, raw: {}, ...extra }
     peers.set(id, p)
     return p
 }
@@ -593,9 +594,16 @@ export class TelegramClient {
         if (!peers.has(id)) throw rpcError('PEER_ID_INVALID')
         return { bio: '' }
     }
-    async getPeer(id: number) {
+    async getPeer(ref: number | string) {
+        calls.push(`getPeer ${ref}`)
+        const p = typeof ref === 'number' ? peers.get(ref) : [...peers.values()].find((x) => x.username === ref)
+        if (!p) throw rpcError(typeof ref === 'number' ? 'PEER_ID_INVALID' : 'USERNAME_NOT_OCCUPIED')
+        return p
+    }
+    /** A group or channel as it is now: the fake's chats are all ones the account is in. */
+    async getChat(id: number) {
         const p = peers.get(id)
-        if (!p) throw rpcError('PEER_ID_INVALID')
+        if (!p || p.type !== 'chat') throw rpcError('CHANNEL_PRIVATE')
         return p
     }
     async call(q: { _: string; location?: { file?: string | null; id?: { file?: string } }; offset?: number; limit?: number; option?: Uint8Array }) {

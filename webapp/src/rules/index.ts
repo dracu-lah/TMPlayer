@@ -28,6 +28,7 @@ export type Steps = Plain<core.Steps>
 export type Parsed = Plain<core.Parsed>
 export type PosterAsk = Plain<core.PosterAsk>
 export type SizeLimits = Plain<core.SizeLimits>
+export type WebTgLink = Plain<core.WebTgLink>
 export type WebResume = Plain<core.WebResume>
 export type WebHomeRow = Plain<core.WebHomeRow>
 // What the web gaps plan (WB2 to WB22) reads, so no page ports a rule by hand: copies and the one
