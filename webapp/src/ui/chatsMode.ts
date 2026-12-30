@@ -1,10 +1,9 @@
 // What the Chats tab setting does for the open account (the setting is this browser's, the PIN the
 // account's). The pad's code is Profiles' own chunk, fetched when it is first asked for.
 import { activeProfile } from '../accounts'
-import { settings } from '../store'
-import { CHATS_TAB_KEY, chatsTabOf, chatsUnlocked, effective, unlockChats, wayTo } from './chatsTab'
+import { chatsTabOf, chatsTabStored, chatsUnlocked, effective, unlockChats, wayTo } from './chatsTab'
 
-export const chatsMode = () => effective(chatsTabOf(settings()[CHATS_TAB_KEY]), !!activeProfile()?.pin)
+export const chatsMode = () => effective(chatsTabOf(chatsTabStored()), !!activeProfile()?.pin)
 export const chatsHidden = () => chatsMode() === 'hidden'
 export const chatsWay = () => wayTo(chatsMode(), chatsUnlocked())
 

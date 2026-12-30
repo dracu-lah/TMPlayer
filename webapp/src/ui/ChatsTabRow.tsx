@@ -2,9 +2,8 @@
 // asks for the PIN, changing that asks it too.
 import { t } from '../i18n'
 import { form } from '../form'
-import { setSetting } from '../store'
 import { rowDomId } from '../screens/SettingsFind'
-import { CHATS_TAB_KEY, STORED, type ChatsTab } from './chatsTab'
+import { CHATS_TAB_KEY, keepChatsTab, STORED, type ChatsTab } from './chatsTab'
 import { chatsMode } from './chatsMode'
 import { askChatsPin, setPinForChats } from './Profiles'
 import { Choices, TvPanel } from './SettingsParts'
@@ -29,7 +28,7 @@ export function ChatsTabRow() {
         try {
             if (chatsMode() === 'pin' && !(await askChatsPin())) return
             if (next === 'pin' && !(await setPinForChats())) return
-            setSetting(CHATS_TAB_KEY, STORED[next])
+            keepChatsTab(STORED[next])
         } finally {
             busy = false
         }

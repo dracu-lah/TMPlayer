@@ -80,6 +80,7 @@ export class ModalHistory {
     /** Backs this class asked for itself: their popstate is not the person's. */
     private ownBacks = 0
     private last: unknown
+    private waiting: (() => void)[] = []
     /** A navigation away from the page has started (`beforeunload`): a closing dialog must not step history back over it. */
     private leaving = false
 
@@ -125,6 +126,17 @@ export class ModalHistory {
         dialog.addEventListener('close', () => this.closed(entry))
     }
 
+    /** Calls `fn` once no closed dialog still waits for its close event and every step back asked for has landed. */
+    settled(fn: () => void) {
+        this.waiting.push(fn)
+        this.flush()
+    }
+
+    private flush() {
+        if (this.ownBacks > 0 || this.entries.some((e) => !e.dialog.open)) return
+        for (const fn of this.waiting.splice(0)) fn()
+    }
+
     private currentId() {
         return flagOf(this.now().state)
     }
@@ -142,6 +154,7 @@ export class ModalHistory {
         }
         entry.id = null
         this.restoreFocus(entry)
+        this.flush()
     }
 
     private restoreFocus(entry: Entry) {
@@ -157,6 +170,12 @@ export class ModalHistory {
 
     /** `popstate`: true when the event was this class's and must not reach the router. */
     popstate(): boolean {
+        const swallowed = this.traversed()
+        this.flush()
+        return swallowed
+    }
+
+    private traversed(): boolean {
         const before = this.last
         this.last = this.now().state
         const here = this.currentId()
@@ -249,6 +268,11 @@ export class ModalHistory {
 export const exempt = (el: { matches?: (s: string) => boolean; closest?: (s: string) => unknown }) =>
     !!(el.matches?.('.profiles, .lock-cover, [data-while-locked], [data-no-history]') || el.closest?.('dialog.profiles'))
 
+let installed: ModalHistory | undefined
+
+/** Resolves when the history entries of the dialogs closed by now are taken off. */
+export const modalsSettled = () => new Promise<void>((resolve) => (installed ? installed.settled(resolve) : resolve()))
+
 /** Browser wiring. Call once, before the router starts, so this class's popstate listener runs first. */
 export function installModalHistory() {
     if (typeof window === 'undefined' || typeof HTMLDialogElement === 'undefined' || (window as unknown as Record<string, unknown>).__tmModalHistory) return
@@ -266,6 +290,7 @@ export function installModalHistory() {
         isBody: (el) => el === document.body,
         focus: (el) => (el as HTMLElement).focus?.({ preventScroll: true }),
     })
+    installed = mh
     mh.boot()
 
     const showModal = HTMLDialogElement.prototype.showModal

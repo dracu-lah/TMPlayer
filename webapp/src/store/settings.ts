@@ -69,8 +69,6 @@ export interface Settings {
     homeRowNames: string
     hiddenFolders: string
     openOn: number
-    /** The "Chats tab" setting (ui/chatsTab.ts), the apps' `chats_tab`: 'pin' or 'hidden', nothing for shown. This browser's, for every account. */
-    chats_tab?: string
     homeChannelsOff: string
     homeChannelsName: string
     /** Preview pictures (the apps' Trickplay switch, owner 2026-12-08), on by default: frames over the seek bar and a tile's storyboard on hover or focus. Off, the bar shows the time alone and no storyboard is read. */

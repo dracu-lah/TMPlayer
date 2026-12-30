@@ -9,26 +9,41 @@ const PIN = '1234'
 const HEADING = 'Enter the PIN to open Chats'
 
 /** One account with the PIN 1234, its chats answered, the Chats tab as `tab` (nothing kept is shown). */
-async function setUp(page: Page, tab: 'pin' | 'hidden' | undefined, layout?: 'tv', answered = true) {
+async function setUp(page: Page, tab: 'pin' | 'hidden' | undefined, layout?: 'tv', answered = true, second = false) {
     const pin = await makePin(PIN, globalThis.crypto, 2000)
     await page.goto('/__e2e/sizes')
     await page.evaluate(
-        ({ pin, tab, layout, answered }) =>
+        ({ pin, tab, layout, answered, second }) =>
             new Promise<void>((resolve, reject) => {
                 const profile = { id: 'main', name: 'Dana Test', userId: 1, state: 'ok', pin, fails: 0, lockedUntil: 0, added: 1 }
-                localStorage.setItem('tmplayer-accounts', JSON.stringify({ v: 1, profiles: [profile], active: 'main' }))
+                // A second account, without a PIN, for a tab of its own.
+                const other = { ...profile, id: 'abc123', name: 'Robin Test', userId: 2, pin: null, added: 2 }
+                localStorage.setItem('tmplayer-accounts', JSON.stringify({ v: 1, profiles: second ? [profile, other] : [profile], active: 'main' }))
                 if (layout) localStorage.setItem('tmplayer-layout', layout)
+                if (tab) localStorage.setItem('tmplayer-chats_tab', tab)
                 const open = indexedDB.open('tmplayer-app')
                 open.onupgradeneeded = () => open.result.createObjectStore('kv')
                 open.onerror = () => reject(open.error)
                 open.onsuccess = () => {
                     const tx = open.result.transaction('kv', 'readwrite')
                     if (answered) tx.objectStore('kv').put('all', 'addedMode')
-                    tx.objectStore('kv').put({ sizeMin: 0, sizeChosen: true, ...(tab ? { chats_tab: tab } : {}) }, 'settings')
-                    tx.oncomplete = () => (open.result.close(), resolve())
+                    if (second) tx.objectStore('kv').put('all', '@abc123:addedMode')
+                    tx.objectStore('kv').put({ sizeMin: 0, sizeChosen: true }, 'settings')
+                    tx.oncomplete = () => {
+                        open.result.close()
+                        if (!second) return resolve()
+                        // Its Telegram session, where the fake keeps it.
+                        const tg = indexedDB.open('tmplayer-abc123', 1)
+                        tg.onupgradeneeded = () => tg.result.createObjectStore('fake')
+                        tg.onsuccess = () => {
+                            const t2 = tg.result.transaction('fake', 'readwrite')
+                            t2.objectStore('fake').put({ id: 2 }, 'self')
+                            t2.oncomplete = () => (tg.result.close(), resolve())
+                        }
+                    }
                 }
             }),
-        { pin, tab, layout, answered },
+        { pin, tab, layout, answered, second },
     )
 }
 
@@ -111,6 +126,47 @@ function modes(layout?: 'tv') {
         await gated(page)
     })
 
+    test('asks for the PIN: after Cancel, Back does not come back to the pad', async ({ page }) => {
+        await setUp(page, 'pin', layout)
+        await typed(page, '/history')
+        // By address, then by reload: both times one Cancel and one Back are enough.
+        await typed(page, '/chats')
+        for (const again of [async () => {}, async () => void (await typed(page, '/chats'), await page.reload())]) {
+            await again()
+            await gated(page)
+            await cancel(page)
+            await onHome(page)
+            await page.goBack()
+            await expect.poll(() => new URL(page.url()).pathname).not.toBe('/chats')
+            await page.waitForTimeout(500)
+            await expect(pad(page)).toHaveCount(0)
+        }
+    })
+
+    test('asks for the PIN: Cancel on the first page of a tab leaves no pad behind Back', async ({ page, context }) => {
+        await setUp(page, 'pin', layout)
+        const [tab] = await Promise.all([
+            context.waitForEvent('page'),
+            page.evaluate(() => {
+                const a = Object.assign(document.createElement('a'), { href: '/chats', target: '_blank', rel: 'noopener' })
+                document.body.append(a)
+                a.click()
+            }),
+        ])
+        await tab.bringToFront()
+        // A tab of its own holds no unlock: the account's lock comes first.
+        await tab.getByRole('button', { name: /^Dana Test/ }).click()
+        for (const n of PIN) await tab.keyboard.press(n)
+        await gated(tab)
+        expect(await tab.evaluate(() => history.length)).toBeLessThanOrEqual(2)
+        await cancel(tab)
+        await onHome(tab)
+        await tab.evaluate(() => history.back())
+        await tab.waitForTimeout(1000)
+        await expect(pad(tab)).toHaveCount(0)
+        expect(new URL(tab.url()).pathname).not.toBe('/chats')
+    })
+
     test('asks for the PIN: a chat from Chats belongs to the visit, Home ends it, Back asks', async ({ page }) => {
         await setUp(page, 'pin', layout)
         await typed(page, '/chats')
@@ -174,6 +230,23 @@ test.describe('Chats tab', () => {
         await typed(page, '/added-chats?setup=1')
         await expect(page.getByRole('heading', { name: 'Which chats have your videos?' })).toBeVisible()
         await expect(pad(page)).toHaveCount(0)
+    })
+
+    test('another account in a second tab: the choice made in one holds in the other, and its changes keep it', async ({ page, context }) => {
+        await setUp(page, undefined, undefined, true, true)
+        await typed(page, '/settings/account')
+        const other = await context.newPage()
+        await other.goto('/__e2e/sizes')
+        await other.evaluate(() => sessionStorage.setItem('tmplayer-tab-profile', 'abc123'))
+        await other.goto('/settings/account')
+        await expect(barChats(other)).toBeVisible()
+        await page.getByRole('radiogroup', { name: 'Chats tab' }).getByRole('radio', { name: 'Hidden' }).click({ force: true })
+        await expect(barChats(page)).toHaveCount(0)
+        await expect(barChats(other)).toHaveCount(0)
+        // A setting changed in the second tab does not bring the old choice back.
+        await other.getByRole('switch', { name: /Show sensitive media/ }).click()
+        await typed(page, '/chats')
+        await onHome(page)
     })
 
     test('Settings asks before the choice moves, and Cancel leaves it', async ({ page }) => {

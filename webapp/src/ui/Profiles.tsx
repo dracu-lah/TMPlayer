@@ -22,6 +22,7 @@ import { rowDomId } from '../screens/SettingsFind'
 import { askConfirm } from './Confirm'
 import { closeModal, holdClose, openModal } from './confirmCore'
 import { showToast } from './Toast'
+import { modalsSettled } from './modalHistory'
 import { Icon } from './Icon'
 import { Initial } from './PageBar'
 import Keypad from '../tv/Keypad'
@@ -691,8 +692,13 @@ function onItsOwn<T>(pad: (done: (answer: T) => void) => JSX.Element, cancel?: {
         const done = (answer: T) => {
             if (answered) return
             answered = true
-            queueMicrotask(() => (dispose(), host.remove()))
-            resolve(answer)
+            queueMicrotask(() => {
+                dispose()
+                host.remove()
+                // Answered once the pad's own history entry is taken off: a page change made before that
+                // would replace the pad's entry instead of the page under it.
+                void modalsSettled().then(() => resolve(answer))
+            })
         }
         dispose = render(() => pad(done), host)
         // The page that asked went away: the pad goes with it.
