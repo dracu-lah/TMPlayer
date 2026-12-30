@@ -98,6 +98,7 @@ class SettingsBook(private val kv: KeyValueStore) : AllowedChatsSource, Correcti
             onOpen = pinSet && e.flag(LOCK_ON_OPEN) == true,
             kids = KidsLock.inForce(e.flag(KIDS_LOCK) == true, pinSet),
             kidsChats = kidsChatsOf(e),
+            chatsTab = ChatsTab.effective(ChatsTab.of(e.string(CHATS_TAB)), pinSet),
         )
     }
 
@@ -205,9 +206,13 @@ class SettingsBook(private val kv: KeyValueStore) : AllowedChatsSource, Correcti
         }
     }
 
-    /** Removes the PIN and what it guards (the lock on opening, the kids lock); the chats stay. */
+    /**
+     * Removes the PIN and what it guards (the lock on opening, the kids lock, a Chats tab that
+     * asks); the chats and a hidden Chats tab stay.
+     */
     suspend fun removePin() = kv.edit { e ->
         listOf(APP_PIN, PIN_FAILURES, PIN_WAIT_LEFT, PIN_WAIT_STAMP, LOCK_ON_OPEN, KIDS_LOCK).forEach(e::remove)
+        if (ChatsTab.of(e.string(CHATS_TAB)) == ChatsTab.Pin) e.remove(CHATS_TAB)
     }
 
     /** As SettingsStore.checkPin: a wrong PIN counts, and a wait earned is waited out first. */
@@ -245,6 +250,12 @@ class SettingsBook(private val kv: KeyValueStore) : AllowedChatsSource, Correcti
     suspend fun setLockOnOpen(on: Boolean) = kv.edit { it[LOCK_ON_OPEN] = on }
 
     suspend fun setKidsLock(on: Boolean) = kv.edit { it[KIDS_LOCK] = on }
+
+    /** As SettingsStore.setChatsTab. */
+    suspend fun setChatsTab(tab: ChatsTab) = kv.edit { e ->
+        val kept = tab.stored
+        if (kept == null) e.remove(CHATS_TAB) else e[CHATS_TAB] = kept
+    }
 
     suspend fun setKidsChats(chats: Set<Long>) = kv.edit { it[KIDS_CHATS] = chats.map(Long::toString).toSet() }
 
@@ -510,6 +521,7 @@ class SettingsBook(private val kv: KeyValueStore) : AllowedChatsSource, Correcti
         const val PIN_WAIT_STAMP = "app_pin_wait_stamp"
         const val LOCK_ON_OPEN = "app_lock_on_open"
         const val KIDS_LOCK = "kids_lock"
+        const val CHATS_TAB = "chats_tab"
         const val KIDS_CHATS = "kids_chats"
         const val CHAT_SORT = "chat_sort"
         const val HISTORY_TAB = "history_tab"
