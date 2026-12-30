@@ -54,6 +54,8 @@ export interface Host {
     go: (to: string) => void
     /** The page's own Back (session.back). */
     back: () => void
+    /** A colour key's place that is not offered now. */
+    away?: (to: string) => boolean
     /** A page outside the bar's four: Back leaves it rather than going to the bar. */
     isSubPage: (path: string) => boolean
     /** Back on Home with the bar focused: ask to leave the app. Absent where a page cannot (not a Samsung or LG TV). */
@@ -695,7 +697,7 @@ export function createFocusMap(host: Host) {
 
         // Not while the profile is locked (HX88): the colour keys would open its pages behind the picker.
         const to = locked() ? undefined : COLOUR_KEYS[e.key] ?? COLOUR_CODES[code]
-        if (to) {
+        if (to && !host.away?.(to)) {
             e.preventDefault()
             const item = (bar()?.querySelector(`a[href="${to}"]`) ?? (to === '/settings' ? bar()?.querySelector('.tv-picture') : null)) as HTMLElement | null
             host.go(to)
