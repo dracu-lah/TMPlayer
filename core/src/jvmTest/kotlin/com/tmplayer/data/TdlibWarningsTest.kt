@@ -12,6 +12,19 @@ import org.junit.Test
 /** TDLib's warnings about the line, as they may be put into a log the viewer sends. */
 class TdlibWarningsTest {
 
+    @Test
+    fun `only the test build raises parts of TDLib's log`() {
+        assertEquals(listOf("file_loader", "net_query"), TdlibWarnings.tagsFor("preview"))
+        for (type in listOf("release", "debug", "promo", "")) assertEquals(type, emptyList<String>(), TdlibWarnings.tagsFor(type))
+    }
+
+    @Test
+    fun `the test build's part and query lines stay out of Send logs`() {
+        val part = "12-30 10:00:00.000 1 2 W DLTD : [ 2][t 1][1.0][FileDownloader.cpp:616][!Down] Start part [id:3][size:524288]"
+        val query = "12-30 10:00:00.000 1 2 W DLTD : [ 2][t 1][1.0][Session.cpp:1165][!Session] Send query to connection [Query:[id:7]]"
+        assertEquals(emptyList<String>(), TdlibWarnings.inLogcat(listOf(part, query)))
+    }
+
     private val CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss")
 
     private fun line(text: String, file: String = "ConnectionCreator.cpp", level: Int = 2) =

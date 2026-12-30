@@ -9,6 +9,15 @@
     <application>
         <!-- Lets simpleperf and Perfetto read our trace sections and call stacks (Android 10 on). The release has no such flag. -->
         <profileable android:shell="true" />
+        <!-- Preview only, not in the debug build: reopen Telegram's connections when a part hangs. -->
+        <receiver
+            android:name="com.tmplayer.dev.ReopenOnStallReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.tmplayer.REOPEN_ON_STALL" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name="com.tmplayer.dev.NameDumpReceiver"
             android:exported="true"

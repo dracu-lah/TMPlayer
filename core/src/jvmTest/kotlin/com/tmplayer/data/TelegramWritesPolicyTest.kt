@@ -219,7 +219,8 @@ class TelegramWritesPolicyTest {
         val LOCAL_OR_SIGN_IN = setOf(
             "close", "destroy", "downloadFile", "cancelDownloadFile", "deleteFile", "readFilePart", "optimizeStorage",
             "addProxy", "enableProxy", "disableProxy", "removeProxy", "pingProxy",
-            "setOption", "setTdlibParameters", "setLogStream", "setLogVerbosityLevel", "setNetworkType",
+            "setOption", "setTdlibParameters", "setLogStream", "setLogVerbosityLevel", "setLogTagVerbosityLevel",
+            "setNetworkType",
             "addFileToDownloads", "removeFileFromDownloads", "removeAllFilesFromDownloads", "toggleDownloadIsPaused",
             "setAuthenticationPhoneNumber", "setAuthenticationEmailAddress", "resendAuthenticationCode",
             "requestQrCodeAuthentication", "requestAuthenticationPasswordRecovery", "recoverAuthenticationPassword",

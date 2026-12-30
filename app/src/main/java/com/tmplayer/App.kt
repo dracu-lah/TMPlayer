@@ -455,6 +455,7 @@ class App : Application() {
         // TDLib takes a moment to open its database; starting here means the login screen is
         // already showing a QR code by the time the user has finished reading the first line.
         com.tmplayer.platform.KeptLog.tdlibVerbosity = com.tmplayer.data.TdlibWarnings.levelFor(BuildConfig.BUILD_TYPE)
+        com.tmplayer.platform.KeptLog.tdlibTags = com.tmplayer.data.TdlibWarnings.tagsFor(BuildConfig.BUILD_TYPE)
         Td.start(this)
         // Which pictures this device plays smoothly (HX2): the copy chooser and the player ask it.
         com.tmplayer.player.DeviceDecode.start(this)
