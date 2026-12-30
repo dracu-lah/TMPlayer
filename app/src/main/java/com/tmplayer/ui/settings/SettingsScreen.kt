@@ -2686,23 +2686,37 @@ fun SettingsScreen(
                             )
                         }
                         item(key = "chats_tab") {
-                            Column(Modifier.seekable(com.tmplayer.ui.lock.ChatsTabWords.title)) {
-                                Text(
-                                    com.tmplayer.ui.lock.ChatsTabWords.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = Tone.text,
-                                    modifier = Modifier.padding(top = 12.dp, start = if (touch) 16.dp else 4.dp),
+                            val pickTab: (com.tmplayer.data.ChatsTab) -> Unit = { tab ->
+                                if (tab == com.tmplayer.data.ChatsTab.Pin && !appLock.pinSet) {
+                                    pinFlow = PinFlow.SetForChats
+                                } else {
+                                    scope.launch { settings.setChatsTab(tab) }
+                                }
+                            }
+                            if (touch) {
+                                // The phone's other choices look like this: its radios stood out to the left of every row.
+                                SegmentedChoiceRow(
+                                    title = com.tmplayer.ui.lock.ChatsTabWords.title,
+                                    icon = TmIcons.Chats,
+                                    choices = com.tmplayer.data.ChatsTab.entries,
+                                    selected = appLock.chatsTab,
+                                    label = com.tmplayer.ui.lock.ChatsTabWords::name,
+                                    detail = com.tmplayer.ui.lock.ChatsTabWords.detail(appLock.chatsTab),
+                                    tag = { "chats-tab-${it.name}" },
+                                    switchTag = "chats-tab-switch",
+                                    onPick = pickTab,
                                 )
-                                com.tmplayer.ui.lock.ChatsTabRow(
-                                    chosen = appLock.chatsTab,
-                                    onPick = { tab ->
-                                        if (tab == com.tmplayer.data.ChatsTab.Pin && !appLock.pinSet) {
-                                            pinFlow = PinFlow.SetForChats
-                                        } else {
-                                            scope.launch { settings.setChatsTab(tab) }
-                                        }
-                                    },
-                                )
+                            } else {
+                                // A remote walks the three: tabs would pick, and ask for a PIN, as the arrows pass.
+                                Column(Modifier.seekable(com.tmplayer.ui.lock.ChatsTabWords.title)) {
+                                    Text(
+                                        com.tmplayer.ui.lock.ChatsTabWords.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Tone.text,
+                                        modifier = Modifier.padding(top = 12.dp, start = 4.dp),
+                                    )
+                                    com.tmplayer.ui.lock.ChatsTabRow(chosen = appLock.chatsTab, onPick = pickTab)
+                                }
                             }
                         }
                         // 18+ videos stay blurred unless this is on AND Telegram's own account allows it (LG7); the
