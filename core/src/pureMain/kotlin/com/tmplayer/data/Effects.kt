@@ -37,8 +37,8 @@ enum class Effects(val stored: String) {
         }
 
         /**
-         * 1.29.11's silent setup on a weak device stored both switches on, so the two together
-         * were nobody's press.
+         * 1.29.11 stored both switches on for a weak device: by its silent setup, or by a press
+         * on "Lighter" or "Apply all". The two together are not read as a choice of either one.
          */
         fun bySetup(reduceMotion: Boolean?, lighterPictures: Boolean?): Boolean =
             reduceMotion == true && lighterPictures == true

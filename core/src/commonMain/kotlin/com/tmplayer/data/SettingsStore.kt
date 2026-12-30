@@ -1937,7 +1937,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /** [FastMode.still] from what is stored. */
     fun still(facts: FastFacts): Flow<Boolean> = read {
-        FastMode.still(FastChoice.of(it[FAST_MODE]), facts, it[FAST_SLOW] == true, effectsByHand(it))
+        val setup = it[EFFECTS] == null && DeviceMemory.short && Effects.bySetup(it[REDUCE_MOTION], it[LIGHTER_PICTURES])
+        FastMode.still(FastChoice.of(it[FAST_MODE]), facts, it[FAST_SLOW] == true, effectsByHand(it), setup)
     }
 
     /** Picking Automatic again forgets that the device was measured slow, so it is measured anew. */
