@@ -685,10 +685,19 @@ export function Player(props: {
 
     /** The sound the viewer picked by hand, for a reload of the same copy. */
     let handSound: { key: string; index: number } | null = null
+    /** The last pick not yet answered. */
+    let asked: SoundTrack | null = null
     const pickAudio = async (index: number) => {
         const track = audios()[index]
-        if (!track || track === audio() || !engine?.setAudio) return
-        if (!(await engine.setAudio(track))) {
+        const on = engine
+        if (!track || track === (asked ?? audio()) || !on?.setAudio) return
+        asked = track
+        const took = await on.setAudio(track)
+        // A later pick, or another engine, has taken over.
+        if (asked !== track) return
+        asked = null
+        if (on !== engine) return
+        if (!took) {
             setNotice(t('web.sound_unplayable', { codec: codecName(track) }))
             return
         }

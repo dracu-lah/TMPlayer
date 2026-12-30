@@ -585,6 +585,8 @@ export abstract class FeedEngine implements Engine {
     private retries = 0
     /** A restart has not emptied the buffer yet: what is in it now is about to go, so a seek cannot rely on it. */
     private clearing = false
+    /** Safari still holds sound queued from before `again()`: a seek to the same second is owed. */
+    private staleSound = false
     private health: ReturnType<typeof setInterval> | undefined
     private lostSince = 0
     protected stuckMs = STUCK_MS
@@ -737,6 +739,7 @@ export abstract class FeedEngine implements Engine {
 
     /** Plays on from where the element is, with whatever changed (another sound track). */
     protected again() {
+        this.staleSound = this.managed && !!this.sb
         if (this.sb && !('changeType' in SourceBuffer.prototype)) this.reopen(this.video.currentTime)
         else this.restart(this.video.currentTime)
     }
@@ -764,7 +767,21 @@ export abstract class FeedEngine implements Engine {
 
     private seekTo(t: number) {
         if (!this.clearing && this.isBuffered(t)) return
+        // A real seek empties what Safari queued.
+        this.staleSound = false
         this.restart(t)
+    }
+
+    /**
+     * Safari plays on what it has queued although the buffer under it was replaced, until a seek. So,
+     * once the new data covers the playhead, the element is asked for the second it is at: the picture
+     * stays, the queue is emptied, and `seekTo` finds that second buffered and reads nothing again.
+     */
+    private dropStaleSound() {
+        const t = this.video.currentTime
+        if (!this.staleSound || !this.isBuffered(t, 0.5)) return
+        this.staleSound = false
+        this.video.currentTime = t
     }
 
     private isBuffered(t: number, margin = 0.3): boolean {
@@ -931,6 +948,7 @@ export abstract class FeedEngine implements Engine {
             if (!(await this.append(sb, data, gen))) return false
             this.retries = 0
             this.appendedAt = performance.now()
+            this.dropStaleSound()
             if (this.t0) {
                 mark(`first append ${data.length} B`, this.t0)
                 this.t0 = 0
@@ -1167,6 +1185,8 @@ export class RemuxEngine extends FeedEngine {
         return this.dolbyLine ? `${this.line}. ${this.dolbyLine}` : this.line
     }
     private conversion: Conversion | null = null
+    /** Counts `setAudio` calls: the answer to an older one is dropped. */
+    private picks = 0
     private keySink: EncodedPacketSink
 
     private p: Probe
@@ -1188,9 +1208,10 @@ export class RemuxEngine extends FeedEngine {
     }
 
     async setAudio(track: InputAudioTrack): Promise<boolean> {
+        const pick = ++this.picks
         if (track === this.audio) return true
         if ((await soundOf(track)).kind === 'none') return false
-        if (this.destroyed) return false
+        if (this.destroyed || pick !== this.picks) return false
         this.audio = track
         this.again()
         return true

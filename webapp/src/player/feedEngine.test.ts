@@ -127,7 +127,7 @@ globalThis.WritableStream = class extends Writable {
         stream = this
     }
 } as typeof WritableStream
-const { FeedEngine } = await import('./engines.ts')
+const { FeedEngine, RemuxEngine } = await import('./engines.ts')
 
 /**
  * Key frames every 10 s, a second of video per append; a run that is stopped takes `windDown` ms,
@@ -142,6 +142,10 @@ function feed(windDown: number, hole?: Range) {
         protected stuckMs = 1500
         go() {
             this.begin(0)
+        }
+        /** Another sound track, as `setAudio` asks for it. */
+        swap() {
+            this.again()
         }
         protected async stop() {
             await sleep(windDown)
@@ -248,6 +252,38 @@ test('a run waiting for room when a seek comes puts nothing in afterwards', asyn
         [],
     )
     f.end()
+})
+
+// Safari keeps playing sound it has already queued after the buffer under it is replaced: the element
+// is asked for its own second again, which empties that queue (player/engines.ts).
+test('another sound track is asked for at the same second once it is in the buffer', async () => {
+    const f = feed(5)
+    assert.ok(await reaches(f.video, 0.5, 3000))
+    const seeks: number[] = []
+    f.video.addEventListener('seeking', () => seeks.push(f.video.at))
+    const at = f.video.at
+    f.engine.swap()
+    assert.ok(await reaches(f.video, at + 0.5, 3000), 'the video never plays on')
+    assert.equal(seeks.length, 1, 'the queued sound is never let go')
+    assert.ok(Math.abs(seeks[0] - at) < 0.1, `the picture jumped from ${at} to ${seeks[0]}`)
+    // The seek it asked for itself is not taken for the viewer's: nothing is read again.
+    await sleep(600)
+    assert.equal(f.runs.length, 2)
+    f.end()
+})
+
+test('of two sound picks in a row the second wins, whichever is answered first', async () => {
+    const track = (ms: number) => ({ codec: null, getCodecParameterString: async () => (await sleep(ms), 'mp4a.40.2') })
+    const [first, slow, quick] = [track(0), track(80), track(5)]
+    let restarts = 0
+    const engine = Object.assign(Object.create(RemuxEngine.prototype), { audio: first, picks: 0, destroyed: false, again: () => restarts++ })
+    await Promise.all([engine.setAudio(slow), engine.setAudio(quick)])
+    assert.equal(engine.audio, quick)
+    // Back to the playing track while another is still being asked about: it stays.
+    const late = track(40)
+    await Promise.all([engine.setAudio(late), engine.setAudio(quick)])
+    assert.equal(engine.audio, quick)
+    assert.equal(restarts, 1)
 })
 
 /** A repack with a Dolby Vision plan; `picture` is what the element shows for it. */

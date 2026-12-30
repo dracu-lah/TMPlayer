@@ -285,6 +285,8 @@ const messages = new Map<number, Msg[]>([
             msg(clips, 'Withheld Clip.mp4', { file: 'h264-aac.mp4', withheld: true }),
             // `sensitive`: one more video Telegram marks 18+, listed blurred (LG8).
             ...(flags.has('sensitive') ? [msg(clips, 'Sensitive Clip.mp4', { file: 'h264-aac.mp4', video: true, sensitive: true })] : []),
+            // `twosound`: two videos with two sound tracks each (audio-switch.spec.ts).
+            ...(flags.has('twosound') ? ['mkv', 'mp4'].map((ext) => msg(clips, `Sound ${ext === 'mkv' ? 'Matroska' : 'Four'} Pair.${ext}`, { file: `two-sound.${ext}` })) : []),
             msg(clips, 'Notes.pdf', { size: 20_000 }),
         ],
     ],
