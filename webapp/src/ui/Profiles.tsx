@@ -393,7 +393,7 @@ function RenameDialog(props: { name: string; onClose: () => void; onSave: (name:
         if (B.cleanName(name())) props.onSave(name())
     }
     return (
-        <dialog class="confirm confirm-ask" ref={d.ref} aria-labelledby="profile-rename-title" onClose={d.close} onClick={(e) => e.target === d.dialog() && d.close()}>
+        <dialog class="confirm confirm-ask" ref={d.ref} aria-labelledby="profile-rename-title" onClose={d.close} onClick={(e) => e.target === d.dialog() && name() === props.name && d.close()}>
             <h2 id="profile-rename-title">{t('accounts.rename')}</h2>
             <form class="profile-rename" onSubmit={save}>
                 <input ref={input} aria-label={t('accounts.rename_label')} maxLength={B.NAME_MAX} value={name()} onInput={(e) => setName(e.currentTarget.value)} />

@@ -141,6 +141,19 @@ export function removeLines(doc: ListsDoc, list: string, keys: ReadonlySet<strin
     )
 }
 
+/**
+ * Undo for `removeLines`: the same lines back with the times `at` gives them (one per line), their
+ * removals dropped. Nothing when the list has gone meanwhile; a line added again since, or one the
+ * list has no room for, is left out.
+ */
+export function restoreLines(doc: ListsDoc, lines: readonly ListLine[], at: readonly number[]): ListsDoc {
+    let next = doc
+    lines.forEach(({ list, ...line }, i) => {
+        next = add(next, list, line, at[i])[0]
+    })
+    return next
+}
+
 /** Videos gone from their chats (HX21) out of every list; a show's line stays. */
 export function forgetVideos(doc: ListsDoc, keys: ReadonlySet<string>, now: number): [ListsDoc, number] {
     const doomed = doc.lines.filter((l) => !l.show && keys.has(lineKey(l)))

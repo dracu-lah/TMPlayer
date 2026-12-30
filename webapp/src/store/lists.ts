@@ -4,6 +4,7 @@ import { createSignal } from 'solid-js'
 import { get } from 'idb-keyval'
 import type { VideoItem } from '../tg/types'
 import * as Lists from '../ui/lists'
+import { undoTimes } from '../sync/undo'
 import { fromFile, mergeInput, missingLines } from '../sync/listsFile'
 import { db, raw, read, write } from './kv'
 
@@ -64,7 +65,24 @@ export function addToList(id: string, item: VideoItem, show?: string): Lists.Add
     return result
 }
 
-export const removeFromList = (id: string, keys: readonly string[]) => editLists((doc, now) => Lists.removeLines(doc, id, new Set(keys), now))
+/** Takes the lines with these keys off list `id`, and returns them for an Undo. */
+export function removeFromList(id: string, keys: readonly string[]): Lists.ListLine[] {
+    const wanted = new Set(keys)
+    const gone = listsDoc().lines.filter((l) => l.list === id && wanted.has(Lists.lineKey(l)))
+    editLists((doc, now) => Lists.removeLines(doc, id, wanted, now))
+    return gone
+}
+
+/** Undo for `removeFromList`: the same lines back, dated by `undoTimes` after their removal, so no merge takes them off again. */
+export function restoreToList(lines: readonly Lists.ListLine[], syncedAt = 0) {
+    editLists((doc, now) => {
+        const removedAt = (l: Lists.ListLine) => doc.removed.find((r) => r.list === l.list && r.entry === Lists.lineKey(l))?.at
+        const went = lines.map((l) => ({ time: l.at, removedAt: removedAt(l) }))
+        // Past every removal, synced or not: the copy stored before this write still holds them and is merged in after it.
+        const past = Math.max(syncedAt, ...went.map((w) => w.removedAt ?? 0))
+        return Lists.restoreLines(doc, lines, undoTimes(went, past, now))
+    })
+}
 
 /** Videos gone from their chats (HX21) out of every list: the ones of `keys` that were in one. */
 export function forgetListVideos(keys: readonly string[]): string[] {

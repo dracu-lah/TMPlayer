@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { VideoItem } from '../tg/types'
-import { add, cleanName, create, deleteList, emptyLists, forgetVideos, homeKey, isId, lineKey, MAX_LISTS, MAX_REMOVALS, merge, NAME_MAX, prune, readLists, removeLines, rename, setHome, visible, type ListsDoc } from './lists.ts'
+import { add, cleanName, create, deleteList, emptyLists, forgetVideos, homeKey, isId, lineKey, MAX_LISTS, MAX_REMOVALS, merge, NAME_MAX, prune, readLists, removeLines, rename, setHome, visible, type ListsDoc, restoreLines } from './lists.ts'
+import { undoTimes } from '../sync/undo.ts'
 
 const NOW = 1_800_000_000_000
 const DAY = 24 * 60 * 60 * 1000
@@ -110,4 +111,20 @@ test('the Home switch and garbage from the store', () => {
     }
     const huge = { lists: [{ id: 'good1234', name: 'n', at: 1 }], lines: Array.from({ length: 50_000 }, (_, i) => ({ list: 'good1234', item: item(1, i + 1), at: i })) }
     assert.equal(readLists(huge, NOW).lines.length, 5_000)
+})
+
+test('Undo puts a removed line back, also after the removal was synced, and not into a list that has gone', () => {
+    const [base, [id]] = made('L')
+    const full = add(base, id, { item: item(1, 5) }, NOW)[0]
+    const line = full.lines[0]
+    const off = removeLines(full, id, new Set(['1:5']), NOW + 1)
+    const back = restoreLines(off, [line], [line.at])
+    assert.deepEqual(back.lines.map((l) => [l.list, l.at]), [[id, NOW]])
+    assert.deepEqual(back.removed, [])
+    // Merged with the copy that still holds the removal, the line has to be dated after it.
+    assert.equal(merge(back, off, NOW + 10).lines.length, 0)
+    // Synced: dated after the sync, it outlives the removal other devices hold.
+    const [at] = undoTimes([{ time: line.at, removedAt: NOW + 1 }], NOW + 5, NOW + 10)
+    assert.equal(merge(restoreLines(off, [line], [at]), off, NOW + 10).lines.length, 1)
+    assert.deepEqual(restoreLines(deleteList(off, id, NOW + 2), [line], [line.at]).lines, [])
 })

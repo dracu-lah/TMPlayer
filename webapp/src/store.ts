@@ -69,7 +69,7 @@ export {
     setListHome,
     deleteList,
     addToList,
-    removeFromList,
+    removeFromList, restoreToList,
     forgetListVideos,
     namedListsDoc,
     LISTS_BUDGET,
