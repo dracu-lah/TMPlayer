@@ -32,6 +32,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.tv.material3.MaterialTheme
@@ -74,19 +75,17 @@ internal fun openLink(context: Context, url: String): Boolean {
 }
 
 /**
- * The press on a link that leaves the app, an ad's or a chat's. A phone hands it to whatever opens
- * it, and [onRefused] says nothing did. A television never launches a browser (Play's TV rules): the
- * press opens [LinkQrDialog] for [what] instead, drawn here, which Back closes.
+ * The press on a link that leaves the app: an ad's, a chat's, the feedback's. A phone hands it to
+ * [onPhone]. A television never launches a browser (Play's TV rules): the press opens [LinkQrDialog]
+ * for [what] instead, drawn here, which Back closes.
  */
 @Composable
-internal fun rememberOutsideLink(what: String, onRefused: () -> Unit): (String) -> Unit {
+internal fun rememberOutsideLink(what: String, onPhone: (String) -> Unit): (String) -> Unit {
     val context = LocalContext.current
-    val refused by rememberUpdatedState(onRefused)
+    val phone by rememberUpdatedState(onPhone)
     var qr by rememberSaveable { mutableStateOf<String?>(null) }
     qr?.let { LinkQrDialog(url = it, what = what, onClose = { qr = null }) }
-    return remember(context) {
-        { url -> if (FormFactor.isTv(context)) qr = url else if (!openWeb(context, url, outside = true)) refused() }
-    }
+    return remember(context) { { url -> if (FormFactor.isTv(context)) qr = url else phone(url) } }
 }
 
 /** The release page as a QR code, for a television without a browser. */
@@ -145,7 +144,14 @@ fun LinkQrDialog(url: String, what: String, onClose: () -> Unit) {
                 style = MaterialTheme.typography.bodyLarge,
                 color = Tone.muted,
             )
-            Text(readableUrl(url).removePrefix("mailto:"), style = MaterialTheme.typography.bodyLarge, color = Tone.text)
+            // A very long address is cut short, so Close stays on the screen; the code holds all of it.
+            Text(
+                readableUrl(url).removePrefix("mailto:"),
+                style = MaterialTheme.typography.bodyLarge,
+                color = Tone.text,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
             Spacer(Modifier.height(6.dp))
             TmButton(onClick = onClose, modifier = Modifier.focusRequester(close)) { Text(s.commonClose) }
         }

@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.tmplayer.data.heldIds
 import com.tmplayer.ui.components.TmButtonGlyph
+import com.tmplayer.ui.openWeb
 import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.origin
@@ -676,18 +677,7 @@ fun MediaGridScreen(
         )
     }
 
-    val openSponsorPage = rememberOutsideLink(s.gridSponsoredPage) { onOfflineAction(s.gridSponsoredNoApp) }
-
-    fun openSponsored(item: SponsoredItem, media: Boolean) {
-        viewModel.clickSponsored(
-            item = item,
-            media = media,
-            onSuccess = {
-                if (item.sponsorUrl.isNotBlank()) openSponsorPage(item.sponsorUrl)
-            },
-            onFailure = onOfflineAction,
-        )
-    }
+    val openSponsored = rememberSponsorPress(viewModel::clickSponsored, onOfflineAction)
 
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -2640,6 +2630,25 @@ internal fun SelectionDots(onClick: () -> Unit) {
     val label = LocalStrings.current.commonMoreOptions
     com.tmplayer.ui.components.IconTip(label, side = com.tmplayer.ui.components.TipSide.Above) {
         PressIconButton(onClick = onClick) { M3Icon(TmIcons.MoreVert, contentDescription = label) }
+    }
+}
+
+/**
+ * An ad's press: Telegram hears of the click through [click], and only then is the sponsor's address
+ * opened, or shown as a code on a television.
+ */
+@Composable
+internal fun rememberSponsorPress(
+    click: (item: SponsoredItem, media: Boolean, onSuccess: () -> Unit, onFailure: (String) -> Unit) -> Unit,
+    onFailure: (String) -> Unit,
+): (SponsoredItem, Boolean) -> Unit {
+    val context = LocalContext.current
+    val s = LocalStrings.current
+    val open = rememberOutsideLink(s.gridSponsoredPage) { url ->
+        if (!openWeb(context, url, outside = true)) onFailure(s.gridSponsoredNoApp)
+    }
+    return { item, media ->
+        click(item, media, { if (item.sponsorUrl.isNotBlank()) open(item.sponsorUrl) }, onFailure)
     }
 }
 

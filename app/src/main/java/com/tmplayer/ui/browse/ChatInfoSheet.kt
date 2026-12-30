@@ -114,9 +114,8 @@ fun ChatInfoSheet(
 internal fun JoinChatButton(info: ChatInfo?) {
     if (info == null || !info.canJoin) return
     val s = LocalStrings.current
-    val context = LocalContext.current
     val link = info.link ?: return
-    val open = rememberOutsideLink(s.linkThisChatInTelegram) { sayNoApp(context) }
+    val open = rememberTelegramOpener()
     com.tmplayer.ui.components.TmButton(
         onClick = { open(link) },
     ) {
@@ -132,9 +131,14 @@ internal fun JoinChatButton(info: ChatInfo?) {
  * instead of crashing the app on the press. True when something opened.
  */
 internal fun openLink(context: Context, link: String): Boolean =
-    openWeb(context, link, outside = true).also { if (!it) sayNoApp(context) }
+    openWeb(context, link, outside = true).also { if (!it) showMessage(context, L.gridNoAppOpens, ToastKind.Error, byPress = true) }
 
-private fun sayNoApp(context: Context) = showMessage(context, L.gridNoAppOpens, ToastKind.Error, byPress = true)
+/** An Open in Telegram press: [openLink] on a phone, the link's code on a television. */
+@Composable
+internal fun rememberTelegramOpener(): (String) -> Unit {
+    val context = LocalContext.current
+    return rememberOutsideLink(LocalStrings.current.linkThisChatInTelegram) { openLink(context, it) }
+}
 
 /** The rest could not be loaded: said, with Try again, so a failure does not pass for a wait. */
 @Composable

@@ -88,6 +88,7 @@ import com.tmplayer.ui.theme.LocalOnFloating
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingSurface
 import com.tmplayer.ui.update.openLink
+import com.tmplayer.ui.update.rememberOutsideLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -307,13 +308,14 @@ fun FeedbackDialog(onClose: () -> Unit, kind: FeedbackReport.Kind = FeedbackRepo
     val feature = kind == FeedbackReport.Kind.Feature
     val issue = remember(facts, feature) { if (feature) Feedback.featureUrl(facts) else Feedback.issueUrl(facts) }
     val close = remember { FocusRequester() }
+    val openIssue = rememberOutsideLink(s.aboutLinkQrWhat("GitHub")) { val _ = openLink(context, it) }
 
     if (FeedbackReports.available) {
         FeedbackHost(
             kind = kind,
             facts = facts,
             onDone = onClose,
-            onGithub = { openLink(context, issue) },
+            onGithub = { openIssue(issue) },
             onEmail = { sendMail(context, Feedback.mailto(facts, feature)) },
             tvPanel = { state, logs, actions -> FeedbackTvPanel(state, logs, actions, issue, if (feature) s.feedbackFeatureQr else s.feedbackQr) },
             // The phone picks files; a TV has no file picker (its form says to send from the phone or the web).
