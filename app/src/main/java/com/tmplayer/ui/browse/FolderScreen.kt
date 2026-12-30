@@ -251,7 +251,7 @@ internal fun FolderRoute(
                 scope.launch { queueSeason(context, SettingsStore(context), request, byPress = true) { chat }?.let(onMessage) }
             },
             chatOpener = { id -> chats.firstOrNull { it.id == id }?.let { chat -> { onOpenChat(chat) } } },
-            addFolder = { addWholeFolder(settings, it, onMessage) },
+            addFolder = rememberGatedFolderAdd(settings, onMessage),
         ),
         rows = videoLayout == com.tmplayer.data.VideoLayout.Details,
     )

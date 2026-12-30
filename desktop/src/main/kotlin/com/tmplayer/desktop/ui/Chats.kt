@@ -263,6 +263,7 @@ fun ChatsPage(
                 val folderRead = chatFolder?.let { folderStatus.read(it) }
                 val noneAdded = com.tmplayer.ui.browse.rememberFolderNoneAdded(chatFolder)
                 val next = com.tmplayer.ui.browse.emptyTabNext(section, query, filter, folderRead = folderRead, noneAdded = noneAdded != null)
+                val addFolder = rememberGatedFolderAdd(state.settings, toast)
                 // Older chats never read may hold what Unread and Archived look for: no final word yet.
                 val paging = model.paging.collectAsState().value
                 val unsure = com.tmplayer.ui.browse.emptyTabUnsure(section, query, filter, null, folderRead, paging)
@@ -307,7 +308,7 @@ fun ChatsPage(
                             com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats -> state.searchEverywhere(query)
                             com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain -> model.retryFolders()
                             com.tmplayer.ui.browse.EmptyTabNext.AddFolder ->
-                                noneAdded?.let { com.tmplayer.ui.browse.addWholeFolder(state.settings, it, toast) }
+                                noneAdded?.let(addFolder)
                             else -> {
                                 state.chatFilter = ChatFilter.All
                                 state.chatFolder = null
@@ -448,6 +449,28 @@ internal fun ChoiceChips(choices: List<Choice>, inset: androidx.compose.ui.unit.
     }
 }
 
+/** The pad for what [gate] holds, in a window of its own. */
+@Composable
+internal fun KidsPinDialog(gate: com.tmplayer.ui.lock.KidsPinGate, settings: SettingsStore) {
+    if (gate.asking) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = gate::drop) {
+            com.tmplayer.ui.lock.KidsPinPad(gate, settings, Modifier.width(380.dp).height(600.dp).background(Tone.background))
+        }
+    }
+}
+
+/** "Add folder", behind the gate for chat changes. */
+@Composable
+internal fun rememberGatedFolderAdd(
+    settings: SettingsStore,
+    say: (String) -> Unit,
+    add: (com.tmplayer.ui.browse.FolderNoneAdded) -> Unit = { com.tmplayer.ui.browse.addWholeFolder(settings, it, say) },
+): (com.tmplayer.ui.browse.FolderNoneAdded) -> Unit {
+    val gate = com.tmplayer.ui.lock.rememberKidsPinGate(settings)
+    KidsPinDialog(gate, settings)
+    return { folder -> gate.run { add(folder) } }
+}
+
 /**
  * What a chat row can do besides open and star (HX30: nothing here changes the chat in Telegram
  * itself any more; pinning, muting, archiving and marking read all stayed there).
@@ -462,7 +485,7 @@ internal class ChatRowActions(
     val onTurnOffAll: (() -> Unit)? = null,
     /** "All chats" is on: H and the menu turn it off ([onTurnOffAll]) instead of removing ([onHide]). */
     val allChatsOn: Boolean = false,
-    /** Where the kids lock's PIN is asked before [onHide] or [onTurnOffAll] runs; without it they do not run under the lock. */
+    /** Where the PIN is asked before [onHide] or [onTurnOffAll] runs; without it they do not run under the kids lock. */
     val settings: SettingsStore? = null,
 ) {
     /** These actions with what changes which chats show waiting on [gate]. */
@@ -502,14 +525,10 @@ internal fun ChatList(
     foot: List<com.tmplayer.ui.browse.FootRow> = emptyList(),
 ) {
     val more = paging.more && !paging.loading && paging.failure == null
-    val pinGate = com.tmplayer.ui.lock.rememberKidsPinGate()
+    val pinGate = com.tmplayer.ui.lock.rememberKidsPinGate(actions.settings)
     val guarded = remember(actions) { actions.behind(pinGate) }
     val pinSettings = actions.settings
-    if (pinGate.pending != null && pinSettings != null) {
-        androidx.compose.ui.window.Dialog(onDismissRequest = pinGate::drop) {
-            com.tmplayer.ui.lock.KidsPinPad(pinGate, pinSettings, Modifier.width(380.dp).height(600.dp).background(Tone.background))
-        }
-    }
+    if (pinSettings != null) KidsPinDialog(pinGate, pinSettings)
     // A narrow window keeps the rows. A wide one has room for two or more columns of cards, so the
     // page fills its width instead of leaving the right of every row empty (user, 2026-10-27).
     BoxWithConstraints(Modifier.fillMaxSize()) {

@@ -360,6 +360,8 @@ fun KeepPlaceCard(
     /** The other device's chosen chats, one press ([KeepPlaceCardState.useOffer]). */
     offer: com.tmplayer.data.SyncChats? = null,
     onUseOffer: () -> Unit = {},
+    /** Where the PIN is asked before [onUseOffer] runs: taking the offer changes which chats show. */
+    offerGate: com.tmplayer.ui.lock.KidsPinGate? = null,
     /** Called once the card has stood on screen for [SEEN_AFTER_MS]. */
     onSeen: () -> Unit = {},
 ) {
@@ -392,7 +394,11 @@ fun KeepPlaceCard(
         // Composed is not seen: at least half of it has to be inside the window.
         modifier = modifier.onGloballyPositioned { onScreen = it.boundsInWindow().height >= it.size.height / 2f && it.size.height > 0 },
         focus = focus,
-        extra = offerText?.let { text -> { leave -> OfferRow(text, tv = !isTouch(), onUse = { leave(); onUseOffer() }) } },
+        extra = offerText?.let { text -> { leave -> OfferRow(text, tv = !isTouch(), onUse = {
+            // The remote leaves the card as the offer is taken, so it stays on it while the pad is up.
+            val take = { leave(); onUseOffer() }
+            if (offerGate != null) offerGate.run(take) else take()
+        }) } },
     )
 }
 

@@ -199,7 +199,7 @@ internal fun FolderRoute(state: ShellState, chats: ChatListViewModel, model: Fol
             setOnHome = { on -> guard { folder?.let { scope.launch { state.settings.setHomeFolder(it.id, on) } } } },
             openHere = { guard { folder?.let { scope.launch { state.settings.setOpenOn(it.id) } } } },
             hide = { guard { hiding = true } },
-            addFolder = { com.tmplayer.ui.browse.addWholeFolder(state.settings, it, say) },
+            addFolder = rememberGatedFolderAdd(state.settings, say),
         ),
     )
 

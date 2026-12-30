@@ -322,6 +322,36 @@ class KeepPlaceTest {
 
     /** One look per device: none on mobile data, none without an answer, and the answer is kept. */
     @Test
+    fun `taking the other device's chats waits for a set PIN, and Cancel keeps the card`() {
+        runBlocking { settings.setPin("1234") }
+        try {
+            var used = 0
+            val offer = com.tmplayer.data.SyncChats(all = false, ids = listOf(1L, 2L), at = 1L, device = "Living room TV")
+            rule.setContent {
+                TMPlayerTheme {
+                    val gate = com.tmplayer.ui.lock.rememberKidsPinGate(settings)
+                    KidsPinWindow(gate, settings)
+                    KeepPlaceCard(onYes = {}, onNotNow = {}, start = 16.dp, end = 16.dp, found = true, offer = offer, onUseOffer = { used++ }, offerGate = gate)
+                }
+            }
+            rule.waitForIdle()
+            val row = com.tmplayer.i18n.L.syncplaceOfferChats(2, "Living room TV")
+            rule.onNode(hasText(row, substring = true) and hasClickAction()).performClick()
+            rule.waitUntil(WRITE_MS) { rule.onAllNodesWithText(com.tmplayer.i18n.L.lockEnterPin).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText(com.tmplayer.i18n.L.commonCancel).performClick()
+            rule.waitForIdle()
+            rule.onNodeWithText(com.tmplayer.i18n.L.syncplaceCardFoundTitle).assertExists()
+            assertEquals(0, used)
+            rule.onNode(hasText(row, substring = true) and hasClickAction()).performClick()
+            rule.waitUntil(WRITE_MS) { rule.onAllNodesWithText(com.tmplayer.i18n.L.lockEnterPin).fetchSemanticsNodes().isNotEmpty() }
+            for (digit in "1234") rule.onNodeWithText(digit.toString()).performClick()
+            rule.waitUntil(WRITE_MS) { used == 1 }
+        } finally {
+            runBlocking { settings.removePin() }
+        }
+    }
+
+    @Test
     fun `the other device is looked for once`() = runBlocking {
         var looks = 0
         val offer = com.tmplayer.data.SyncChats(all = false, ids = listOf(1L), at = 1L, device = "TV")

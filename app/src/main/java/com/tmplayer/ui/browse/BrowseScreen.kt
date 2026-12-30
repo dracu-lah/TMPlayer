@@ -1662,6 +1662,28 @@ private fun BrowseDetailPanels(panels: BrowsePanels, menus: BrowseMenus) {
     }
 }
 
+/** The pad for what [gate] holds, in a window of its own. */
+@Composable
+internal fun KidsPinWindow(gate: com.tmplayer.ui.lock.KidsPinGate, settings: SettingsStore) {
+    if (gate.asking) {
+        com.tmplayer.ui.components.FloatingWindow(onDismiss = gate::drop) {
+            com.tmplayer.ui.lock.KidsPinPad(gate, settings, Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** "Add folder", behind the gate for chat changes. */
+@Composable
+internal fun rememberGatedFolderAdd(
+    settings: SettingsStore,
+    say: (String) -> Unit,
+    add: (FolderNoneAdded) -> Unit = { addWholeFolder(settings, it, say) },
+): (FolderNoneAdded) -> Unit {
+    val gate = com.tmplayer.ui.lock.rememberKidsPinGate(settings)
+    KidsPinWindow(gate, settings)
+    return { folder -> gate.run { add(folder) } }
+}
+
 /** A chat's menu, its report, and the question before every favourite is cleared. */
 @Composable
 internal fun BrowseChatMenus(
@@ -1674,13 +1696,10 @@ internal fun BrowseChatMenus(
     onClearFavorites: () -> Unit,
 ) {
     val s = LocalStrings.current
-    val pinGate = com.tmplayer.ui.lock.rememberKidsPinGate()
-    if (pinGate.pending != null) {
-        val context = LocalContext.current
-        com.tmplayer.ui.components.FloatingWindow(onDismiss = pinGate::drop) {
-            com.tmplayer.ui.lock.KidsPinPad(pinGate, remember { SettingsStore(context.applicationContext) }, Modifier.fillMaxSize())
-        }
-    }
+    val context = LocalContext.current
+    val settings = remember { SettingsStore(context.applicationContext) }
+    val pinGate = com.tmplayer.ui.lock.rememberKidsPinGate(settings)
+    KidsPinWindow(pinGate, settings)
     menus.chatMenu?.let { chat ->
         val favorite = chat.id in favorites
         TvMenu(
@@ -3943,7 +3962,7 @@ private fun TouchChatRow(
 }
 
 @Composable
-private fun EmptyTab(
+internal fun EmptyTab(
     tab: BrowseSection,
     query: String,
     filter: ChatFilter = ChatFilter.All,
@@ -4008,16 +4027,18 @@ private fun EmptyTab(
     // Chats for every other tab that fills from them.
     val folderToast = com.tmplayer.ui.components.rememberToast()
     when (com.tmplayer.ui.browse.emptyTabNext(tab, query, filter, history, folderRead, noneAdded != null)) {
-        com.tmplayer.ui.browse.EmptyTabNext.AddFolder ->
+        com.tmplayer.ui.browse.EmptyTabNext.AddFolder -> {
+            val addFolder = rememberGatedFolderAdd(remember { SettingsStore(context.applicationContext) }, folderToast)
             BigEmpty(
                 message,
                 icon = icon,
                 takeFocus = takeFocus,
                 actionLabel = s.browseAddFolder,
-                onAction = { noneAdded?.let { addWholeFolder(SettingsStore(context), it, folderToast) } },
+                onAction = { noneAdded?.let(addFolder) },
                 secondLabel = s.pickerChooseChats,
                 onSecondAction = { AddChatsRequest.ask() },
             )
+        }
         com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats ->
             // The remote stays in the search field: a button that took it here closed the keyboard on
             // the letter that stopped matching.
