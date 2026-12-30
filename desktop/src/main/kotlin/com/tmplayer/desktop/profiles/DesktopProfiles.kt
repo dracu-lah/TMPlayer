@@ -192,6 +192,7 @@ internal suspend fun desktopForgetProfile(
         com.tmplayer.desktop.ui.signOut(settings, deleteDownloads, watched, bookmarks, moves, subtitlePicks)
         return
     }
+    com.tmplayer.ui.browse.ChatPageVisit.app.reset()
     // The leaving profile is the open one here: its remembered chat subtitles go, nobody else's.
     val owner = Accounts.stamp.folder.orEmpty()
     val _ = runCatching { com.tmplayer.desktop.player.ChatSubtitleMemory.current?.forgetOwner(owner) }

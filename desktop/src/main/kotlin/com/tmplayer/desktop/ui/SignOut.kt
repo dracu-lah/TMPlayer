@@ -381,6 +381,7 @@ internal suspend fun signOut(
         com.tmplayer.desktop.DesktopServices.downloads.signOutMoves(com.tmplayer.data.Accounts.stamp.folder),
     subtitlePicks: () -> java.io.File = { java.io.File(com.tmplayer.desktop.DesktopPaths.dataDir, "online-subtitle-picks.json") },
 ) {
+    com.tmplayer.ui.browse.ChatPageVisit.app.reset()
     // First, so a video still moving in neither records itself after the wipe nor stays behind.
     moves(deleteDownloads)
     val downloads = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
