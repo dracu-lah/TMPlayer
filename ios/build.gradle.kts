@@ -480,7 +480,7 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             // files that need no other player file yet (the overlays, keys, subtitle styling).
             "SubtitleLift", "PictureInPictureRules", "HevcHdr10PlusMasker", "ExternalPlayer", "ExternalSubtitle",
             "PlayerMenu", "LockedKeys", "SubtitleScripts", "ScreenOrientation", "SheetActions", "NextUpCard",
-            "SubtitleLook", "SubtitlePip", "SubtitleReplay", "SkipPill", "UndoSeekChip", "StatusSheetShape", "PlayerErrorSheet",
+            "SubtitleLook", "SubtitlePip", "SubtitleReplay", "SkipPill", "EarlyTouchGate", "UndoSeekChip", "StatusSheetShape", "PlayerErrorSheet",
             // Batch 2: gestures, feedback, the loader, the track picker, subtitle files, saving a frame.
             "PlayerGestures", "PlayerFeedback", "PlayerLoaderHost", "TrackPickerFragment", "SubtitleFiles", "FrameSaver",
             // Batch 3: the decoder choices, which the engine answers for on iOS, and the storyboards.

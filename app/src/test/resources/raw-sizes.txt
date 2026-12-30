@@ -63,7 +63,6 @@
 1 ui/src/shared/kotlin/com/tmplayer/ui/browse/FolderIconDialog.kt
 1 ui/src/shared/kotlin/com/tmplayer/ui/browse/HeroPill.kt
 2 ui/src/shared/kotlin/com/tmplayer/ui/browse/HomeEmpty.kt
-2 ui/src/shared/kotlin/com/tmplayer/ui/browse/MediaDetail.kt
 6 ui/src/shared/kotlin/com/tmplayer/ui/browse/MediaDetailScreen.kt
 1 ui/src/shared/kotlin/com/tmplayer/ui/browse/OwnPoster.kt
 1 ui/src/shared/kotlin/com/tmplayer/ui/browse/PosterPicker.kt

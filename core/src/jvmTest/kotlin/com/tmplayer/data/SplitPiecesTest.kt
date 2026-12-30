@@ -11,6 +11,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
 
 /** Videos cut into raw byte pieces: which names are pieces, how a chat's pieces join, what is missing. */
 class SplitPiecesTest {
@@ -468,9 +471,10 @@ class SplitPiecesTest {
             assertEquals(files.map { it.id }, joined[0].pieces.map { it.id })
             assertTrue(SplitPieces.worthLookingUp(files[0].fileName))
             // Continue watching holds the first file alone: the player finds the rest in the chat.
-            val found = runBlocking {
-                SplitPieces.lookUp(files[0]) { _, cursors -> MediaPage(files.reversed(), cursors, endReached = true) }
-            }
+            // Nothing here suspends, and the JS stand in for runBlocking hands no value back.
+            var found: List<MediaItem>? = null
+            suspend { found = SplitPieces.lookUp(files[0]) { _, cursors -> MediaPage(files.reversed(), cursors, endReached = true) } }
+                .startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
             assertEquals(files.map { it.id }, found!!.map { it.id })
         }
     }

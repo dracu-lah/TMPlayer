@@ -349,7 +349,7 @@ private fun GuideRow(
                         onClick = onOpen,
                     )
                 } else if (gap) {
-                    // A finger or a mouse is told on a press; a remote passes the row by.
+                    // no-press: a greyed row tells a finger or a mouse why; a remote passes it by.
                     Modifier
                         .semantics(mergeDescendants = true) { stateDescription = s.detailNotInChat }
                         .then(if (tv) Modifier else Modifier.clickable(role = Role.Button) { toast(s.detailNotInChat) })
