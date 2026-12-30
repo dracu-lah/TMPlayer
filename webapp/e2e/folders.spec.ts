@@ -62,6 +62,36 @@ test("a folder's page shows its videos, plays the newest and takes another icon"
     await expect(page).toHaveURL(/\/chats$/)
 })
 
+test('a folder stays for the visit, and more than two minutes away goes back to All chats', async ({ page, context }) => {
+    await fakeCase(context, 'folders')
+    await noSizeFloor(page)
+    await page.clock.install()
+    await page.goto('/chats?folder=3')
+    await expect(names(page).filter({ hasText: 'Archived Reels' })).toBeVisible()
+    const away = async (ms: number) => {
+        await visibility(page, 'hidden')
+        await page.clock.fastForward(ms)
+        await visibility(page, 'visible')
+    }
+    await away(60_000)
+    await expect(page).toHaveURL(/\/chats\?folder=3$/)
+    await away(121_000)
+    await expect(page).toHaveURL(/\/chats$/)
+    // From inside a chat, Back to the folder left before the absence shows All chats too.
+    await page.goto('/chats?folder=3')
+    await names(page).filter({ hasText: 'Archived Reels' }).click()
+    await expect(page).toHaveURL(/\/chat\//)
+    await away(121_000)
+    await page.goBack()
+    await expect(page).toHaveURL(/\/chats$/)
+})
+
+const visibility = (page: Page, state: string) =>
+    page.evaluate((value) => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value })
+        document.dispatchEvent(new Event('visibilitychange'))
+    }, state)
+
 for (const flag of ['', 'foldersbad']) {
     test(`no folders, no row (${flag || 'none'})`, async ({ page, context }) => {
         await fakeCase(context, ...(flag ? [flag] : []))

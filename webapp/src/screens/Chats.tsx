@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js'
-import { A, useSearchParams } from '@solidjs/router'
+import { A, useLocation, useSearchParams } from '@solidjs/router'
 import { ArrowLeft02Icon, PinIcon, Search01Icon, StarIcon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
@@ -13,6 +13,7 @@ import { idle, mergeStatus, type WorkStatus } from '../ui/workStatus'
 import { ChooseChatsButton } from '../ui/ChooseChatsButton'
 import { tvDp, VirtualGrid, type GridLayout } from '../ui/VirtualGrid'
 import { form } from '../form'
+import { expiries, staleEntry } from '../ui/chatsVisit'
 import { ChatPicture } from './ChatPicture'
 import { SponsorQuiet } from './SponsorCards'
 import { stableCards, tileCard, VideoList, type CardData } from './VideoList'
@@ -52,6 +53,11 @@ export function Chats() {
     const [partial, setPartial] = createSignal<ChatItem[]>([])
     const [chats, { refetch }] = createResource(() => call('chats', [false], { onEvent: (e) => void setPartial((e as ChatsEvent).chats) }))
     onBackOnline(() => chats.error && refetch())
+    // Back to a folder left before a long absence shows All chats (ui/chatsVisit).
+    const toAllChats = () => setParams({ folder: undefined }, { replace: true })
+    if (params.folder && staleEntry((history.state as { chatsVisit?: unknown } | null)?.chatsVisit)) toAllChats()
+    const location = useLocation()
+    createEffect(on(() => [location.search, expiries()], () => queueMicrotask(() => history.replaceState({ ...history.state, chatsVisit: expiries() }, ''))))
     // Home's Folders row narrows the list to one folder (`?folder=`); one Telegram no longer has leaves the whole list.
     const folder = () => Number(params.folder) || 0
     const [held, { refetch: refetchHeld }] = createResource(
@@ -142,6 +148,11 @@ export function Chats() {
     const said = useSearchNotice(videos.results, videoWords, found)
     const [kind, setKind] = createSignal<KindFilter>('all')
     createEffect(on(videoWords, () => setKind('all'), { defer: true }))
+    // Away for more than two minutes with the page up: All chats and All again.
+    createEffect(on(expiries, () => {
+        setKind('all')
+        if (params.folder) toAllChats()
+    }, { defer: true }))
     const tiles = createMemo(() => filterTiles(found()?.tiles ?? [], { ...DEFAULT_FILTERS, kind: kind() }))
     const toCards = stableCards<Tile, CardData>((tile) => tileCard(tile, true))
     const cards = createMemo(() => toCards(tiles()))
