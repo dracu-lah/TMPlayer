@@ -345,6 +345,8 @@ export interface Found {
     addedOnly: boolean
     /** Added chats that did not answer in time and were let go (2026-12-06): said with Try again, never "Nothing found". */
     slowChats?: number
+    /** Seconds of the flood wait that left this answer short of some videos. */
+    floodWait?: number
     /** The release spellings (HX98) are still to be asked: the page asks again with them once this answer is shown. */
     spellingsPending?: boolean
 }

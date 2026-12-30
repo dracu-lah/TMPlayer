@@ -14,7 +14,7 @@
 // Read live, so a test can change them while the page runs (the cookie is read again): `stall` (a
 // file read answers nothing until the flag goes), `late` (it answers after 6 s), `flood:N` (file reads are told to wait N seconds, from the first one), `linkdown` (the line to
 // Telegram reports `connecting`, and nothing is answered), `linkupdating` (the line reports `updating`, catching up, and answers as usual), `topicflood` (the first ask for Language Club's topics is told to wait 2 s),
-// `countflood` (the Add chats picker's counts are told to wait 15 minutes after twenty), `countfail` (three channels of the huge account always refuse a count),`topicsrefuse` (every ask for topics is refused), `topicslow` (an ask for topics answers after 1.5 s), `slowfolders` (the folders answer after 1.5 s, so a refresh of Home runs long).
+// `docflood:N` and `allflood:N` (searches with words are told to wait, e2e/search-flood.spec.ts), `countflood` (the Add chats picker's counts are told to wait 15 minutes after twenty), `countfail` (three channels of the huge account always refuse a count),`topicsrefuse` (every ask for topics is refused), `topicslow` (an ask for topics answers after 1.5 s), `slowfolders` (the folders answer after 1.5 s, so a refresh of Home runs long).
 
 // Read synchronously (a worker may): a top-level await would hold back the worker's message
 // handler, and the page's first call would be lost.
@@ -534,6 +534,7 @@ function hugeIn(chat: Peer, query: string): number[] {
     return out
 }
 
+let searchFloodEnds = 0
 let globalFailsLeft = 2
 
 /** The thumbnails fetched (their ids), readable in the worker as `fakeThumbs`. */
@@ -706,6 +707,13 @@ export class TelegramClient {
     async searchGlobal(p: { filter: { _: string }; query?: string; limit: number; offset?: { rate: number } }) {
         await delay(flags.has('slow') ? 3000 : 50)
         calls.push(`searchGlobal ${p.filter._} ${p.offset?.rate ?? 0}`)
+        // `docflood:N` (the file feed only, so videos still answer) and `allflood:N`: a search with words is told to wait, for N seconds from the first one.
+        const flood = [...flags].find((f) => f.startsWith('allflood:') || (f.startsWith('docflood:') && p.filter._ === 'inputMessagesFilterDocument'))
+        if (flood && p.query) {
+            searchFloodEnds ||= Date.now() + Number(flood.split(':')[1]) * 1000
+            const left = Math.ceil((searchFloodEnds - Date.now()) / 1000)
+            if (left > 0) throw Object.assign(rpcError(`FLOOD_WAIT_${left}`, 420), { seconds: left })
+        }
         // `recentfails`: the first ask across chats (both its feeds) fails, the next ones answer.
         if (flags.has('recentfails') && globalFailsLeft-- > 0) throw rpcError('INTERNAL_SERVER_ERROR', 500)
         const wantVideo = p.filter._ === 'inputMessagesFilterVideo'

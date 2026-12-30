@@ -1,6 +1,12 @@
 // Telegram's flood wait in an error from a file read (the player's "why", player/openStall.ts). Kept apart
 // from the player's watch: this is read in the page's first load, the watch only with the player.
 
+/** A wait of `seconds` as the error Telegram's own refusal would be. */
+export function floodError(seconds: number) {
+    const text = `FLOOD_WAIT_${seconds}`
+    return Object.assign(new Error(text), { text, seconds, code: 420 })
+}
+
 /** A flood wait in an error from a read: its seconds, or 0 when it is not one. */
 export function floodSeconds(e: { message?: string; text?: string; seconds?: number } | null | undefined): number {
     const raw = `${e?.text ?? ''} ${e?.message ?? ''}`

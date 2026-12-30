@@ -731,7 +731,7 @@ export async function newestOf(tg: TelegramClient, chatId: number): Promise<{ vi
 // Search across chats, within the size limits
 
 /** Kept for two minutes, so a change of size limits arranges again without asking Telegram. */
-const searches = new Map<string, { time: number; signal?: AbortSignal; messages: Promise<Message[]>; slow: number; spelled: Promise<Message[]> | null }>()
+const searches = new Map<string, { time: number; signal?: AbortSignal; messages: Promise<Message[]>; slow: number; spelled: Promise<Message[]> | null; flooded: () => unknown }>()
 
 /** Holds back the requests of a given up search, and all of them while a flood wait runs (searchGate.ts). */
 export const searchGate = createSearchGate()
@@ -750,7 +750,12 @@ type Filter = typeof VIDEO_FILTER | typeof DOC_FILTER | typeof PHOTO_FILTER
 /** A search of one chat (`chatId`) or across the account (null), through `run` where one is given. */
 function ask(tg: TelegramClient, run: SearchRun | null, chatId: number | null, query: string, filter: Filter, limit: number): Promise<Message[]> {
     const request = async () => (chatId === null ? await tg.searchGlobal({ query, filter, limit }) : await tg.searchMessages({ chatId, query, filter, limit })) as Message[]
-    return run ? run.send(JSON.stringify([chatId, query, filter._, limit]), request) : request()
+    if (!run) return request()
+    // Refused for a flood wait: what the other requests found still stands, and the run says it was cut short.
+    return run.send(JSON.stringify([chatId, query, filter._, limit]), request).catch((e: unknown) => {
+        if (floodSeconds(e)) return []
+        throw e
+    })
 }
 
 /** Added chats searched side by side (two calls each, a video and a document search), as the apps' CHATS_AT_ONCE. */
@@ -827,7 +832,7 @@ export async function across(
     everyChat = false,
     progress: SearchProgress = {},
     withSpellings = false,
-): Promise<{ videos: Video[]; items: Map<string, VideoItem>; slow: number; pending: boolean }> {
+): Promise<{ videos: Video[]; items: Map<string, VideoItem>; slow: number; pending: boolean; floodWait: number }> {
     const r = await rules()
     // The viewer's added chats are read one by one; every chat (nothing added, or the one-off "Search my other chats") in one search across the account.
     const own = added && !everyChat ? added : null
@@ -884,6 +889,7 @@ export async function across(
         const made: NonNullable<typeof hit> = {
             time: Date.now(),
             signal: progress.signal,
+            flooded: () => run?.flooded(),
             // Read once the messages are in: the chats of this read that were slow.
             get slow() {
                 return slow
@@ -893,17 +899,18 @@ export async function across(
                 // are said on the page; such an answer is not kept, so Try again asks them again.
                 if (own) {
                     const messages = await gather(tries)
-                    // A chat that refused for a flood wait is not a chat without the video.
-                    if (run?.flooded()) throw run.flooded()
-                    if (slow > 0) searches.delete(key)
+                    // An answer short of some chats is not kept.
+                    if (slow > 0 || run?.flooded()) searches.delete(key)
                     return messages
                 }
                 let first: Message[] | null = null
                 for (const spelling of tries) {
                     const messages = await gather([spelling])
-                    if (run?.flooded()) throw run.flooded()
                     first ??= messages
+                    // Cut short by a flood wait: not kept, and no further spelling is tried.
+                    if (run?.flooded()) searches.delete(key)
                     if (!query || answers(messages)) return messages
+                    if (run?.flooded()) break
                 }
                 return first ?? []
             })(),
@@ -914,18 +921,25 @@ export async function across(
         for (const [k, v] of searches) if (Date.now() - v.time > 120_000) searches.delete(k)
     }
     const held = hit
-    const releaseSpellings = query ? r.chatSearchReleaseSpellings(query) : []
+    await held.messages
+    const releaseSpellings = query && !held.flooded() ? r.chatSearchReleaseSpellings(query) : []
     // The release spellings ("harbour.notes", "harbour_notes", HX98) after the first answer: a second
     // call (`withSpellings`) asks them, so the words' answer is on screen without waiting for them.
     let refused: unknown = null
     const spell = () => {
         const run = searchGate.run(answeredFor(key), progress.signal)
-        const asked = spelledAcross(tg, r, query, releaseSpellings, own, query ? 60 : 100, run, progress.signal)
-        asked.catch((e: unknown) => {
-            if (run.flooded()) refused = e
-            if (held.spelled === asked) held.spelled = null
-        })
-        return asked
+        return spelledAcross(tg, r, query, releaseSpellings, own, query ? 60 : 100, run, progress.signal).then(
+            (found) => {
+                // Short of some: listed this once, asked again next time.
+                refused = run.flooded()
+                if (refused) held.spelled = null
+                return found
+            },
+            (e: unknown) => {
+                held.spelled = null
+                throw e
+            },
+        )
     }
     const { messages, pending } = await firstThenSpelled({
         first: held.messages,
@@ -934,8 +948,6 @@ export async function across(
         withSpellings,
         key: messageKey,
     })
-    // Nothing from the words and the spellings refused: the wait is said, not "Nothing found".
-    if (refused && !messages.length) throw refused
     const byId = new Map<string, Message>()
     const raws = []
     const inChats = messages.filter((msg) => !own || own.has(msg.chat?.id))
@@ -954,7 +966,10 @@ export async function across(
         items.set(v.id, item)
         videos.push(v)
     }
-    return { videos, items, slow: held.slow, pending }
+    const flooded = held.flooded() || refused
+    // Nothing at all to list: the wait is the whole answer, not "Nothing found".
+    if (flooded && !videos.length) throw flooded
+    return { videos, items, slow: held.slow, pending, floodWait: flooded ? Math.max(1, searchGate.left()) : 0 }
 }
 
 const messageKey = (m: Message) => `${m.chat?.id}:${m.id}`
@@ -985,9 +1000,8 @@ async function spelledAcross(
             ).catch(() => [] as Message[]),
         ),
     )
-    // Cut short, so not to be kept: asked again later, from what did answer.
+    // Given up, so not to be kept: asked again later, from what did answer.
     signal?.throwIfAborted()
-    if (run.flooded()) throw run.flooded()
     const found = answers.flat().filter((msg) => {
         const name = mediaOf(msg)?.fileName ?? ''
         return r.chatSearchMatches(`${name} ${msg.text ?? ''}`, query)
@@ -1040,10 +1054,10 @@ export async function listTiles(lines: { item: VideoItem; show?: string }[]): Pr
 export async function searchAll(tg: TelegramClient, query: string, view: ListView, everyChat = false, progress: SearchProgress = {}, withSpellings = false): Promise<Found> {
     const r = await rules()
     const added = addedSetOf(view)
-    const { videos, items, slow, pending } = await across(tg, query, added, everyChat, progress, withSpellings)
+    const { videos, items, slow, pending, floodWait } = await across(tg, query, added, everyChat, progress, withSpellings)
     const shelf = r.shelf(videos, 'Newest', view.minBytes, view.maxBytes, view.watched, view.started)
     const tiles = tilesOf(shelf, items, view, { r, videoOf: lookup(videos) })
-    return { tiles, hiddenBySize: shelf.hiddenBySize, ...tally(tiles), addedOnly: !!added, slowChats: slow, ...(pending ? { spellingsPending: true } : {}) }
+    return { tiles, hiddenBySize: shelf.hiddenBySize, ...tally(tiles), addedOnly: !!added, slowChats: slow, ...(pending ? { spellingsPending: true } : {}), ...(floodWait ? { floodWait } : {}) }
 }
 
 // Genres of the viewer's videos (DSC): the page reads them from the poster answers it keeps (never

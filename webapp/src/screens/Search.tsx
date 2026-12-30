@@ -1,6 +1,5 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { A, useNavigate, useSearchParams } from '@solidjs/router'
-import { errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
 import { Cancel01Icon, Search01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
@@ -14,6 +13,7 @@ import { dropsAddressSearch, keepsSearch, loadType } from '../ui/searchLifetime'
 import { SearchTopics } from './SearchTopics'
 import { SearchPalette } from './SearchPalette'
 import { useVideoSearch } from './videoSearch'
+import { SearchNotice, useSearchNotice } from './SearchNotice'
 import { createSettle, settleMs } from './searchPace'
 import { detailPath, stableCards, tileCard, VideoList, watchPath, type CardData } from './VideoList'
 import { SearchTopCard } from './SearchTopCard'
@@ -121,15 +121,11 @@ export function Search() {
     const noMatch = () => !!found() && !results.loading && !found()!.tiles.length && !found()!.slowChats
     /** Searching only the added chats, and the viewer has not yet asked for the other chats this once. */
     const offerOthers = () => !!found() && !results.loading && !!found()!.addedOnly && !everyChat()
+    const said = useSearchNotice(results, () => params.q?.trim(), found)
+    // Some results are listed and a flood wait left out the rest: the notice goes below them, not in their place.
+    const short = () => !!found()?.floodWait
     // The parts both layouts draw (the phone's page and the desktop's palette): the error, the progress bar and the live status.
-    const ErrorNotice = () => (
-            <Show when={results.error}>
-                <div class="notice error-notice">
-                    <p class="error" role="alert">{errorText(results.error)}</p>
-                    <button class="link" type="button" onClick={refetch}>{t('common.try_again')}</button>
-                </div>
-            </Show>
-    )
+    const ErrorNotice = () => <SearchNotice error={said()} onRetry={refetch} field={() => input} />
     const Progress = () => (
         <>
             {/* How far the read of the added chats has got: a thin bar the screen reader skips (the line below says it). */}
@@ -238,7 +234,9 @@ export function Search() {
             <Show when={!text().trim() && !locked()}>
                 <LibraryBrowse />
             </Show>
-            <ErrorNotice />
+            <Show when={!short()}>
+                <ErrorNotice />
+            </Show>
             <Progress />
             <Show when={params.q?.trim() && ((found()?.tiles.length ?? 0) > 0 || kind() !== 'all')}>
                 <div class="palette-chips search-kind-tabs" role="group" aria-label={t('search.filters')}>
@@ -276,6 +274,9 @@ export function Search() {
                 </div>
             </Show>
             <VideoList cards={searchCards()} label={t('common.search')} />
+            <Show when={short()}>
+                <ErrorNotice />
+            </Show>
             {/* The ways to search further come after the results, so Down from the field reaches the first video on a
                 remote and nothing that can take the focus stands between them (tv.spec, Search). */}
             <Show when={offerOthers() && !noMatch()}>

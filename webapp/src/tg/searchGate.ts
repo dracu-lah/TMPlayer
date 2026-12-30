@@ -2,7 +2,7 @@
 // given up, nothing while Telegram's flood wait runs, and a request already answered for these words
 // is not sent again (the release spellings, and the run after a wait, ask only what is still missing).
 // Kept apart from mtcute so `node --test` runs it.
-import { createFloodClock, floodSeconds } from './flood.ts'
+import { createFloodClock, floodError, floodSeconds } from './flood.ts'
 
 /** The requests of one run of one search. */
 export interface SearchRun {
@@ -25,8 +25,7 @@ export function createSearchGate(clock = createFloodClock()) {
                     signal?.throwIfAborted()
                     const left = clock.left()
                     if (left > 0) {
-                        const text = `FLOOD_WAIT_${left}`
-                        flooded = Object.assign(new Error(text), { text, seconds: left, code: 420 })
+                        flooded = floodError(left)
                         throw flooded
                     }
                     try {
