@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.AppLockSettings
+import com.tmplayer.data.ChatsTab
 import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeOrder
 import com.tmplayer.data.SettingsStore
@@ -184,7 +186,10 @@ private val HEADING_MARK = 28.dp
  */
 suspend fun startOn(settings: SettingsStore): Int {
     val layout = settings.homeLayout.first()
-    if (layout.openOn <= HomeLayout.OPEN_HOME) return HomeLayout.startTarget(layout.openOn, emptySet(), layout.hidden, false)
+    if (layout.openOn <= HomeLayout.OPEN_HOME) {
+        val chatsShown = layout.openOn != HomeLayout.OPEN_CHATS || settings.appLock.first().chatsTab == ChatsTab.Shown
+        return HomeLayout.startTarget(layout.openOn, emptySet(), layout.hidden, false, chatsShown)
+    }
     return withTimeoutOrNull(PLAY_NEWEST_WAIT_MS) {
         val _ = Td.foldersRead.first { it }
         val _ = ChatGate.readings.first { ChatGate.readNow() && AddedChats.readNow() }
@@ -203,10 +208,17 @@ fun OpenOnSetting(settings: SettingsStore, layout: HomeLayout, remote: Boolean, 
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
     val folders = homeFolders().filterNot { it.id in layout.hidden }
+    val lock by remember(settings) { settings.appLock }.collectAsState(initial = AppLockSettings())
+    // A hidden Chats tab is not offered; a saved "Chats" is kept for when the tab is back.
+    val hidden = lock.chatsTab == ChatsTab.Hidden
     // No folders, nothing new on the page (folders plan); unless there is a choice to take back.
-    if (folders.isEmpty() && layout.openOn == HomeLayout.OPEN_HOME) return
+    val nothingSaved = layout.openOn == HomeLayout.OPEN_HOME || (hidden && layout.openOn == HomeLayout.OPEN_CHATS)
+    if (folders.isEmpty() && nothingSaved) return
     var open by remember { mutableStateOf(false) }
-    val choices = listOf(HomeLayout.OPEN_HOME to s.browseTabHome, HomeLayout.OPEN_CHATS to s.browseTabChats) +
+    val choices = listOfNotNull(
+        HomeLayout.OPEN_HOME to s.browseTabHome,
+        (HomeLayout.OPEN_CHATS to s.browseTabChats).takeUnless { hidden },
+    ) +
         folders.map { it.id to it.title }
     // A folder that is gone or hidden starts on Home, and says so.
     val chosen = choices.firstOrNull { it.first == layout.openOn } ?: choices.first()

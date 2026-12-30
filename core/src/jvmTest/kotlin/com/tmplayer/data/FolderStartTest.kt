@@ -15,6 +15,12 @@ class FolderStartTest {
     }
 
     @Test
+    fun `Chats is Home while the tab asks or is hidden`() {
+        assertEquals(HomeLayout.OPEN_HOME, HomeLayout.startTarget(HomeLayout.OPEN_CHATS, emptySet(), emptySet(), false, chatsShown = false))
+        assertEquals(5, HomeLayout.startTarget(5, setOf(5), emptySet(), false, chatsShown = false))
+    }
+
+    @Test
     fun `gone, hidden or locked is Home`() {
         assertEquals(HomeLayout.OPEN_HOME, target(9))
         assertEquals(HomeLayout.OPEN_HOME, target(5, hidden = setOf(5)))

@@ -179,6 +179,15 @@ class SettingsMapTest {
     }
 
     @Test
+    fun `Chats tab is a row of Privacy and lock, found by its choices`() {
+        val row = SettingsMap.row("chats_tab")!!
+        assertEquals(SettingsGroup.Privacy, row.group)
+        for (form in DeviceForm.entries) assertTrue("$form", row in SettingsMap.on(form, row.group))
+        assertTrue("chats_tab" in search("chats tab"))
+        assertTrue("chats_tab" in search("hidden", DeviceForm.Desktop))
+    }
+
+    @Test
     fun `the moved rows are found by search at their new home`() {
         val phone = SettingsMap.on(DeviceForm.Phone)
         assertEquals("sign_out", search("sign out").first())

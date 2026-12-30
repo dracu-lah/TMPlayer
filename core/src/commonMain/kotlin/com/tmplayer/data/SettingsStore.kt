@@ -217,6 +217,7 @@ private val PIN_WAIT_STAMP = longPreferencesKey("app_pin_wait_stamp")
 private val LOCK_ON_OPEN = booleanPreferencesKey("app_lock_on_open")
 private val LOCK_BIOMETRIC = booleanPreferencesKey("app_lock_biometric")
 private val KIDS_LOCK = booleanPreferencesKey("kids_lock")
+private val CHATS_TAB = stringPreferencesKey("chats_tab") // [ChatsTab.KEY]
 private val KIDS_CHATS = stringSetPreferencesKey("kids_chats")
 // The upgrades carried, so none is carried twice: "<target>:<old>><new>" for the account's lists, and
 // Home's rows, which are the device's, apart. See [SettingsStore.followUpgrades].
@@ -4234,6 +4235,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             kids = KidsLock.inForce(prefs[KIDS_LOCK] == true, pinSet),
             kidsChats = kidsChatsOf(prefs),
             standIn = prefs[APP_PIN] == UNREAD_PIN,
+            chatsTab = ChatsTab.effective(ChatsTab.of(prefs[CHATS_TAB]), pinSet),
         )
     }
 
@@ -4284,8 +4286,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /**
-     * Removes the PIN, and with it everything the PIN guards: the lock on opening and the kids
-     * lock. The chosen chats are kept, so setting a PIN and the lock again starts from them.
+     * Removes the PIN, and with it everything the PIN guards: the lock on opening, the kids lock
+     * and a Chats tab that asks. The chosen chats are kept, so setting a PIN and the lock again
+     * starts from them; a hidden Chats tab stays hidden.
      */
     suspend fun removePin() {
         val updated = prefs.edit {
@@ -4297,6 +4300,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             it.remove(LOCK_ON_OPEN)
             it.remove(LOCK_BIOMETRIC)
             it.remove(KIDS_LOCK)
+            if (ChatsTab.of(it[CHATS_TAB]) == ChatsTab.Pin) it.remove(CHATS_TAB)
         }
         notifyLaunchFlags(updated)
     }
@@ -4348,6 +4352,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** The kids lock's switch. Ignored without a PIN ([KidsLock.inForce]). */
+    /** The Chats tab's choice; [ChatsTab.Shown] keeps nothing. Read it as [appLock] has it. */
+    suspend fun setChatsTab(tab: ChatsTab) {
+        prefs.edit {
+            val kept = tab.stored
+            if (kept == null) it.remove(CHATS_TAB) else it[CHATS_TAB] = kept
+        }
+    }
+
     suspend fun setKidsLock(on: Boolean) {
         val updated = prefs.edit { it[KIDS_LOCK] = on }
         notifyLaunchFlags(updated)
@@ -4486,6 +4498,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             it.remove(LOCK_BIOMETRIC)
             it.remove(KIDS_LOCK)
             it.remove(KIDS_CHATS)
+            if (ChatsTab.of(it[CHATS_TAB]) == ChatsTab.Pin) it.remove(CHATS_TAB)
         }
         notifyLaunchFlags(updated)
     }
