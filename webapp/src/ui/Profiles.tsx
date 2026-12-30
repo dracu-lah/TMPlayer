@@ -682,7 +682,7 @@ export function ProfileMenuButton() {
 }
 
 /** A pad of its own over the page, until it answers. */
-function onItsOwn<T>(pad: (done: (answer: T) => void) => JSX.Element): Promise<T> {
+function onItsOwn<T>(pad: (done: (answer: T) => void) => JSX.Element, cancel?: { signal: AbortSignal | undefined; answer: T }): Promise<T> {
     return new Promise((resolve) => {
         let dispose = () => {}
         let answered = false
@@ -695,14 +695,16 @@ function onItsOwn<T>(pad: (done: (answer: T) => void) => JSX.Element): Promise<T
             resolve(answer)
         }
         dispose = render(() => pad(done), host)
+        // The page that asked went away: the pad goes with it.
+        cancel?.signal?.addEventListener('abort', () => done(cancel.answer), { once: true })
     })
 }
 
 /** Asks one profile's PIN on a pad of its own over the page; true once it was right, false for Cancel. */
-function askPin(p: B.Profile, name: string): Promise<boolean> {
+export function askPin(p: B.Profile, name: string, ask: { title?: string; signal?: AbortSignal } = {}): Promise<boolean> {
     return onItsOwn<boolean>((done) => (
         <PinDialog
-            title={t('accounts.pin_enter', { name })}
+            title={ask.title ?? t('accounts.pin_enter', { name })}
             entering
             lockedUntil={B.lockLeft(p, Date.now()) > 0 ? Date.now() + B.lockLeft(p, Date.now()) : 0}
             onClose={() => done(false)}
@@ -719,7 +721,33 @@ function askPin(p: B.Profile, name: string): Promise<boolean> {
                 return null
             }}
         />
-    ))
+    ), { signal: ask.signal, answer: false })
+}
+
+/** The open account's PIN before the Chats page or a change to what it shows; true when it has none. */
+export async function askChatsPin(signal?: AbortSignal): Promise<boolean> {
+    const p = B.find(freshBook(), activeId)
+    if (!p?.pin) return true
+    try {
+        return await askPin(p, nameOf(p), { title: t('lock.enter_for_chats'), signal })
+    } finally {
+        forgetVerified()
+    }
+}
+
+/** A PIN for the Chats tab to ask for: true when the open account has one, or one was chosen now. */
+export async function setPinForChats(): Promise<boolean> {
+    const p = B.find(freshBook(), activeId)
+    if (!p || p.state !== 'ok' || !pinsWork()) return false
+    if (p.pin) return true
+    try {
+        const pin = await askNewPin(nameOf(p))
+        if (pin === null || locked() || !(await changePin(p.id, pin))) return false
+        showToast({ kind: 'success', text: t('accounts.pin_set_toast') })
+        return true
+    } finally {
+        forgetVerified()
+    }
 }
 
 /** A new PIN, chosen twice on a pad of its own; null for Cancel. */

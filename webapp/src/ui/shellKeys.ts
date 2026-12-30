@@ -168,6 +168,8 @@ export function gridTarget(key: string, mods: { ctrl?: boolean; alt?: boolean; m
 
 /** The page's own controls the shell reaches. */
 export interface ShellDeps {
+    /** The Chats tab is hidden: its key does nothing. */
+    chatsHidden?: () => boolean
     /** Whether the shell keys apply now: signed in, not on the TV skin, not in the player or the chats gate. */
     enabled: () => boolean
     /** The current path. */
@@ -244,7 +246,7 @@ export function installShellKeys(deps: ShellDeps): () => void {
                 if (deps.path() !== '/') deps.go('/')
                 break
             case 'chats':
-                if (deps.path() !== '/chats') deps.go('/chats')
+                if (!deps.chatsHidden?.() && deps.path() !== '/chats') deps.go('/chats')
                 break
             case 'cardMenu':
                 took = openCardMenu()

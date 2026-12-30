@@ -25,6 +25,7 @@ export function resolveInitialTheme(explicit: StoredTheme | undefined, hasStored
 /** Settings' stored fields, each checked alone: a bad one is left out and its default stands. */
 const SETTINGS = {
     theme: z.enum(['system', 'dark', 'light', 'black']),
+    chats_tab: z.string().check(z.maxLength(20)),
     sizeMin: bytes,
     sizeMax: bytes,
     sizeChosen: z.boolean(),

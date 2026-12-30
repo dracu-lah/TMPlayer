@@ -6,6 +6,7 @@
 // caches) can outlive it. The rules are ui/accountBook.ts; what the buttons do is accountFlows.ts.
 import { createSignal, untrack } from 'solid-js'
 import * as B from './ui/accountBook'
+import { lockChats } from './ui/chatsTab'
 
 const BOOK_KEY = 'tmplayer-accounts'
 /** sessionStorage: the profile this tab chose (or switched to). */
@@ -247,6 +248,7 @@ export function stopMediaForLock() {
 /** Locks the open profile again (a minute away, or this page found to be a copy): its place kept, its media stopped, the picker over all. */
 function lockNow() {
     relock()
+    lockChats()
     runBeforeSwitch()
     stopMediaForLock()
     closeTopLayer()
