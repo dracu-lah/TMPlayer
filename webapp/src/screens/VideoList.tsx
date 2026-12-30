@@ -337,7 +337,8 @@ function cardLink(item: VideoItem, direct?: boolean, replace?: boolean, history?
         ...cardMenu(item, !!history, versions ?? 1, shown),
         href: cardPath(item, direct),
         state: { video: item },
-        replace,
+        // The router looks whether the attribute is there, and false would be written as one.
+        replace: replace || undefined,
         // An 18+ card's first press shows its picture and stays; the next opens it (Enter, OK and a tap all arrive as a click).
         onClick: (e: MouseEvent) => {
             if (!blurredNow(item)) return
@@ -471,7 +472,7 @@ export function DetailCard(props: { card: CardData; progress?: number; replace?:
                     </div>
                 </div>
             </A>
-            <A class="drow-play" href={watchPath(item())} state={{ video: item() }} replace={props.replace} aria-label={t('grid.row_play', { title: title() })} title={t('common.play')} onClick={() => clearTimeout(hoverTimer)}>
+            <A class="drow-play" href={watchPath(item())} state={{ video: item() }} replace={props.replace || undefined} aria-label={t('grid.row_play', { title: title() })} title={t('common.play')} onClick={() => clearTimeout(hoverTimer)}>
                 <Icon icon={PlayIcon} size={22} />
             </A>
         </div>
@@ -570,7 +571,7 @@ export function ContinueCard(props: { item: VideoItem; left?: Left }) {
     const words = () => continueWords(props.item.name, t('series.episode_short', { season: 0, episode: 0 }), t('series.episode_range', { season: 0, first: 0, last: 0 }))
     const facts = () => [words().line, props.item.chat, size(props.item.size)].filter(Boolean).join(dot)
     return (
-        <A class="card continue-card" {...cardLink(props.item, true, false, form() !== 'tv', undefined, props.item.name.includes(dot) ? null : props.item.name)}>
+        <A class="card continue-card" {...cardLink(props.item, true, undefined, form() !== 'tv', undefined, props.item.name.includes(dot) ? null : props.item.name)}>
             <div class="continue-art" classList={{ blurred: blurredNow(props.item) }} ref={(art) => ((el = art), trackCardParallax(art))} style={skipThumb() ? { background: coverBackground(props.item.title) } : undefined}>
                 <Show when={src() && !skipThumb()}>
                     <img class="continue-img" classList={{ cached: thumbCached() }} src={src()!} alt="" decoding="async" />
