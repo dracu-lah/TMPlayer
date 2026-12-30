@@ -1,5 +1,9 @@
 package com.tmplayer.ui.settings
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import com.tmplayer.ui.components.glideMark
@@ -3630,6 +3634,12 @@ fun SettingsScreen(
         devicesClosed = false
     }
 
+    // The two lists move with their rows when the screen turns between one column and two, so a
+    // list or a question a row has open stays open (a row draws its own window).
+    val rows by androidx.compose.runtime.rememberUpdatedState(list)
+    val categories = remember { androidx.compose.runtime.movableContentOf<Dp?> { width -> rows(null, width) } }
+    val pageRows = remember { androidx.compose.runtime.movableContentOf<SettingsPage, Dp?> { open, width -> rows(open, width) } }
+
     if (twoPane) {
         // Side by side (WP-76): the category list with its search box at 280 dp, the open page beside
         // it, rows with their description in the row (no strip on touch). A screen reader reads the
@@ -3653,7 +3663,7 @@ fun SettingsScreen(
                             .testTag(SETTINGS_TWO_PANE_LIST_TAG)
                             .semantics { isTraversalGroup = true; traversalIndex = 0f },
                     ) {
-                        list(null, maxWidth)
+                        categories(maxWidth)
                         FastScroller(listState)
                     }
                     androidx.compose.material3.VerticalDivider(color = Tone.surfaceHigh)
@@ -3662,6 +3672,14 @@ fun SettingsScreen(
                             .weight(1f)
                             .fillMaxHeight()
                             .testTag(SETTINGS_TWO_PANE_PAGE_TAG)
+                            // A touch in the pane opens its page for good, so turned upright it is
+                            // that page, not the categories, with whatever the touch opened.
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    val _ = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    if (page == null) page = SettingsPage.Playback
+                                }
+                            }
                             .semantics { isTraversalGroup = true; traversalIndex = 1f },
                     ) {
                         val open = page ?: SettingsPage.Playback
@@ -3682,7 +3700,7 @@ fun SettingsScreen(
                                 }
                             }
                             Box(Modifier.weight(1f).fillMaxWidth()) {
-                                list(open, paneWidth)
+                                pageRows(open, paneWidth)
                                 FastScroller(pageState)
                             }
                         }
@@ -3706,7 +3724,7 @@ fun SettingsScreen(
                 },
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
-                    list(page, null)
+                    page?.let { pageRows(it, null) }
                     // Only a page long enough to need it shows the handle.
                     FastScroller(if (page == null) listState else pageState)
                 }
@@ -3716,7 +3734,7 @@ fun SettingsScreen(
         // The list, opened from the profile picture's menu as a page of its own (UR-14): Back, Search
         // and More are round buttons over the content, the list starts under the photo.
         Box(Modifier.fillMaxSize().background(Tone.background)) {
-            list(page, null)
+            categories(null)
             // Only a page long enough to need it shows the handle, which starts under the buttons.
             FastScroller(listState, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + SETTINGS_BAR_HEIGHT + 4.dp)
             // Rows scroll under the status bar and the buttons: a fade keeps their text off them.

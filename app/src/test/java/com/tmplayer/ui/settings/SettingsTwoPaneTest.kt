@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.tmplayer.data.FormFactor
@@ -27,6 +28,8 @@ import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
 import org.junit.After
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -116,6 +119,53 @@ class SettingsTwoPaneTest {
 
     private fun inList(text: String) = hasText(text) and hasAnyAncestor(hasTestTag(SETTINGS_TWO_PANE_LIST_TAG))
     private fun inPage(text: String) = hasText(text) and hasAnyAncestor(hasTestTag(SETTINGS_TWO_PANE_PAGE_TAG))
+
+    /** The window's width as the screen reads it, changed in place: turning a phone recreates nothing. */
+    private fun showTurnable(width: androidx.compose.runtime.MutableIntState) {
+        FormFactor.override(false)
+        rule.setContent {
+            val config = android.content.res.Configuration(androidx.compose.ui.platform.LocalConfiguration.current)
+            config.screenWidthDp = width.intValue
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides config) {
+                Box(Modifier.width(width.intValue.dp)) { content()() }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun openPlayers() {
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onLast().performScrollToNode(hasText(L.settingsDefaultPlayer))
+        rule.onNodeWithText(L.settingsDefaultPlayer).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(L.settingsDefaultPlayerAsk).assertIsDisplayed()
+    }
+
+    private fun turn(width: androidx.compose.runtime.MutableIntState, to: Int) {
+        width.intValue = to
+        rule.waitForIdle()
+        rule.onNodeWithText(L.settingsDefaultPlayerAsk).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-mdpi")
+    fun `the default player list stays open while the phone is turned on its side and back`() {
+        val width = mutableIntStateOf(393)
+        showTurnable(width)
+        rule.onAllNodes(hasText(L.settingsPlayback) and hasClickAction()).onFirst().performClick()
+        rule.waitForIdle()
+        openPlayers()
+        turn(width, 873)
+        turn(width, 393)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-mdpi")
+    fun `a list opened in the pane stays open when the phone is turned upright`() {
+        val width = mutableIntStateOf(873)
+        showTurnable(width)
+        openPlayers()
+        turn(width, 393)
+    }
 
     @Test
     @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-mdpi")
