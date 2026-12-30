@@ -313,7 +313,7 @@ class KeepPlaceTest {
         var used = 0
         val offer = com.tmplayer.data.SyncChats(all = false, ids = listOf(1L, 2L), at = 1L, device = "Living room TV")
         rule.setContent {
-            TMPlayerTheme { KeepPlaceCard(onYes = {}, onNotNow = {}, start = 16.dp, end = 16.dp, found = true, offer = offer, onUseOffer = { used++ }, offerGate = com.tmplayer.ui.lock.KidsPinGate()) }
+            TMPlayerTheme { KeepPlaceCard(onYes = {}, onNotNow = {}, start = 16.dp, end = 16.dp, found = true, offer = offer, onUseOffer = { used++ }, offerGate = com.tmplayer.ui.lock.KidsPinGate().apply { settle(com.tmplayer.data.AppLockSettings()) }) }
         }
         rule.onNodeWithText("Your other device already syncs. Use it here?").assertExists()
         rule.onNode(hasText("Use the 2 chats from Living room TV", substring = true) and hasClickAction()).performClick()

@@ -24,7 +24,11 @@ import kotlinx.coroutines.flow.flowOf
  * already given for this visit ([SignOutGate]'s rule), and with no PIN the change runs at once. A change
  * pressed before the lock is read is held until it is.
  */
-class KidsPinGate(private val unlocked: StateFlow<Boolean> = SettingsUnlock.unlocked) {
+class KidsPinGate(
+    private val unlocked: StateFlow<Boolean> = SettingsUnlock.unlocked,
+    /** The PIN given for a visit to the Chats page counts too, for a change made from that page. */
+    private val chats: StateFlow<Boolean>? = null,
+) {
     private var lock: AppLockSettings? = null
 
     var pending by mutableStateOf<(() -> Unit)?>(null)
@@ -36,7 +40,7 @@ class KidsPinGate(private val unlocked: StateFlow<Boolean> = SettingsUnlock.unlo
 
     fun run(change: () -> Unit) {
         val kids = ChatGate.allowed.value != null || lock?.kids == true
-        val way = if (kids) SignOutGate.Pin else SignOutGate.of(lock, unlocked.value, false)
+        val way = if (kids) SignOutGate.Pin else SignOutGate.of(lock, unlocked.value || chats?.value == true, false)
         pending = change.takeUnless { way == SignOutGate.Open }
         asking = way == SignOutGate.Pin
         if (way == SignOutGate.Open) change()
@@ -69,8 +73,9 @@ class KidsPinGate(private val unlocked: StateFlow<Boolean> = SettingsUnlock.unlo
 fun rememberKidsPinGate(
     settings: SettingsStore?,
     unlocked: StateFlow<Boolean> = SettingsUnlock.unlocked,
+    chats: StateFlow<Boolean>? = null,
 ): KidsPinGate {
-    val gate = remember(unlocked) { KidsPinGate(unlocked) }
+    val gate = remember(unlocked, chats) { KidsPinGate(unlocked, chats) }
     val lock by remember(settings) { settings?.appLock ?: flowOf(AppLockSettings()) }.collectAsState(initial = null)
     LaunchedEffect(gate, lock) { gate.settle(lock) }
     DisposableEffect(gate) {

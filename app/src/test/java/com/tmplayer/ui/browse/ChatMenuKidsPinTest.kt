@@ -117,4 +117,17 @@ class ChatMenuKidsPinTest {
         rule.waitUntil(10_000) { done == 1 }
         rule.onNodeWithText(L.lockEnterPin).assertDoesNotExist()
     }
+
+    @Test
+    fun `with the PIN given for the Chats visit it is not asked again`() {
+        withPin()
+        com.tmplayer.data.ChatsUnlock.unlock()
+        try {
+            press(AddedMode.Picked) { L.browseRemoveChat }
+            rule.waitUntil(10_000) { done == 1 }
+            rule.onNodeWithText(L.lockEnterPin).assertDoesNotExist()
+        } finally {
+            com.tmplayer.data.ChatsUnlock.lock()
+        }
+    }
 }

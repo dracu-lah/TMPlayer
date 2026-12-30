@@ -1352,6 +1352,8 @@ private fun BrowseTv(
     var tvBarHasFocus by tvBarFocus
     // The search across every chat: the bar's Search, and the remote's search key.
     var tvSearchOpen by rememberSaveable { mutableStateOf(false) }
+    // The Search page ends a visit to Chats.
+    LaunchedEffect(tvSearchOpen) { if (tvSearchOpen) com.tmplayer.data.ChatsUnlock.lock() }
     // Away for more than two minutes, or restored into a new process: the search page is shut.
     SearchFreshness {
         tvSearchOpen = false
@@ -1408,12 +1410,13 @@ private fun BrowseTv(
     // Back from Settings (to the account picture, whose menu opened it) or Downloads, or a tab
     // picked on Downloads' bar: the remote stays on the bar, held there against the page
     // taking focus as it loads, until a key is pressed.
+    val chatsInBar = LocalChatsAccess.current.inBar
     val pressedSinceArrival = remember { booleanArrayOf(false) }
     LaunchedEffect(returnToRail) {
         if (returnToRail == null) return@LaunchedEffect
         val landing = when (returnToRail) {
             RailReturn.Profile -> profileFocus
-            RailReturn.ChooseChats -> chooseChatsFocus
+            RailReturn.ChooseChats -> if (tab.onChatsPage && chatsInBar) chooseChatsFocus else barFocus
             else -> barFocus
         }
         repeat(RETURN_HOLD_FRAMES) {
@@ -1679,7 +1682,7 @@ internal fun rememberGatedFolderAdd(
     say: (String) -> Unit,
     add: (FolderNoneAdded) -> Unit = { addWholeFolder(settings, it, say) },
 ): (FolderNoneAdded) -> Unit {
-    val gate = com.tmplayer.ui.lock.rememberKidsPinGate(settings)
+    val gate = com.tmplayer.ui.lock.rememberKidsPinGate(settings, chats = com.tmplayer.data.ChatsUnlock.unlocked)
     KidsPinWindow(gate, settings)
     return { folder -> gate.run { add(folder) } }
 }
@@ -1698,7 +1701,7 @@ internal fun BrowseChatMenus(
     val s = LocalStrings.current
     val context = LocalContext.current
     val settings = remember { SettingsStore(context.applicationContext) }
-    val pinGate = com.tmplayer.ui.lock.rememberKidsPinGate(settings)
+    val pinGate = com.tmplayer.ui.lock.rememberKidsPinGate(settings, chats = com.tmplayer.data.ChatsUnlock.unlocked)
     KidsPinWindow(pinGate, settings)
     menus.chatMenu?.let { chat ->
         val favorite = chat.id in favorites
@@ -4052,7 +4055,15 @@ internal fun EmptyTab(
         com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain ->
             BigEmpty(message, icon = icon, takeFocus = takeFocus, actionLabel = s.commonTryAgain, onAction = onRetryFolders, actionIcon = TmIcons.Refresh)
         com.tmplayer.ui.browse.EmptyTabNext.GoToChats ->
-            BigEmpty(message, icon = icon, takeFocus = takeFocus, actionLabel = onGoToChats?.let { s.browseGoToChats }, onAction = onGoToChats)
+        {
+            // With the Chats tab hidden there is no Chats to go to: the way on is Choose chats.
+            val inBar = LocalChatsAccess.current.inBar
+            BigEmpty(
+                message, icon = icon, takeFocus = takeFocus,
+                actionLabel = onGoToChats?.let { if (inBar) s.browseGoToChats else s.pickerChooseChats },
+                onAction = onGoToChats?.let { go -> if (inBar) go else ({ AddChatsRequest.ask() }) },
+            )
+        }
         com.tmplayer.ui.browse.EmptyTabNext.None -> BigEmpty(message, icon = icon, takeFocus = takeFocus)
     }
 }

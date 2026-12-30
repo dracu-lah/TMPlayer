@@ -64,14 +64,20 @@ class FolderRoutePinTest {
 
     @Before
     fun pin() {
-        runBlocking { settings.setPin("1234") }
-        AddedChats.set(AddedChoice(AddedMode.Picked, listOf(AddedChat(9L, "Other"))))
+        // Through the store, whose first reading would otherwise take over what is set by hand.
+        runBlocking {
+            settings.setPin("1234")
+            settings.setAddedChoice(AddedChoice(AddedMode.Picked, listOf(AddedChat(9L, "Other"))))
+        }
         FolderBooks.update(Accounts.stamp) { book }
     }
 
     @After
     fun tearDown() {
-        runBlocking { settings.removePin() }
+        runBlocking {
+            settings.removePin()
+            settings.setAddedChoice(AddedChoice())
+        }
         FolderBooks.clear()
         AddedChats.set(AddedChoice())
     }
