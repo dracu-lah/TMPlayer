@@ -16,6 +16,7 @@ import { renderSVG } from 'uqr'
 import { t } from '../i18n'
 import { installed } from '../install'
 import { form } from '../form'
+import { tvLine } from '../tv/facts'
 import { sizeText } from '../logs'
 import { showToast } from './Toast'
 import { closeModal, holdClose, isOpen, openModal } from './confirmCore'
@@ -77,8 +78,11 @@ interface Open {
 const [open, setOpen] = createSignal<Open | null>(null)
 let drawn = false
 
-/** The facts the report carries: the browser, the language, nothing else. */
-export const feedbackFacts = (): Facts => webFacts(navigator.userAgent, document.documentElement.lang || navigator.language || 'en', installed())
+/** The facts the report carries: the browser, the language, on a TV what it allows, nothing else. */
+export const feedbackFacts = (): Facts => ({
+    ...webFacts(navigator.userAgent, document.documentElement.lang || navigator.language || 'en', installed()),
+    tv: tvLine(window) ?? undefined,
+})
 
 /** True while the dialog is on screen (a page's own keys step aside for it). */
 export const feedbackOpen = () => open() !== null

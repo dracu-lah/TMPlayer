@@ -7,5 +7,8 @@
   "title": "TMPlayer",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
-  "disableBackHistoryAPI": true
+  "disableBackHistoryAPI": true,
+  "accessibility": {
+    "supportsAudioGuidance": true
+  }
 }

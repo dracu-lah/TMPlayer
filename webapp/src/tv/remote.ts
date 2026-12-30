@@ -37,10 +37,12 @@ export function oncePerPress(key: RemoteKey): boolean {
     return key === 'stop' || key === 'info' || key === 'captions' || key === 'next' || key === 'previous'
 }
 
-/** The keys a Samsung TV hands a page only once asked for each. The wrapper's page (tv/shell) asks for the same list. */
+/** The keys a Samsung TV hands a page only once asked for each. The wrapper's page (tv/shell) asks for the same list, in the same order
+ * (its report of what it got is one bit a key, tv/facts.ts): the ten digits stay last. */
 export const TIZEN_KEYS = [
     'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind', 'MediaTrackPrevious', 'MediaTrackNext',
     'ChannelUp', 'ChannelDown', 'Info', 'Caption', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue',
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
 ]
 
 interface TvWindow {

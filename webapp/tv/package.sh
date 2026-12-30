@@ -43,14 +43,18 @@ for a, b in (("{{TITLE}}", title), ("{{BODY}}", body), ("{{RETRY}}", retry), ("{
     page = page.replace(a, b)
 print(page, end="")
 PY
-if grep -q '{{' "$OUT/index.html"; then echo "Unfilled placeholder in index.html" >&2; exit 1; fi
+# The page tells the web player which package opened it: one copy each, then no placeholder is left.
+for kind in wgt:tizen ipk:webos; do
+  sed "s#{{PACKAGE}}#${kind%:*}#; s#{{VERSION}}#$VERSION#" "$OUT/index.html" > "$OUT/${kind#*:}/index.html"
+  if grep -q '{{' "$OUT/${kind#*:}/index.html"; then echo "Unfilled placeholder in index.html" >&2; exit 1; fi
+done
 
 # Address pieces for the Tizen config: origin (scheme://host:port) and host.
 ORIGIN="$(printf '%s' "$ADDRESS" | sed -E 's#^([a-z]+://[^/?#]+).*#\1#')"
 HOST="$(printf '%s' "$ORIGIN" | sed -E 's#^[a-z]+://##; s#:[0-9]+$##')"
 
 # LG webOS
-cp "$OUT/index.html" "$HERE/webos/icon.png" "$HERE/webos/largeIcon.png" "$OUT/webos/"
+cp "$HERE/webos/icon.png" "$HERE/webos/largeIcon.png" "$OUT/webos/"
 sed "s#{{VERSION}}#$VERSION#" "$HERE/webos/appinfo.json" > "$OUT/webos/appinfo.json"
 # The JS service next to the app (service/, R4): ares-package takes the app folder, then the service folder.
 cp -R "$HERE/webos/service/org.tmplayer.tv.service" "$OUT/webos-service"
@@ -58,7 +62,7 @@ cp -R "$HERE/webos/service/org.tmplayer.tv.service" "$OUT/webos-service"
 mv "$OUT/org.tmplayer.tv_${VERSION}_all.ipk" "$OUT/TMPlayer-tv.ipk"
 
 # Samsung Tizen (unsigned)
-cp "$OUT/index.html" "$HERE/tizen/icon.png" "$OUT/tizen/"
+cp "$HERE/tizen/icon.png" "$OUT/tizen/"
 sed "s#{{VERSION}}#$VERSION#; s#{{ORIGIN}}#$ORIGIN#g; s#{{HOST}}#$HOST#" "$HERE/tizen/config.xml" > "$OUT/tizen/config.xml"
 rm -f "$OUT/TMPlayer-tv.wgt"
 (cd "$OUT/tizen" && zip -q -X -9 "$OUT/TMPlayer-tv.wgt" config.xml index.html icon.png)

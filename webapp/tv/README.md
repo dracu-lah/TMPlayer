@@ -143,7 +143,11 @@ Tizen Studio's Certificate Manager anyway. Apps2Samsung is a Windows tool and is
 
 - Back (webOS key code 461, Tizen 10009) closes the app from the "Cannot reach" screen. Inside the
   hosted web app, Back is handled by the web app itself.
-- On Samsung the wrapper registers the media and colour keys before it opens the web app, and the
+- The wrapper tells the web app which TV APIs answered and which keys registered (`#tvfacts=`,
+  `src/tv/facts.ts`); a problem report carries it, with what the web app sees itself (whether
+  `tizen` exists there). No model or firmware.
+- The Samsung config's `connect-src` allows any https address, as the site's own policy does.
+- On Samsung the wrapper registers the media, colour and digit keys before it opens the web app, and the
   web app registers them again itself (`samsungKeys` in `src/tv/index.tsx`), as the wrapper's
   request may not carry over to the hosted page.
 - Back on the web app's Home, with the bar focused, asks whether to leave on Samsung and LG TVs.
