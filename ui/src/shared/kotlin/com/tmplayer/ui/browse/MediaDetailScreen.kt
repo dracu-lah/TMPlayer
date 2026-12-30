@@ -597,6 +597,8 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TitleBlock(page, holds, centered = centered, modifier = titleMark)
+                // A phone's facts stand on the picture, 20 dp under the title, and the fade ends under them.
+                if (centered) Box(Modifier.padding(top = 10.dp).revealFromTop()) { FactsBlock(page, holds, centered = true) }
             }
         }
         Column(
@@ -608,7 +610,7 @@ private fun StackedLayout(page: DetailPage, holds: Holds, width: Dp, height: Dp,
         ) {
             Spacer(Modifier.height(0.dp))
             Column(Modifier.revealFromTop(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                FactsBlock(page, holds, centered = centered)
+                if (!centered) FactsBlock(page, holds, centered = false)
                 Actions(page, holds, onEpisodes = episodesButton(page.item, page.meta, episodes), centered = centered)
                 if (page.stage >= DetailStage.WORDS) {
                     // Neither line, no empty slot, which would read as a double gap.
