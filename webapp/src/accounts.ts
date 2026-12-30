@@ -459,11 +459,20 @@ export async function heldElsewhere(id: string, evenThisOne = false): Promise<bo
     }
 }
 
-// Another tab changed the book: this one follows, and a tab whose profile was removed there starts again.
-if (typeof window !== 'undefined')
+/** Follows the book as stored now, which another tab may have written. */
+function followBook() {
+    const step = B.followStep(freshBook(), activeId, unlockedId())
+    if (step === 'reload') location.reload()
+    else if (step === 'lock' && !pendingWork && !untrack(locked)) lockNow()
+}
+
+// Another tab changed the book: this one follows. A page the browser kept (back/forward) heard none of
+// those changes, so it reads the book when it is shown again.
+if (typeof window !== 'undefined') {
     window.addEventListener('storage', (e) => {
-        if (e.key !== BOOK_KEY && e.key !== null) return
-        const next = readStored()
-        setBookSignal(next)
-        if (!B.find(next, activeId)) location.reload()
+        if (e.key === BOOK_KEY || e.key === null) followBook()
     })
+    window.addEventListener('pageshow', (e) => {
+        if (e.persisted) followBook()
+    })
+}
