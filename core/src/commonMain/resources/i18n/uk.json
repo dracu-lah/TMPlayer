@@ -647,7 +647,6 @@
     "copy_group_lower": "Нижча якість",
     "copy_in_chats": "{count, plural, one {у # чаті} few {у # чатах} many {у # чатах} other {у # чату}}",
     "copy_may_stutter": "Може гальмувати на {device, select, tv {цьому телевізорі} computer {цьому комп'ютері} other {цьому телефоні}}",
-    "copy_no_saving": "Без збереження",
     "copy_on_device": "На цьому пристрої",
     "copy_other": "Якість не вказана",
     "copy_posted": "Опубліковано {date}",

@@ -182,6 +182,7 @@ internal fun TvActionRow(
                                 detail = row?.detail,
                                 progress = row?.progress,
                                 enabled = row?.enabled ?: true,
+                                blocked = row?.blocked,
                                 on = row?.on ?: false,
                                 caption = item.word.takeIf { !round },
                                 captionStyle = style,

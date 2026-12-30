@@ -420,6 +420,8 @@ focusConfirm = true,
                 if (asMenu) onDismiss()
                 pickList?.invoke(WatchLaterRecord.of(item, chatTitle, System.currentTimeMillis()))
             } }
+            // The button says why by itself, and nothing is ever fetched.
+            DetailAction.DownloadNotAllowed -> { {} }
             // The page stays where it is: the button turns into the download's state (the ring,
             // then Downloaded), the message says what happened, and a remote keeps its focus on
             // the button. Closing it here sent the viewer back to Home for no reason. A press

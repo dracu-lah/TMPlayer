@@ -647,7 +647,6 @@
     "copy_group_lower": "കുറഞ്ഞ നിലവാരം",
     "copy_in_chats": "{count, plural, one {# ചാറ്റിൽ} other {# ചാറ്റുകളിൽ}}",
     "copy_may_stutter": "ഈ {device, select, tv {ടിവിയിൽ} computer {കമ്പ്യൂട്ടറിൽ} other {ഫോണിൽ}} തടസ്സപ്പെട്ടേക്കാം",
-    "copy_no_saving": "സേവ് ഓഫ്",
     "copy_on_device": "ഈ ഉപകരണത്തിൽ",
     "copy_other": "ക്വാളിറ്റി പറഞ്ഞിട്ടില്ല",
     "copy_posted": "{date} ന് പോസ്റ്റ് ചെയ്തു",

@@ -431,7 +431,9 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                         play={resumeAt() > 0 ? t('detail.resume_at', { time: clock(resumeAt()) }) : t('common.play')}
                         playShort={resumeAt() > 0 ? t('common.resume') : t('common.play')}
                         onPlay={() => play()}
-                        download={canSaveToDevice(item) ? { icon: Download04Icon, label: t('web.save_to_device'), onClick: () => void saveToDevice(item) } : undefined}
+                        download={props.info?.protected || !item.canBeSaved
+                            ? { icon: Download04Icon, label: t('web.save_to_device'), why: t('downloads.not_savable') }
+                            : canSaveToDevice(item) ? { icon: Download04Icon, label: t('web.save_to_device'), onClick: () => void saveToDevice(item) } : undefined}
                         trailer={trailer()}
                         trailerComing={meta.loading && settings().posters && !!askOf(item)}
                         watchLater={{ icon: Clock01Icon, label: t('detail.round_watch_later'), on: later(), onClick: () => setLater(item, !later()) }}

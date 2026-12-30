@@ -647,7 +647,6 @@
     "copy_group_lower": "Niższa jakość",
     "copy_in_chats": "{count, plural, one {w # czacie} few {w # czatach} many {w # czatach} other {w # czatu}}",
     "copy_may_stutter": "Może się zacinać na {device, select, tv {tym telewizorze} computer {tym komputerze} other {tym telefonie}}",
-    "copy_no_saving": "Bez zapisywania",
     "copy_on_device": "Na tym urządzeniu",
     "copy_other": "Jakość nieznana",
     "copy_posted": "Opublikowano {date}",

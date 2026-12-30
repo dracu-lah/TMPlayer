@@ -105,7 +105,7 @@ fun Modifier.tipFadeIn(): Modifier {
  * Place it inside the box of the control it names: the popup is anchored to its parent.
  */
 @Composable
-fun FocusTip(visible: Boolean, label: String, badge: String? = null, side: TipSide = TipSide.Below) {
+fun FocusTip(visible: Boolean, label: String, badge: String? = null, side: TipSide = TipSide.Below, maxLines: Int = 1) {
     val shown = remember { MutableTransitionState(false) }
     shown.targetState = visible
     if (!shown.currentState && !shown.targetState && shown.isIdle) return
@@ -133,13 +133,15 @@ fun FocusTip(visible: Boolean, label: String, badge: String? = null, side: TipSi
         ) {
             Row(
                 Modifier
-                    .clip(CircleShape)
+                    // A sentence wraps in a rounded box; a name stays a pill.
+                    .then(if (maxLines > 1) Modifier.widthIn(max = 320.dp) else Modifier)
+                    .clip(if (maxLines > 1) RoundedCornerShape(16.dp) else CircleShape)
                     .background(Tone.surfaceHigh)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(label, style = MaterialTheme.typography.titleSmall, color = Tone.text, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.titleSmall, color = Tone.text, maxLines = maxLines)
                 if (badge != null) Text(badge, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = 1)
             }
         }
