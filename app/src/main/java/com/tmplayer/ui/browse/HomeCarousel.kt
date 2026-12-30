@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.Space
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.layout.layout
 import com.tmplayer.ui.theme.DOT_SEPARATOR
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -87,6 +90,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+/** How much of the room under the dots the row below takes back: 44 dp down to 24 dp to its heading's letters. */
+private val HERO_GAP_TRIM = Space.X5
+
+/**
+ * How far an upright carousel's picture runs on below it, behind the next row's heading, so no empty
+ * band stands between them. A wide carousel (a phone on its side, a tablet lying down) and a
+ * television's end as they did, and so does a weak device's, which draws no taller a picture.
+ */
+private val HERO_RUN_ON = Space.of(20)
+
 /**
  * The phone's featured carousel at the top of Home: the newest five different titles in the starred
  * chats ([HomeFeatured]), one full-bleed page each, scrolled continuously in either direction. Each
@@ -123,15 +136,43 @@ internal fun FeaturedCarousel(
     onDetails: (FeaturedPick) -> Unit,
     onHold: (FeaturedPick) -> Unit = onDetails,
     modifier: Modifier = Modifier,
+    /**
+     * How far the carousel's foot (with the list's row gap) still is from the list's top, in px:
+     * what is drawn below it fades with that, so nothing vanishes at once when the list lets the
+     * carousel go. Read in the draw phase only.
+     */
+    held: (() -> Float)? = null,
 ) {
-    BoxWithConstraints(modifier.fillMaxWidth().height(height)) {
+    val runOn = if (Motion.lowEnd) 0.dp else HERO_RUN_ON
+    val trim = HERO_GAP_TRIM
+    val below = runOn + trim
+    // 1 until the list is about to let the carousel go.
+    fun Density.heldShare(): Float =
+        if (held == null || runOn <= 0.dp) 1f else (held() / below.toPx()).coerceIn(0f, 1f)
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            // Upright, the content is [runOn] taller than [height] and the list is told it is [trim] shorter.
+            .layout { measurable, constraints ->
+                val own = height.roundToPx()
+                val upright = constraints.maxWidth <= own * WIDE_RATIO
+                val total = own + if (upright) runOn.roundToPx() else 0
+                val placeable = measurable.measure(constraints.copy(minHeight = total, maxHeight = total))
+                layout(placeable.width, own - if (upright) trim.roundToPx() else 0) { placeable.place(0, 0) }
+            }
+            .graphicsLayer {
+                alpha = if (runOn > 0.dp && size.width <= height.toPx() * WIDE_RATIO) heldShare() else 1f
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            },
+    ) {
         // The same test as the picture's own ([EdgeBackdrop]), so the words move to the start
         // exactly when the picture moves to the end.
-        val wide = maxWidth > maxHeight * WIDE_RATIO
+        val wide = maxWidth > height * WIDE_RATIO
+        val tail = if (wide) 0.dp else runOn
         // A tablet lying down has room for a third line of the overview; a phone on its side not.
-        val overviewLines = if (wide && maxHeight >= TALL_WIDE) 3 else 2
+        val overviewLines = if (wide && height >= TALL_WIDE) 3 else 2
         if (picks.isNullOrEmpty()) {
-            FeaturedSkeleton(start, end, wide)
+            Box(Modifier.fillMaxSize().padding(bottom = tail)) { FeaturedSkeleton(start, end, wide) }
             return@BoxWithConstraints
         }
         val count = picks.size
@@ -305,6 +346,7 @@ internal fun FeaturedCarousel(
                     footRoom = if (wide) WIDE_CONTROLS_ROOM else uprightControlsRoom,
                     bottomPad = if (wide) WIDE_FOOT else uprightBottomPad,
                     wide = wide,
+                    runOn = tail,
                     overviewLines = overviewLines,
                     isCurrent = page == pager.currentPage,
                     offset = { (page - pager.currentPage) - pager.currentPageOffsetFraction },
@@ -334,7 +376,7 @@ internal fun FeaturedCarousel(
                     progress = dotProgress,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 4.dp),
+                        .padding(bottom = 4.dp + tail),
                 )
             }
         }
@@ -380,6 +422,9 @@ internal fun heroWordsAlpha(offset: Float, moving: Boolean): Float {
 
 private const val HERO_WORDS_FADE = 0.3f
 
+/** A little inside the 30 dp a horizontal pager lets drawing through past its top and foot. */
+private val PAGER_SPILL: Dp = Space.of(7)
+
 /** The row of dots under Play: a 6 dp mark with room above and below. */
 private val DOTS_ROOM: Dp = 22.dp
 
@@ -412,6 +457,8 @@ private fun FeaturedPage(
     footRoom: Dp,
     bottomPad: Dp,
     wide: Boolean,
+    /** The room under the page its picture alone runs on into ([HERO_RUN_ON]). */
+    runOn: Dp,
     overviewLines: Int,
     isCurrent: Boolean,
     offset: () -> Float,
@@ -448,6 +495,8 @@ private fun FeaturedPage(
     Box(
         Modifier
             .fillMaxSize()
+            // Ahead of the click: what runs on behind the next heading opens nothing.
+            .padding(bottom = runOn)
             // The body of the page opens the title's page (Play inside it still plays); a hold opens the quick actions.
             // Touch only: on a television the page is not a focus stop, Play is (tv-keys.md).
             .then(
@@ -490,8 +539,18 @@ private fun FeaturedPage(
         // The art moves against the page by [Motion.Parallax]; read in the layer, so a frame of a drag recomposes nothing.
         EdgeBackdrop(
             source,
-            Modifier.fillMaxSize().graphicsLayer { translationX = heroArtShift(offset(), size.width, rtl, moving) },
-            overhang = com.tmplayer.ui.components.EDGE_OVERHANG,
+            Modifier
+                .fillMaxSize()
+                .layout { measurable, constraints ->
+                    val tall = constraints.maxHeight + runOn.roundToPx()
+                    val placeable = measurable.measure(constraints.copy(minHeight = tall, maxHeight = tall))
+                    layout(placeable.width, constraints.maxHeight) { placeable.place(0, 0) }
+                }
+                .graphicsLayer { translationX = heroArtShift(offset(), size.width, rtl, moving) },
+            // The pager draws no further than this past its edge: a picture running further was cut
+            // there in a straight line over the first row (a phone on its side, 2026-12-30).
+            overhang = minOf(com.tmplayer.ui.components.EDGE_OVERHANG, PAGER_SPILL / height),
+            runOn = runOn,
             onPictured = HomeFirstPaint::markReady,
         )
         HeroStatusShade(under)

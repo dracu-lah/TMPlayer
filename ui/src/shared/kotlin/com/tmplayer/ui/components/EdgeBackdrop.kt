@@ -1,5 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.Space
+import kotlin.math.pow
 import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.data.Effects
 import androidx.compose.animation.Crossfade
@@ -70,6 +72,7 @@ fun EdgeBackdrop(
     cornerShade: Dp = 0.dp,
     overhang: Float = 0f,
     onPictured: (() -> Unit)? = null,
+    runOn: Dp = 0.dp,
     drift: (GraphicsLayerScope.() -> Unit)? = null,
 ) {
     val draw: @Composable (Modifier) -> Unit = { frame ->
@@ -83,6 +86,7 @@ fun EdgeBackdrop(
             cornerShade = cornerShade,
             overhang = overhang,
             onPictured = onPictured,
+            runOn = runOn,
             drift = drift,
         )
     }
@@ -128,6 +132,12 @@ fun EdgeBackdropOf(
     overhang: Float = 0f,
     /** Called once the first picture (or the cover standing for it) is drawn. */
     onPictured: (() -> Unit)? = null,
+    /**
+     * The foot of an upright frame that lies behind what comes under the hero (a phone's Home
+     * heading): the picture is still faintly there at its top and dies out across it, so it runs
+     * on rather than ending above. 0 ends the picture at the frame's foot as always.
+     */
+    runOn: Dp = 0.dp,
     /**
      * Moves the picture alone (a parallax), inside its fades: the fades stay on the frame, so a
      * drifting picture never carries its foot fade away and leaves a hard edge above what is
@@ -217,7 +227,11 @@ fun EdgeBackdropOf(
                             val stops = fadeOut(START_FADE)
                             Brush.horizontalGradient(*(if (rtl) stops.reversedStops(startCap) else stops.inStops(startCap)))
                         } else null
-                        val foot = Brush.verticalGradient(*fadeOut(footReach(size.height, frameH)).reversedStops())
+                        val foot = if (runOn > 0.dp && !wide) {
+                            Brush.verticalGradient(*runOnFoot(size.height, runOn.toPx(), RUN_ON_HOLD.toPx() * fontScale).map { (at, kept) -> at to Color.Black.copy(alpha = kept) }.toTypedArray())
+                        } else {
+                            Brush.verticalGradient(*fadeOut(footReach(size.height, frameH)).reversedStops())
+                        }
                         val dim = SolidColor(ground.copy(alpha = PICTURE_DIM))
                         // Read in the draw block, not here: the top fade follows the scroll, and a
                         // state read in this cache block rebuilt every gradient on each frame of it.
@@ -439,6 +453,41 @@ private const val PICTURE_DIM = 0.10f
  */
 private fun footReach(pictureH: Float, frameH: Int): Float =
     if (pictureH <= 0f) FOOT_FADE else ((pictureH - frameH * (1f - FOOT_FADE)) / pictureH).coerceIn(FOOT_FADE, 1f)
+
+/**
+ * The foot mask of a picture [height] px tall whose last [runOn] px run on under the next heading,
+ * as (position, how much of the picture stays). One curve: whole at the top, settling to
+ * [RUN_ON_KEEP] where the words start ([hold] px over the carousel's foot), level from there to the
+ * foot, then dying out. Level, so grey text reads over a bright picture from the facts to Play, and
+ * no darker belt stands over a lighter foot.
+ */
+internal fun runOnFoot(height: Float, runOn: Float, hold: Float): List<Pair<Float, Float>> {
+    fun ease(t: Float) = t.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+    val foot = (height - runOn).coerceAtLeast(1f)
+    val words = foot - hold.coerceIn(0f, foot * RUN_ON_HOLD_MOST)
+    val ramp = (foot * RUN_ON_RAMP).coerceAtLeast(1f)
+    return (0..48).map { i ->
+        val y = height * i / 48f
+        val kept = if (y < foot) {
+            RUN_ON_KEEP + (1f - RUN_ON_KEEP) * ease((words - y) / ramp)
+        } else {
+            RUN_ON_KEEP * ease((height - y) / (height - foot).coerceAtLeast(1f))
+        }
+        i / 48f to kept
+    }
+}
+
+/** How much of the picture is left behind the words and at the carousel's foot where it runs on. */
+private const val RUN_ON_KEEP = 0.24f
+
+/** How far over the carousel's foot the facts start at font scale 1: facts, two lines and Play. */
+private val RUN_ON_HOLD = Space.of(38)
+
+/** The most of the carousel the level stretch may take, at the largest fonts in a short window. */
+private const val RUN_ON_HOLD_MOST = 0.5f
+
+/** The share of the carousel over which the picture comes down to the words' level. */
+private const val RUN_ON_RAMP = 0.34f
 
 /**
  * Measured with no height limit and laid at the top, reporting no more than the frame has: the
