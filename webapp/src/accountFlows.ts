@@ -46,7 +46,8 @@ import {
     type Intent,
 } from './accounts'
 import { api, openSession, sessionOpen, stopSession } from './tg/rpc'
-import { clearAll, clearProfileData, flushWrites } from './store'
+import { clearAll, clearProfileData, flushWrites, setSetting, settings } from './store'
+import { CHATS_TAB_KEY, chatsTabOf } from './ui/chatsTab'
 import { wipeAllPicks } from './player/subpicks-db'
 import { clearThumbs } from './cacheBounds'
 import { clearLogs, sizeText } from './logs'
@@ -617,6 +618,8 @@ export async function tryPin(id: string, pin: string): Promise<B.PinAnswer> {
 export async function changePin(id: string, pin: string | null): Promise<boolean> {
     if (needsPin(id)) return false
     saveBook(B.setPin(freshBook(), id, pin ? await B.makePin(pin, crypto) : null))
+    // The last PIN gone: a Chats tab that asked for one is shown again.
+    if (!pin && chatsTabOf(settings()[CHATS_TAB_KEY]) === 'pin' && !freshBook().profiles.some((p) => p.pin)) setSetting(CHATS_TAB_KEY, undefined)
     // A PIN just set on the open profile: this tab keeps it open.
     if (pin && id === activeId) {
         unlock(id)
