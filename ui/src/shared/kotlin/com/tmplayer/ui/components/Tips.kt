@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
@@ -135,7 +136,7 @@ fun FocusTip(visible: Boolean, label: String, badge: String? = null, side: TipSi
                 Modifier
                     // A sentence wraps in a rounded box; a name stays a pill.
                     .then(if (maxLines > 1) Modifier.widthIn(max = 320.dp) else Modifier)
-                    .clip(if (maxLines > 1) RoundedCornerShape(16.dp) else CircleShape)
+                    .clip(if (maxLines > 1) RoundedCornerShape(Corner.Large) else CircleShape)
                     .background(Tone.surfaceHigh)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
