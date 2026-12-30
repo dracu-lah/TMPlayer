@@ -241,7 +241,7 @@ internal fun FolderRoute(
             resume = onResume,
             hold = { item, chat -> held = item to chat },
             openChats = { onOpenChats(folderId) },
-            chooseChats = { guard { onChooseChats() } },
+            chooseChats = onChooseChats,
             changeIcon = { guard { choosingIcon = true } },
             setOnHome = { on -> guard { scope.launch { settings.setHomeFolder(folderId, on) } } },
             openHere = { guard { scope.launch { settings.setOpenOn(folderId) } } },

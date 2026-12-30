@@ -194,7 +194,7 @@ internal fun FolderRoute(state: ShellState, chats: ChatListViewModel, model: Fol
             unwatched = model::setUnwatched,
             chatShown = model::wantChat,
             openChats = { folder?.let { state.showFolderChats(it.id) } },
-            chooseChats = { guard { state.chooseChats() } },
+            chooseChats = { state.chooseChats() },
             changeIcon = { guard { choosingIcon = true } },
             setOnHome = { on -> guard { folder?.let { scope.launch { state.settings.setHomeFolder(it.id, on) } } } },
             openHere = { guard { folder?.let { scope.launch { state.settings.setOpenOn(it.id) } } } },
