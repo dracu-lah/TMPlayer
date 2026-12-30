@@ -1486,6 +1486,7 @@
     "sort_year": "Rok",
     "sponsored_hidden": "Sponzorované zprávy skryl Telegram.",
     "sponsored_no_app": "Tento sponzorovaný odkaz nemůže otevřít žádná aplikace.",
+    "sponsored_page": "stránku sponzora",
     "sponsored_premium": "Ke skrytí sponzorovaných zpráv je potřeba Telegram Premium.",
     "sponsored_reported": "Sponzorovaná zpráva nahlášena.",
     "sponsored_unavailable": "Tuto sponzorovanou zprávu už nelze nahlásit.",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "Prohlédněte si chat, než se připojíte",
     "private_not_member": "Tento příspěvek je v soukromém chatu, ke kterému jste se nepřipojili. Požádejte o odkaz s pozvánkou.",
     "request_note": "Každého nového člena schvalují jeho správci.",
-    "share_not_a_link": "TMPlayer otevírá odkazy na videa ve vašich chatech"
+    "share_not_a_link": "TMPlayer otevírá odkazy na videa ve vašich chatech",
+    "this_chat_in_telegram": "tento chat v Telegramu"
   },
   "lists": {
     "add_to": "Přidat do seznamu",
@@ -3517,6 +3519,10 @@
     "alert_update_detail": "Když vyjde nová verze, zatímco je TMPlayer zavřený. Když je otevřený, upozorní okno aktualizace",
     "alert_update_detail_desktop": "Když vyjde nová verze, zatímco je TMPlayer na pozadí",
     "also_in_moved": "Přesunuto do: {page}",
+    "app_menu": "Přidat do nabídky aplikací",
+    "app_menu_off": "Stiskněte a najdete TMPlayer mezi svými aplikacemi",
+    "app_menu_on": "TMPlayer je ve vaší nabídce aplikací",
+    "app_menu_other": "Nabídka aplikací otevírá jinou kopii TMPlayeru. Zapnutím začnete používat tuto.",
     "app_version": "TMPlayer {version}",
     "appearance": "Vzhled",
     "appearance_defaults": "Zpět na výchozí",

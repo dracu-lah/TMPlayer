@@ -1486,6 +1486,7 @@
     "sort_year": "Tahun",
     "sponsored_hidden": "Pesan bersponsor disembunyikan oleh Telegram.",
     "sponsored_no_app": "Tidak ada aplikasi yang bisa membuka tautan bersponsor ini.",
+    "sponsored_page": "halaman sponsor",
     "sponsored_premium": "Telegram Premium diperlukan untuk menyembunyikan pesan bersponsor.",
     "sponsored_reported": "Pesan bersponsor dilaporkan.",
     "sponsored_unavailable": "Pesan bersponsor ini tidak bisa lagi dilaporkan.",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "Lihat chat-nya sebelum bergabung",
     "private_not_member": "Postingan ini ada di chat privat yang belum kamu ikuti. Minta tautan undangannya.",
     "request_note": "Admin menyetujui setiap anggota baru.",
-    "share_not_a_link": "TMPlayer membuka tautan ke video di chatmu"
+    "share_not_a_link": "TMPlayer membuka tautan ke video di chatmu",
+    "this_chat_in_telegram": "chat ini di Telegram"
   },
   "lists": {
     "add_to": "Tambahkan ke daftar",
@@ -3517,6 +3519,10 @@
     "alert_update_detail": "Saat versi baru keluar ketika TMPlayer tertutup. Saat terbuka, jendela pembaruan yang memberi tahu",
     "alert_update_detail_desktop": "Saat versi baru keluar ketika TMPlayer berjalan di latar belakang",
     "also_in_moved": "Dipindah ke {page}",
+    "app_menu": "Tambahkan ke menu aplikasi",
+    "app_menu_off": "Tekan untuk menemukan TMPlayer di antara aplikasi Anda",
+    "app_menu_on": "TMPlayer ada di menu aplikasi Anda",
+    "app_menu_other": "Menu aplikasi membuka salinan TMPlayer lain. Aktifkan untuk memakai yang ini.",
     "app_version": "TMPlayer {version}",
     "appearance": "Tampilan",
     "appearance_defaults": "Kembali ke bawaan",

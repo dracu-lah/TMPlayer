@@ -1486,6 +1486,7 @@
     "sort_year": "সাল",
     "sponsored_hidden": "Telegram স্পনসর্ড মেসেজ লুকিয়ে দিয়েছে।",
     "sponsored_no_app": "কোনো অ্যাপ এই স্পনসর্ড লিঙ্ক খুলতে পারে না।",
+    "sponsored_page": "স্পনসরের পেজ",
     "sponsored_premium": "স্পনসর্ড মেসেজ লুকাতে Telegram Premium লাগে।",
     "sponsored_reported": "স্পনসর্ড মেসেজ রিপোর্ট করা হয়েছে।",
     "sponsored_unavailable": "এই স্পনসর্ড মেসেজ আর রিপোর্ট করা যাবে না।",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "যোগ দেওয়ার আগে চ্যাটটি দেখুন",
     "private_not_member": "এই পোস্টটি এমন একটি প্রাইভেট চ্যাটে যেখানে আপনি যোগ দেননি। এর আমন্ত্রণ লিঙ্ক চেয়ে নিন।",
     "request_note": "এর অ্যাডমিনরা প্রতিটি নতুন সদস্য অনুমোদন করেন।",
-    "share_not_a_link": "TMPlayer আপনার চ্যাটে ভিডিওর লিঙ্ক খোলে"
+    "share_not_a_link": "TMPlayer আপনার চ্যাটে ভিডিওর লিঙ্ক খোলে",
+    "this_chat_in_telegram": "টেলিগ্রামে এই চ্যাট"
   },
   "lists": {
     "add_to": "তালিকায় যোগ করুন",
@@ -3517,6 +3519,10 @@
     "alert_update_detail": "TMPlayer বন্ধ থাকার সময় নতুন ভার্সন এলে। খোলা থাকলে আপডেট উইন্ডো তা জানায়",
     "alert_update_detail_desktop": "TMPlayer ব্যাকগ্রাউন্ডে থাকার সময় নতুন ভার্সন এলে",
     "also_in_moved": "{page}-এ সরানো হয়েছে",
+    "app_menu": "অ্যাপ মেনুতে যোগ করুন",
+    "app_menu_off": "আপনার অ্যাপগুলোর মধ্যে TMPlayer পেতে চাপুন",
+    "app_menu_on": "TMPlayer আপনার অ্যাপ মেনুতে আছে",
+    "app_menu_other": "অ্যাপ মেনু TMPlayer-এর অন্য একটি কপি খোলে। এটি ব্যবহার করতে চালু করুন।",
     "app_version": "TMPlayer {version}",
     "appearance": "চেহারা",
     "appearance_defaults": "ডিফল্টে ফিরে যান",

@@ -168,9 +168,31 @@ class SwitchingEngine(local: PlaybackEngine) : PlaybackEngine {
     }
 
     override fun probeFor(id: String) = active.probeFor(id)
+    private var opening = false
+    private var openPaused = false
+
+    /** A video is on its way to [open]: what [heardAway] hears from here on is about it. */
+    fun openStarted() {
+        opening = true
+        openPaused = false
+    }
+
+    /** The computer sleeps or its screen locks: a video still opening opens paused. */
+    fun heardAway() {
+        if (opening && cast == null) openPaused = true
+    }
+
     override suspend fun open(data: MediaData, startAtMs: Long, prefs: OpenPrefs) {
         addedSubtitle = null
-        active.open(data, startAtMs, prefs)
+        val engine = active
+        try {
+            engine.open(data, startAtMs, if (openPaused) prefs.copy(paused = true) else prefs)
+            // Heard while this open was under way, the prefs already handed over.
+            if (openPaused) engine.pause()
+        } finally {
+            opening = false
+            openPaused = false
+        }
     }
     override fun play() = active.play()
     override suspend fun previewFrame(positionMs: Long, width: Int, height: Int) = active.previewFrame(positionMs, width, height)

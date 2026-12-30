@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.os
 
+import com.tmplayer.desktop.os.MediaKeyEcho.Press.Next
+import com.tmplayer.desktop.os.MediaKeyEcho.Press.Previous
 import com.tmplayer.desktop.os.MediaKeyEcho.Source.Keyboard
 import com.tmplayer.desktop.os.MediaKeyEcho.Source.Session
 import org.junit.Assert.assertFalse
@@ -30,5 +32,13 @@ class MediaKeyEchoTest {
     fun `a press after the window is a new press`() {
         assertTrue(MediaKeyEcho.claim(Keyboard, nowMs = 40_000))
         assertTrue(MediaKeyEcho.claim(Session, nowMs = 40_000 + MediaKeyEcho.WINDOW_MS))
+    }
+
+    @Test
+    fun `each kind of press has its own memory`() {
+        assertTrue(MediaKeyEcho.claim(Keyboard, Next, nowMs = 50_000))
+        assertTrue(MediaKeyEcho.claim(Session, nowMs = 50_010))
+        assertTrue(MediaKeyEcho.claim(Session, Previous, nowMs = 50_020))
+        assertFalse(MediaKeyEcho.claim(Session, Next, nowMs = 50_030))
     }
 }

@@ -62,8 +62,8 @@ export function useSubtitles(c: Ctl, d: SubtitleDeps) {
             const info = d.info()
             const own = episodeOf(c.item.fileName ?? '') ?? (info?.episode ? episodeOf(info.episode.code) : null)
             const file = await readChatSubtitle(sub, own)
-            await c.addSubtitle(file, { label: sub.name.replace(/\.[^.]+$/, ''), language: sub.language ?? '' })
-            subpick.choseOther(c.item)
+            await layRemembered(file, { label: chatLabel(sub.name), language: sub.language ?? '' })
+            subpick.pickedChat(c.item, sub, file)
             d.setSheet(null)
         } catch (e) {
             if (e instanceof ChatSubtitleError) {
@@ -81,13 +81,14 @@ export function useSubtitles(c: Ctl, d: SubtitleDeps) {
         }
     }
 
-    // The online subtitle laid over this video (picked from MSone, or brought back by itself): the one track the
-    // remembered pick is about. Choosing it again ends an Off; Off is remembered; any other track ends the pick (HX25).
-    let onlineTrack: TextTrack | null = null
-    const layOnline = async (file: File, as: { label: string; language: string }) => {
-        onlineTrack = await addedTrack(v, () => c.addSubtitle(file, as))
+    // The subtitle laid over this video that is remembered (picked from MSone or the chat, or brought back by itself): the
+    // one track the remembered pick is about. Choosing it again ends an Off; Off is remembered; any other track ends the pick (HX25).
+    let keptTrack: TextTrack | null = null
+    const layRemembered = async (file: File, as: { label: string; language: string }) => {
+        keptTrack = await addedTrack(v, () => c.addSubtitle(file, as))
         d.readSubs()
     }
+    const chatLabel = (name: string) => name.replace(/\.[^.]+$/, '')
     // SubMaker (the viewer's own addon): a subtitle it lists loads as MSone's does; a translation it makes runs as a background
     // job whose track is replaced in place as the file grows, and ends with the video or the player (submaker-job.ts).
     let makerTrack: TextTrack | null = null
@@ -129,7 +130,7 @@ export function useSubtitles(c: Ctl, d: SubtitleDeps) {
         d.readSubs()
         tracks.remember(c.audio()?.languageCode, track)
         if (!track) subpick.choseOff(c.item)
-        else if (track === onlineTrack) subpick.choseOnline(c.item)
+        else if (track === keptTrack) subpick.choseOnline(c.item)
         else subpick.choseOther(c.item)
         d.flash(track ? t('player.subtitles_track', { track: subLabel(track, d.subs().indexOf(track)) }) : t('player.subtitles_off'))
     }
@@ -138,8 +139,8 @@ export function useSubtitles(c: Ctl, d: SubtitleDeps) {
         const at = list.indexOf(d.subOn())
         pickSub(list[(at + (back ? -1 : 1) + list.length) % list.length])
     }
-    // HX25, the start: the online subtitle picked for this video before comes back by itself (its own copy, the MSone
-    // cache's file, or one download when nothing forbids it), and so does Off. The lookup began when the player opened
+    // HX25, the start: the subtitle picked for this video before comes back by itself (its own copy, the MSone
+    // cache's file, one download when nothing forbids it, or the chat's file read again), and so does Off. The lookup began when the player opened
     // (Player's warmRestore), so the track is usually in before the first frame, and always before the viewer can enter
     // the iPhone's own full screen. A subtitle the viewer chose meanwhile is never replaced; nothing here shows an error.
     let leaving = false
@@ -151,17 +152,25 @@ export function useSubtitles(c: Ctl, d: SubtitleDeps) {
             if (leaving || !wanted() || showing()) return
             if (found.kind === 'ready') {
                 try {
-                    await layOnline(found.file, { label: onlineLabel(), language: 'ml' })
+                    await layRemembered(found.file, { label: onlineLabel(), language: 'ml' })
                     if (!wanted()) return
                     if (!found.fromDevice) subpick.keepRestored(c.item, found.hit, found.file)
-                    if (onlineTrack) d.flash(t('player.subtitles_track', { track: subLabel(onlineTrack, d.subs().indexOf(onlineTrack)) }))
+                    if (keptTrack) d.flash(t('player.subtitles_track', { track: subLabel(keptTrack, d.subs().indexOf(keptTrack)) }))
                 } catch {
                     // A copy that does not read is no pick: the viewer is simply asked again, no error card.
+                    subpick.choseOther(c.item)
+                }
+            }
+            if (found.kind === 'chat') {
+                try {
+                    await layRemembered(found.file, { label: chatLabel(found.chat.name), language: found.chat.language })
+                    if (keptTrack && wanted()) d.flash(t('player.subtitles_track', { track: subLabel(keptTrack, d.subs().indexOf(keptTrack)) }))
+                } catch {
                     subpick.choseOther(c.item)
                 }
             }
             // Off needs nothing laid: no subtitle shows by itself, and none is laid.
         })
     })
-    return { chatSubs, chatNote, setChatNote, chatBusy, pickChat, layOnline, layMaker, jobs, submakerTarget, subLabel, pickSub, cycleSub }
+    return { chatSubs, chatNote, setChatNote, chatBusy, pickChat, layOnline: layRemembered, layMaker, jobs, submakerTarget, subLabel, pickSub, cycleSub }
 }

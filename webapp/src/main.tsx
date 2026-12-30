@@ -1,6 +1,7 @@
 import { render } from 'solid-js/web'
 import { App } from './App'
 import { serveStreams, streams } from './stream/reader'
+import { takeTvFacts } from './tv/facts'
 import { startTvService } from './stream/tvservice'
 import { markEntry } from './session'
 import { registerStreamWorker, registerWorker } from './install'
@@ -38,6 +39,8 @@ if (!document.documentElement.dataset.old) {
     blockBrowserMenu()
     takeMsoneParam()
     serveStreams()
+    // What the TV package's page measured, out of the address before the LG service reads its own part.
+    takeTvFacts()
     // The webOS .ipk wrapper opens the page with #tvsvc=port.token: the TV's player then reads through its loopback bridge.
     void startTvService((key) => streams.get(key))
     // The TV build has no offline shell, and the site's service worker would answer its page loads with

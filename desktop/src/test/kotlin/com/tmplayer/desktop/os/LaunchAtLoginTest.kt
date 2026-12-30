@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.tmplayer.desktop.SelfUpdate
+import java.io.File
 import java.nio.file.Files
 
 /** WP-52: Launch at login. Each OS's place is a fake or a temp folder, so every OS runs the same checks. */
@@ -80,6 +82,36 @@ class LaunchAtLoginTest {
         assertEquals(LaunchAtLogin.State.Unavailable, login.state())
         assertFalse(login.set(true).ok)
         assertNull(backend.entry)
+    }
+
+    @Test
+    fun `the tarball's start script is registered, and an older entry for the launcher still counts`() {
+        val bin = Files.createTempDirectory("tmplayer-bin").toFile()
+        try {
+            val launcher = File(bin, "TMPlayer").apply { writeText("") }
+            val script = File(bin, "tmplayer-start").apply { writeText(""); setExecutable(true) }
+            assertEquals(script.path, LaunchAtLogin.selfCommand(emptyMap()) { if (it == "jpackage.app-path") launcher.path else null })
+            val backend = FakeBackend(launcher.path)
+            assertEquals(LaunchAtLogin.State.On, LaunchAtLogin(backend) { script.path }.state())
+            backend.entry = "/opt/elsewhere/TMPlayer"
+            assertEquals(LaunchAtLogin.State.OtherCopy, LaunchAtLogin(backend) { script.path }.state())
+        } finally {
+            bin.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the start script is found in a folder with spaces and quotes, and handed on as one word`() {
+        val root = Files.createTempDirectory(if (OsInfo.isWindows) "tm player's copy" else "tm player's \"copy\"").toFile()
+        try {
+            val launcher = File(root, "TMPlayer").apply { writeText("") }
+            assertEquals(launcher.path, ClassArchive.starter(launcher.path))
+            val script = File(root, "tmplayer-start").apply { writeText(""); setExecutable(true) }
+            assertEquals(script.path, ClassArchive.starter(launcher.path))
+            assertEquals(script.path, SelfUpdate.relaunch(1, ClassArchive.starter(launcher.path)).last())
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test

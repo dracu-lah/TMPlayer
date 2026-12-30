@@ -1486,6 +1486,7 @@
     "sort_year": "साल",
     "sponsored_hidden": "प्रायोजित मैसेज Telegram ने छिपा दिए हैं।",
     "sponsored_no_app": "कोई ऐप इस प्रायोजित लिंक को नहीं खोल सकता।",
+    "sponsored_page": "प्रायोजक का पेज",
     "sponsored_premium": "प्रायोजित मैसेज छिपाने के लिए Telegram Premium चाहिए।",
     "sponsored_reported": "प्रायोजित मैसेज की रिपोर्ट हो गई।",
     "sponsored_unavailable": "इस प्रायोजित मैसेज की अब रिपोर्ट नहीं की जा सकती।",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "जुड़ने से पहले चैट देखें",
     "private_not_member": "यह पोस्ट एक प्राइवेट चैट में है जिससे आप नहीं जुड़े हैं। इसका इनवाइट लिंक माँगें।",
     "request_note": "इसके एडमिन हर नए सदस्य को मंज़ूरी देते हैं।",
-    "share_not_a_link": "TMPlayer आपकी चैट में वीडियो के लिंक खोलता है"
+    "share_not_a_link": "TMPlayer आपकी चैट में वीडियो के लिंक खोलता है",
+    "this_chat_in_telegram": "Telegram में यह चैट"
   },
   "lists": {
     "add_to": "सूची में जोड़ें",
@@ -3517,6 +3519,10 @@
     "alert_update_detail": "जब TMPlayer बंद हो और नया वर्शन आए। खुला होने पर अपडेट विंडो यह बताती है",
     "alert_update_detail_desktop": "जब TMPlayer बैकग्राउंड में हो और नया वर्शन आए",
     "also_in_moved": "{page} पर ले जाया गया",
+    "app_menu": "ऐप मेन्यू में जोड़ें",
+    "app_menu_off": "TMPlayer को अपने ऐप्स में पाने के लिए दबाएँ",
+    "app_menu_on": "TMPlayer आपके ऐप मेन्यू में है",
+    "app_menu_other": "ऐप मेन्यू TMPlayer की दूसरी कॉपी खोलता है। इस कॉपी का उपयोग करने के लिए इसे चालू करें।",
     "app_version": "TMPlayer {version}",
     "appearance": "रूप-रंग",
     "appearance_defaults": "डिफ़ॉल्ट पर वापस",

@@ -65,7 +65,7 @@
     <binary>tmplayer</binary>
   </provides>
   <requires>
-    <display_length compare="ge">768</display_length>
+    <display_length compare="ge">480</display_length>
   </requires>
   <supports>
     <control>keyboard</control>
@@ -77,12 +77,12 @@
   </content_rating>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/docs/screenshots/tv-chats.webp</image>
-      <caption>Browse Telegram chats as a poster grid</caption>
+      <image>https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/docs/screenshots/desktop-grid.webp</image>
+      <caption>A chat's videos as a poster grid</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/docs/screenshots/devices.webp</image>
-      <caption>Watch video seamlessly across devices</caption>
+      <image>https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/docs/screenshots/desktop-player.webp</image>
+      <caption>The player with its controls</caption>
     </screenshot>
   </screenshots>
   <!-- package.sh fills in the version being built and its date. -->

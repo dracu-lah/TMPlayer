@@ -1486,6 +1486,7 @@
     "sort_year": "Anno",
     "sponsored_hidden": "Messaggi sponsorizzati nascosti da Telegram.",
     "sponsored_no_app": "Nessuna app può aprire questo link sponsorizzato.",
+    "sponsored_page": "la pagina dello sponsor",
     "sponsored_premium": "Serve Telegram Premium per nascondere i messaggi sponsorizzati.",
     "sponsored_reported": "Messaggio sponsorizzato segnalato.",
     "sponsored_unavailable": "Questo messaggio sponsorizzato non può più essere segnalato.",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "Guarda la chat prima di entrare",
     "private_not_member": "Questo post è in una chat privata in cui non sei entrato. Chiedi il suo link d'invito.",
     "request_note": "I suoi admin approvano ogni nuovo membro.",
-    "share_not_a_link": "TMPlayer apre collegamenti ai video nelle tue chat"
+    "share_not_a_link": "TMPlayer apre collegamenti ai video nelle tue chat",
+    "this_chat_in_telegram": "questa chat in Telegram"
   },
   "lists": {
     "add_to": "Aggiungi a una lista",
@@ -3517,6 +3519,10 @@
     "alert_update_detail": "Quando esce una nuova versione mentre TMPlayer è chiuso. Se è aperto, lo dice la finestra di aggiornamento",
     "alert_update_detail_desktop": "Quando esce una nuova versione mentre TMPlayer è in background",
     "also_in_moved": "Spostato in {page}",
+    "app_menu": "Aggiungi al menu delle app",
+    "app_menu_off": "Premi per trovare TMPlayer tra le tue app",
+    "app_menu_on": "TMPlayer è nel tuo menu delle app",
+    "app_menu_other": "Il menu delle app apre un'altra copia di TMPlayer. Attiva per usare questa.",
     "app_version": "TMPlayer {version}",
     "appearance": "Aspetto",
     "appearance_defaults": "Torna alle impostazioni predefinite",

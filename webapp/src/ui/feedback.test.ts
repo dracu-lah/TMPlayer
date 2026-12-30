@@ -573,3 +573,17 @@ test('Copy details carries the scrubbed logs when the page has any, and only for
     assert.equal(copyText(FACTS, false), bare)
     clearLogs()
 })
+
+test('on a TV a problem report carries what the TV allows, shown before it is sent; an idea does not', () => {
+    const facts: Facts = { ...webFacts('Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) Chrome/69.0', 'en'), tv: 'wgt 1.29.12: tizen, key list, exit, keys 26/26, digits 10/10; page: no TV API, no sw, no wake lock' }
+    const report = makeReport(newId(), 'problem', 'No sound', null, facts)!
+    assert.ok(reviewLines(report).about.includes('page: no TV API'))
+    const sent = parseFeedback(toJson(report))
+    assert.ok(sent.ok && sent.feedback.facts.device === report.facts.device)
+    assert.ok(report.facts.device.endsWith('no wake lock'), 'nothing cut')
+    assert.deepEqual(parseReport(toJson(report)), report)
+    assert.ok(!makeReport(newId(), 'feature', 'An idea', null, facts)!.facts.device.includes('wgt'))
+    assert.ok(decodeURIComponent(issueUrl(facts)).includes('wgt 1.29.12'))
+    assert.ok(!decodeURIComponent(mailto(facts, 'feature')).includes('wgt 1.29.12'))
+    assert.ok(copyText(facts).includes('TV: wgt'))
+})

@@ -192,6 +192,11 @@ internal suspend fun desktopForgetProfile(
         com.tmplayer.desktop.ui.signOut(settings, deleteDownloads, watched, bookmarks, moves, subtitlePicks)
         return
     }
+    com.tmplayer.ui.browse.ChatPageVisit.app.reset()
+    // The leaving profile is the open one here: its remembered chat subtitles go, nobody else's.
+    val owner = Accounts.stamp.folder.orEmpty()
+    val _ = runCatching { com.tmplayer.desktop.player.ChatSubtitleMemory.current?.forgetOwner(owner) }
+    val _ = runCatching { com.tmplayer.online.FileSubtitlePicks(subtitlePicks().resolveSibling("file-subtitle-picks.json")).forgetOwner(owner) }
     val downloads = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
     if (deleteDownloads) {
         withContext(Dispatchers.IO) { downloads.forEach { val _ = runCatching { com.tmplayer.desktop.DownloadIndex.delete(settings, it) }.logFailure("DesktopProfiles", "DownloadIndex.delete") } }
@@ -266,6 +271,7 @@ class WindowPresence(
     private val now: () -> Long = { com.tmplayer.data.PinClock.now() },
     private val background: (Long) -> Unit = {
         ProfileUnlock.onBackground(it)
+        com.tmplayer.ui.browse.ChatPageVisit.app.appLeft()
         // As Android's app leaving the screen: Settings locks, and a reset or a PIN change ends.
         com.tmplayer.data.SettingsUnlock.appLeft()
         com.tmplayer.data.ResumeSync.setForeground(false)
@@ -274,6 +280,8 @@ class WindowPresence(
     },
     private val foreground: (Long) -> Unit = {
         ProfileUnlock.onForeground(it)
+        // Back after more than two minutes: the Chats page is on All chats and All again.
+        com.tmplayer.ui.browse.ChatPageVisit.app.appBack()
         com.tmplayer.data.ResumeSync.setForeground(true)
         com.tmplayer.online.OnlineMetadata.current?.setForeground(true)
         com.tmplayer.desktop.os.AwayMemory.live.back()

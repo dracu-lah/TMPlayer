@@ -238,6 +238,7 @@ import com.tmplayer.ui.components.holdable
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.pressable
 import com.tmplayer.ui.components.rememberVoiceSearch
+import com.tmplayer.ui.update.rememberOutsideLink
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
@@ -676,18 +677,7 @@ fun MediaGridScreen(
         )
     }
 
-    fun openSponsored(item: SponsoredItem, media: Boolean) {
-        viewModel.clickSponsored(
-            item = item,
-            media = media,
-            onSuccess = {
-                if (item.sponsorUrl.isNotBlank()) {
-                    if (!openWeb(context, item.sponsorUrl, outside = true)) onOfflineAction(s.gridSponsoredNoApp)
-                }
-            },
-            onFailure = onOfflineAction,
-        )
-    }
+    val openSponsored = rememberSponsorPress(viewModel::clickSponsored, onOfflineAction)
 
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -2644,12 +2634,31 @@ internal fun SelectionDots(onClick: () -> Unit) {
 }
 
 /**
+ * An ad's press: Telegram hears of the click through [click], and only then is the sponsor's address
+ * opened, or shown as a code on a television.
+ */
+@Composable
+internal fun rememberSponsorPress(
+    click: (item: SponsoredItem, media: Boolean, onSuccess: () -> Unit, onFailure: (String) -> Unit) -> Unit,
+    onFailure: (String) -> Unit,
+): (SponsoredItem, Boolean) -> Unit {
+    val context = LocalContext.current
+    val s = LocalStrings.current
+    val open = rememberOutsideLink(s.gridSponsoredPage) { url ->
+        if (!openWeb(context, url, outside = true)) onFailure(s.gridSponsoredNoApp)
+    }
+    return { item, media ->
+        click(item, media, { if (item.sponsorUrl.isNotBlank()) open(item.sponsorUrl) }, onFailure)
+    }
+}
+
+/**
  * Telegram-sponsored content stays visually and behaviorally separate from playable media.
  * The complete disclosure and message text are measured as one block and only marked viewed once
  * that entire block is inside the TV viewport.
  */
 @Composable
-private fun SponsoredCard(
+internal fun SponsoredCard(
     item: SponsoredItem,
     onFullyVisible: () -> Unit,
     onOpen: () -> Unit,

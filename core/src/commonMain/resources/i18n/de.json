@@ -1486,6 +1486,7 @@
     "sort_year": "Jahr",
     "sponsored_hidden": "Gesponserte Nachrichten von Telegram ausgeblendet.",
     "sponsored_no_app": "Keine App kann diesen gesponserten Link öffnen.",
+    "sponsored_page": "die Seite des Sponsors",
     "sponsored_premium": "Telegram Premium ist nötig, um gesponserte Nachrichten auszublenden.",
     "sponsored_reported": "Gesponserte Nachricht gemeldet.",
     "sponsored_unavailable": "Diese gesponserte Nachricht kann nicht mehr gemeldet werden.",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "Den Chat ansehen, bevor du beitrittst",
     "private_not_member": "Dieser Beitrag ist in einem privaten Chat, dem du nicht beigetreten bist. Frag nach seinem Einladungslink.",
     "request_note": "Seine Admins geben jedes neue Mitglied frei.",
-    "share_not_a_link": "TMPlayer öffnet Links zu Videos in deinen Chats"
+    "share_not_a_link": "TMPlayer öffnet Links zu Videos in deinen Chats",
+    "this_chat_in_telegram": "diesen Chat in Telegram"
   },
   "lists": {
     "add_to": "Zu einer Liste hinzufügen",
@@ -3517,6 +3519,10 @@
     "alert_update_detail": "Wenn eine neue Version da ist, während TMPlayer geschlossen ist. Ist es offen, sagt es das Update-Fenster",
     "alert_update_detail_desktop": "Wenn eine neue Version da ist, während TMPlayer im Hintergrund läuft",
     "also_in_moved": "Nach {page} verschoben",
+    "app_menu": "Zum App-Menü hinzufügen",
+    "app_menu_off": "Drücken, um TMPlayer bei deinen Apps zu finden",
+    "app_menu_on": "TMPlayer ist in deinem App-Menü",
+    "app_menu_other": "Das App-Menü öffnet eine andere Kopie von TMPlayer. Einschalten, um stattdessen diese zu verwenden.",
     "app_version": "TMPlayer {version}",
     "appearance": "Darstellung",
     "appearance_defaults": "Zurück zu den Standards",

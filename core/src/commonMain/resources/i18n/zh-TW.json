@@ -1486,6 +1486,7 @@
     "sort_year": "年份",
     "sponsored_hidden": "Telegram 已隱藏贊助訊息。",
     "sponsored_no_app": "沒有應用程式可以開啟這個贊助連結。",
+    "sponsored_page": "贊助商頁面",
     "sponsored_premium": "需要 Telegram Premium 才能隱藏贊助訊息。",
     "sponsored_reported": "已檢舉贊助訊息。",
     "sponsored_unavailable": "這則贊助訊息已無法再檢舉。",
@@ -1787,7 +1788,8 @@
     "preview_join_detail": "加入前先看看這個聊天",
     "private_not_member": "這則貼文在你尚未加入的私人聊天中。請索取它的邀請連結。",
     "request_note": "管理員會逐一核准新成員。",
-    "share_not_a_link": "TMPlayer 可以開啟指向你聊天中影片的連結"
+    "share_not_a_link": "TMPlayer 可以開啟指向你聊天中影片的連結",
+    "this_chat_in_telegram": "Telegram 中的這個聊天室"
   },
   "lists": {
     "add_to": "加入清單",
@@ -3517,6 +3519,10 @@
     "alert_update_detail": "TMPlayer 關閉期間推出新版本時。應用程式開啟時，更新視窗會告訴你",
     "alert_update_detail_desktop": "TMPlayer 在背景執行期間推出新版本時",
     "also_in_moved": "已移至{page}",
+    "app_menu": "加入應用程式選單",
+    "app_menu_off": "按下即可在應用程式中找到 TMPlayer",
+    "app_menu_on": "TMPlayer 已在應用程式選單中",
+    "app_menu_other": "應用程式選單開啟的是另一個 TMPlayer。開啟後改用此版本。",
     "app_version": "TMPlayer {version}",
     "appearance": "外觀",
     "appearance_defaults": "恢復預設值",

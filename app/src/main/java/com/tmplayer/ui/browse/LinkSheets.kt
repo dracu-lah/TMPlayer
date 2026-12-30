@@ -4,7 +4,6 @@ import androidx.compose.ui.unit.DpSize
 import com.tmplayer.ui.components.RowSkeletons
 import com.tmplayer.ui.components.TmButtonGlyph
 import com.tmplayer.ui.theme.DOT_SEPARATOR
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,21 +54,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun TelegramLinkHost(onPlay: (MediaItem, String) -> Unit, onOpenChat: (ChatSummary) -> Unit) {
-    val scope = rememberCoroutineScope()
-    val toast = rememberToast()
-    val context = LocalContext.current
-    val flow = remember {
-        LinkFlow(
-            scope = scope,
-            onPlay = { play: PostOpen.Play ->
-                if (play.startSec > 0) BookmarkJump.request(play.item.chatId, play.item.messageId, play.startSec * 1000L)
-                onPlay(play.item, play.chat?.title.orEmpty())
-            },
-            onOpenChat = onOpenChat,
-            say = toast,
-            onOpenExternal = { url -> openLink(context, url) },
-        )
-    }
+    val flow = rememberLinkFlow(onPlay, onOpenChat)
     val asked by LinkRequests.asked.collectAsState()
     LaunchedEffect(asked) {
         if (asked == null) return@LaunchedEffect
@@ -84,8 +69,28 @@ internal fun TelegramLinkHost(onPlay: (MediaItem, String) -> Unit, onOpenChat: (
     LinkStepSheet(step ?: return, flow)
 }
 
+/** The link flow with this window's own ends: the player, the chat's grid, a toast, Telegram. */
 @Composable
-private fun LinkStepSheet(step: LinkStep, flow: LinkFlow) {
+internal fun rememberLinkFlow(onPlay: (MediaItem, String) -> Unit, onOpenChat: (ChatSummary) -> Unit): LinkFlow {
+    val scope = rememberCoroutineScope()
+    val toast = rememberToast()
+    val openInTelegram = rememberTelegramOpener()
+    return remember {
+        LinkFlow(
+            scope = scope,
+            onPlay = { play: PostOpen.Play ->
+                if (play.startSec > 0) BookmarkJump.request(play.item.chatId, play.item.messageId, play.startSec * 1000L)
+                onPlay(play.item, play.chat?.title.orEmpty())
+            },
+            onOpenChat = onOpenChat,
+            say = toast,
+            onOpenExternal = openInTelegram,
+        )
+    }
+}
+
+@Composable
+internal fun LinkStepSheet(step: LinkStep, flow: LinkFlow) {
     val s = LocalStrings.current
     val first = remember { FocusRequester() }
     when (step) {

@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import com.tmplayer.data.FormFactor
 import com.tmplayer.online.MetaTrailer
 
 /**
@@ -33,7 +34,8 @@ fun openTrailerOutside(context: android.content.Context, trailer: MetaTrailer): 
     } catch (e: SecurityException) {
         false
     }
-    return openInYouTubeApp(context, trailer) || open(trailer.watchUrl)
+    // A television never launches a browser (Play's TV rules): without a YouTube app the page shows the code.
+    return openInYouTubeApp(context, trailer) || (!FormFactor.isTv(context) && open(trailer.watchUrl))
 }
 
 /**

@@ -33,6 +33,8 @@ import com.tmplayer.desktop.os.NativeInventory
 import com.tmplayer.desktop.os.SingleInstance
 import com.tmplayer.desktop.os.StartupFailure
 import com.tmplayer.desktop.os.SystemQuit
+import com.tmplayer.desktop.os.MacMenuBar
+import com.tmplayer.desktop.os.fromMenu
 import com.tmplayer.desktop.os.WindowMemory
 import com.tmplayer.desktop.os.WindowsTitleBar
 import com.tmplayer.desktop.os.UndecoratedFrame
@@ -110,6 +112,8 @@ fun main(args: Array<String>) {
     NonReparentingWm.applyIfNeeded()
     // A fractional output scale on sway and kin: an unscaled X server of our own (see XwaylandSatellite).
     com.tmplayer.desktop.os.XwaylandSatellite.applyIfNeeded()
+    // A Mac's menu bar goes to the top of the screen only when AWT is told before it starts.
+    com.tmplayer.desktop.os.MacMenu.beforeAwt()
     // Linux fractional scale for X11/XWayland, also before AWT loads (see LinuxScale).
     com.tmplayer.desktop.os.LinuxScale.applyIfNeeded()
     // TDLib's Windows DLL needs the C++ runtime; take the bundled JVM's copy (see WindowsRuntime).
@@ -133,6 +137,9 @@ fun main(args: Array<String>) {
         }
     }
     if (!SingleInstance.acquire(args.toList(), handedOver)) return
+    // On this thread and before any other is started: the window is named after whoever is first
+    // to make the toolkit, and the launcher matches that name (see WindowClass).
+    com.tmplayer.desktop.os.WindowClass.claim()
     // Windows only: the installer changes the jars' times (see ClassArchive).
     if (com.tmplayer.desktop.os.OsInfo.isWindows) {
         Thread({ com.tmplayer.desktop.os.ClassArchive.fixJarTimes() }, "jar-times").start()
@@ -194,6 +201,7 @@ fun main(args: Array<String>) {
         // Warm bundled CJK/Indic/Arabic fallback fonts off the AWT EDT so frame 1 never stalls on font discovery.
         com.tmplayer.ui.theme.warmFallbackFonts()
         OnlineSubtitles.current = desktopOnlineSubtitles()
+        com.tmplayer.desktop.player.ChatSubtitleMemory.current = desktopChatSubtitleMemory()
         val settings = DesktopServices.settings
         // The interface size for a viewer who never chose one, from the screen (see UiScale.forScreen).
         settings.unchosenUiScale = unchosenUiScale()
@@ -455,6 +463,7 @@ fun main(args: Array<String>) {
                     // The second frame: the first one is on the screen by then.
                     repeat(2) { withFrameNanos { } }
                     reveal.show()
+                    com.tmplayer.desktop.os.WindowClass.log()
                 }
                 // Before the window is first shown, so one that opens maximized stops at the taskbar.
                 if (undecorated) UndecoratedFrame.holdToWorkArea(window)
@@ -591,6 +600,33 @@ fun main(args: Array<String>) {
                 DesktopServices.selfUpdate.beforeQuit = quitGuard::request
                 shell.quit = quit
                 shell.minimize = if (undecorated) ({ windowState.isMinimized = true }) else null
+                MacMenuBar { item -> shell.fromMenu(item) { windowState.isMinimized = true } }
+                LaunchedEffect(Unit) {
+                    fun settingsPage(open: ShellState.() -> Unit) {
+                        val now = shellNow.value
+                        if (!now.shellShown) return
+                        raise()
+                        if (now.playerUp) now.closePlayer()
+                        now.open()
+                    }
+                    com.tmplayer.desktop.os.MacMenu.handlers(
+                        about = { settingsPage { openSettings(com.tmplayer.desktop.ui.SettingsCategory.About) } },
+                        settings = { settingsPage { go(com.tmplayer.desktop.ui.Destination.Settings) } },
+                        quit = { answer ->
+                            if (quitGuard.wouldAsk()) {
+                                // The system's quit is turned down, and ours asks in the window.
+                                answer(false)
+                                raise()
+                                quitGuard.request(quitNow)
+                            } else {
+                                quitGuard.request {
+                                    quitNow()
+                                    answer(true)
+                                }
+                            }
+                        },
+                    )
+                }
                 // Transfers show outside the window too, once there is a window for the taskbar bar.
                 LaunchedEffect(Unit) {
                     DesktopStorage.closePlayer = { shellNow.value.closePlayer() }
@@ -854,6 +890,12 @@ internal fun desktopOnlineSubtitles(): OnlineSubtitles = OnlineSubtitles(
     appVersion = BuildInfo.VERSION,
     picks = com.tmplayer.online.SubtitlePicks(java.io.File(DesktopPaths.dataDir, "online-subtitle-picks.json")),
 ).also { online -> Background.scope.launch { val _ = runCatching { online.cache.prune() } } }
+
+/** The subtitle picked from a chat for a video, beside the online picks in the data directory. */
+internal fun desktopChatSubtitleMemory() = com.tmplayer.desktop.player.ChatSubtitleMemory(
+    picks = com.tmplayer.online.FileSubtitlePicks(java.io.File(DesktopPaths.dataDir, "file-subtitle-picks.json")),
+    folder = java.io.File(DesktopPaths.cacheDir, "chat-subtitles"),
+)
 
 /**
  * Posters and overviews with this build's TMDB key: the switches beside the settings in the data

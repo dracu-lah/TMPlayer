@@ -1,6 +1,7 @@
 package com.tmplayer.ui.settings
 
 import android.os.Build
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,6 +18,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tmplayer.R
 import com.tmplayer.data.ChatGate
@@ -36,7 +38,6 @@ import com.tmplayer.player.EngineInput
 import com.tmplayer.player.EngineOptions
 import com.tmplayer.player.ExternalPlay
 import com.tmplayer.player.InstalledPlayers
-import com.tmplayer.player.OtherAppsHeading
 import com.tmplayer.player.PlayerChoice
 import com.tmplayer.player.RangeChoice
 import com.tmplayer.player.ScreenOrientation
@@ -47,6 +48,7 @@ import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
+import com.tmplayer.ui.components.SettingsSectionLabel
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import kotlinx.coroutines.launch
@@ -500,4 +502,13 @@ internal fun VideosOpenSheet(current: VideosOpen, onPick: (VideosOpen) -> Unit, 
         }
         FocusOnOpen(focus)
     }
+}
+
+/**
+ * Over the apps not known to be video players ([ExternalPlay.isKnownPlayer]), here and in the chooser over a video.
+ * Kept in this file because the iPhone app compiles it, and not the chooser.
+ */
+@Composable
+internal fun OtherAppsHeading() {
+    SettingsSectionLabel(LocalStrings.current.externalOtherApps, Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp))
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import com.tmplayer.ui.browse.ChatPageVisit
 import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.Td
 import com.tmplayer.data.valueOrNull
@@ -184,6 +185,7 @@ object ExternalPlayer {
             ?: return Handoff.Refused(L.playerHandoffRefused)
         return runCatching {
             context.startActivity(chooser)
+            ChatPageVisit.app.handedOver()
             Handoff.Started(caution = null)
         }.getOrElse {
             Log.w(TAG, "Nothing took the video", it)
@@ -218,6 +220,7 @@ object ExternalPlayer {
             ?: return Handoff.Refused(L.playerHandoffRefused)
         return runCatching {
             context.startActivity(chooser)
+            ChatPageVisit.app.handedOver()
             Handoff.Started(caution(state, downloaded, maxOf(file.size, file.expectedSize)))
         }.getOrElse {
             Log.w(TAG, "Nothing took the video", it)

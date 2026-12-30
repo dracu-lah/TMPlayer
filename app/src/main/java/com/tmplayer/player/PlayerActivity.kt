@@ -519,13 +519,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
         if (keys.isEmpty()) return
         // A copy of up to 4 MB and a hash: not on the main thread.
-        lifecycleScope.launch(Dispatchers.IO) { val _ = runCatching { filePicks.remember(keys, name, file) } }
+        val mark = filePicks.mark()
+        lifecycleScope.launch(Dispatchers.IO) { val _ = runCatching { filePicks.remember(keys, name, file, mark) } }
     }
 
     private fun rememberChatPick(copy: File?, name: String, chat: com.tmplayer.online.FileSubtitlePicks.ChatFile) {
         val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
         if (keys.isEmpty()) return
-        lifecycleScope.launch(Dispatchers.IO) { val _ = runCatching { filePicks.rememberChat(keys, name, chat, copy) } }
+        val mark = filePicks.mark()
+        lifecycleScope.launch(Dispatchers.IO) { val _ = runCatching { filePicks.rememberChat(keys, name, chat, copy, mark) } }
     }
 
     /**

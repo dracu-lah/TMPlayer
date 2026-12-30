@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
  * account's. Sign out runs it; a session Telegram ended runs [forgetSession] instead.
  */
 suspend fun forgetAccount(context: Context, settings: SettingsStore, watchedStore: WatchedStore, deleteDownloads: Boolean) {
+    com.tmplayer.ui.browse.ChatPageVisit.app.reset()
     // Before the cache goes and the database changes: a video still moving in neither records
     // itself after the wipe nor stays behind.
     val unrecorded = if (deleteDownloads) stopMoves(context, settings) else emptyList()
@@ -91,6 +92,12 @@ suspend fun forgetProfile(
     val _ = runCatching { BookmarkStore(context).clear() }
     val _ = runCatching { com.tmplayer.data.SavedMessagesBackup.forgetFiles() }
     val _ = runCatching { CrashReports.forgetForSignOut(context) }
+    com.tmplayer.ui.browse.ChatPageVisit.app.reset()
+    // The leaving profile is the open one here: its remembered subtitle files go, nobody else's.
+    val owner = Accounts.stamp.folder.orEmpty()
+    withContext(Dispatchers.IO) {
+        val _ = runCatching { com.tmplayer.online.FileSubtitlePicks(java.io.File(context.filesDir, "online/file-picks.json")).forgetOwner(owner) }
+    }
 }
 
 /**
@@ -131,6 +138,7 @@ private suspend fun deleteDownloadFiles(settings: SettingsStore, unrecorded: Lis
  * the old session's own goes: TDLib's media cache, and the cold start snapshot of its chats.
  */
 suspend fun forgetSession(settings: SettingsStore) {
+    com.tmplayer.ui.browse.ChatPageVisit.app.reset()
     val _ = runCatchingCancellable { Td.clearMediaCache() }
     // Telegram ended the session: the database it signs in to next is a new one (HX88).
     val _ = runCatching { Td.renewDatabaseMarker() }

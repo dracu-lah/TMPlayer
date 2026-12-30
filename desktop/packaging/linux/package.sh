@@ -103,6 +103,18 @@ if has tar; then
   mkdir -p "$work/tar/$top"
   cp -a "$stage/." "$work/tar/$top/"
   cp -a "$share" "$work/tar/$top/share"
+  # AppRun's twin for the unpacked tarball and the AUR package.
+  cat > "$work/tar/$top/bin/tmplayer-start" <<'START'
+#!/bin/sh
+# Starts TMPlayer with its class archive (lib/app/tmplayer.jsa), which names each jar through
+# descriptor 9. bin/TMPlayer starts without it.
+HERE="$(dirname "$(readlink -f "$0")")"
+unset _JPACKAGE_LAUNCHER
+# A folder that cannot be opened must not stop the start.
+[ -r "$HERE/../lib/app" ] && exec 9<"$HERE/../lib/app"
+exec "$HERE/TMPlayer" "$@"
+START
+  chmod 755 "$work/tar/$top/bin/tmplayer-start"
   tar -C "$work/tar" --owner=0 --group=0 -cf - "$top" | xz -9 -T0 > "$out/TMPlayer-$version-linux-x64.tar.xz"
   echo "built $out/TMPlayer-$version-linux-x64.tar.xz"
 fi

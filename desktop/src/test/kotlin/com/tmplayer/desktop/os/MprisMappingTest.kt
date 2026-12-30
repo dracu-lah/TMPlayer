@@ -20,6 +20,13 @@ class MprisMappingTest {
     ) = NowPlaying(track, title, durationMs, positionMs, playing, art, canGoNext = true, canGoPrevious = false, atNanos = at, rate = rate)
 
     @Test
+    fun `the root names the launcher and the neighbours reach CanGo`() {
+        assertEquals("io.github.dracu_lah.TMPlayer", MprisMapping.rootProperties()["DesktopEntry"])
+        assertEquals(true, MprisMapping.playerProperties(np())["CanGoNext"])
+        assertEquals(false, MprisMapping.playerProperties(np())["CanGoPrevious"])
+    }
+
+    @Test
     fun `Rate is the playback speed, with a range that always holds it`() {
         assertEquals(1.0, MprisMapping.rate(null), 0.0)
         assertEquals(1.5, MprisMapping.rate(np(rate = 1.5f)), 0.0)

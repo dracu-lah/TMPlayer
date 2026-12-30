@@ -417,7 +417,10 @@ internal suspend fun shareVideo(context: Context, item: MediaItem, send: Boolean
     // the default, which for a video on most phones is this one, and that is a loop.
     val chooser = Intent.createChooser(intent, if (send) L.commonShare else L.gridOpenWith)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching { context.startActivity(chooser) }.onFailure {
+    runCatching {
+        context.startActivity(chooser)
+        if (!send) ChatPageVisit.app.handedOver()
+    }.onFailure {
         Log.w(SHARE_TAG, "No app took the video", it)
         com.tmplayer.ui.components.showMessage(context, L.gridNoAppOpens, ToastKind.Error, byPress = true)
     }

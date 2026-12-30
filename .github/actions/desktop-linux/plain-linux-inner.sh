@@ -56,6 +56,8 @@ for pkg in "$@"; do
       # The image itself, as a user starts it, without FUSE (a container has none).
       export APPIMAGE_EXTRACT_AND_RUN=1
       selftest "$name" "$w/image.AppImage"
+      # As an older version's "Restart now" starts it, with its launcher's mark still set.
+      selftest "$name (restart)" env _JPACKAGE_LAUNCHER=0 LD_LIBRARY_PATH=/gone/usr/lib/tmplayer/lib/app "$w/image.AppImage"
       unset APPIMAGE_EXTRACT_AND_RUN
       ;;
     *.tar.xz)

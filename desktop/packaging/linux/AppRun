@@ -1,4 +1,12 @@
 #!/bin/sh
 # AppImage entry point: the jpackage launcher finds its runtime and jars relative to itself.
 HERE="$(dirname "$(readlink -f "$0")")"
+# An older version's "Restart now" hands its launcher's mark on to this start, and a launcher that
+# finds it starts Java without the app. Unsetting it here repairs that restart.
+unset _JPACKAGE_LAUNCHER
+# Descriptor 9 is the jar folder: the class archive names the jars through it, so they stay found
+# wherever the AppImage is mounted. Tried in a subshell first, because a failed exec ends the script.
+if (exec 9<"$HERE/usr/lib/tmplayer/lib/app") 2>/dev/null; then
+  exec 9<"$HERE/usr/lib/tmplayer/lib/app"
+fi
 exec "$HERE/usr/lib/tmplayer/bin/TMPlayer" "$@"

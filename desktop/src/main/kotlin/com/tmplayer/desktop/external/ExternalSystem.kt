@@ -9,6 +9,7 @@ import com.tmplayer.desktop.DesktopServices
 import com.tmplayer.desktop.DesktopWatchCache
 import com.tmplayer.desktop.DownloadIndex
 import com.tmplayer.desktop.cast.DesktopCast
+import com.tmplayer.desktop.os.ChildEnvironment
 import com.tmplayer.desktop.os.OpenExternal
 import com.tmplayer.desktop.os.OsInfo
 import com.tmplayer.desktop.player.TelegramPlayerMedia
@@ -79,16 +80,6 @@ object ExternalSystem {
         }
     }
 
-    /**
-     * An AppImage puts its own libraries on the loader's path; another program started with them
-     * crashes on the mismatch, so what points into the AppImage is taken out.
-     */
-    fun cleanEnvironment(env: MutableMap<String, String>) {
-        val own = env["APPDIR"]?.takeIf { it.length > 1 } ?: return
-        for (key in listOf("LD_LIBRARY_PATH", "LD_PRELOAD", "PATH", "XDG_DATA_DIRS")) {
-            val value = env[key] ?: continue
-            val kept = value.split(':').filterNot { it.startsWith(own) }.joinToString(":")
-            if (kept.isEmpty()) env.remove(key) else env[key] = kept
-        }
-    }
+    /** What another program gets of our environment: [ChildEnvironment]'s rule. */
+    fun cleanEnvironment(env: MutableMap<String, String>) = ChildEnvironment.clean(env)
 }

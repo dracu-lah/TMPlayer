@@ -1,6 +1,7 @@
 package com.tmplayer.desktop.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,9 @@ class QuitGuard(
     /** How many downloads were running when the question was asked (drawn in its title). */
     var asked: Int by mutableStateOf(0)
         private set
+
+    /** Whether a quit now would put the question up: something is running and it was not waved off. */
+    fun wouldAsk(): Boolean = running() > 0 && !skip()
 
     fun request(proceed: () -> Unit) {
         if (pending != null) return
@@ -70,6 +74,8 @@ class QuitGuard(
 @Composable
 fun QuitQuestionHost(guard: QuitGuard) {
     if (guard.pending == null) return
+    // The question is taller than the mini player.
+    LaunchedEffect(Unit) { com.tmplayer.desktop.os.MiniPlayerWindow.expand() }
     QuitQuestion(count = guard.asked, onKeep = guard::keep, onQuit = guard::quit)
 }
 

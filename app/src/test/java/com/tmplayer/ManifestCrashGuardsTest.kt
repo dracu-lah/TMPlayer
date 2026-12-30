@@ -353,4 +353,47 @@ class ManifestCrashGuardsTest {
         assertFalse(service.exported)
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, service.foregroundServiceType)
     }
+
+    private fun xml(path: String) = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(path))
+
+    private fun org.w3c.dom.Element.children(tag: String) =
+        getElementsByTagName(tag).let { n -> (0 until n.length).map { n.item(it) as org.w3c.dom.Element } }
+
+    /**
+     * A1: no backup, and no phone to phone copy either, which allowBackup alone does not stop on every
+     * maker's Android 12: the Telegram sign in is in filesDir.
+     */
+    @Test
+    @Config(sdk = [34])
+    fun `nothing is backed up or copied to another phone, in any build`() {
+        assertEquals(0, context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_ALLOW_BACKUP)
+        val application = xml("src/main/AndroidManifest.xml").documentElement.children("application").single()
+        assertEquals("false", application.getAttribute("android:allowBackup"))
+        assertEquals("@xml/data_extraction_rules", application.getAttribute("android:dataExtractionRules"))
+
+        val rules = xml("src/main/res/xml/data_extraction_rules.xml").documentElement
+        val device = listOf("root", "file", "database", "sharedpref")
+        val domains = (device + "external" + device.map { "device_$it" }).toSet()
+        for (block in listOf("cloud-backup", "device-transfer")) {
+            val section = rules.children(block).single()
+            assertTrue(block, section.children("include").isEmpty())
+            val excluded = section.children("exclude")
+            assertTrue(block, excluded.all { it.getAttribute("path") == "." })
+            assertEquals(block, domains, excluded.map { it.getAttribute("domain") }.toSet())
+        }
+
+        // No flavour's manifest undoes it.
+        for (flavour in listOf("play", "noplay", "fdroid")) {
+            val text = File("src/$flavour/AndroidManifest.xml").readText()
+            assertFalse(flavour, text.contains("allowBackup") || text.contains("dataExtractionRules"))
+        }
+    }
+
+    /** A2: the microphone button's recogniser is visible to the app on Android 11 and later. */
+    @Test
+    fun `the speech recogniser is in the queries`() {
+        val queries = xml("src/main/AndroidManifest.xml").documentElement.children("queries").single()
+        val actions = queries.children("action").map { it.getAttribute("android:name") }
+        assertTrue(actions.toString(), android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH in actions)
+    }
 }
