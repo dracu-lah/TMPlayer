@@ -388,4 +388,12 @@ class ManifestCrashGuardsTest {
             assertFalse(flavour, text.contains("allowBackup") || text.contains("dataExtractionRules"))
         }
     }
+
+    /** A2: the microphone button's recogniser is visible to the app on Android 11 and later. */
+    @Test
+    fun `the speech recogniser is in the queries`() {
+        val queries = xml("src/main/AndroidManifest.xml").documentElement.children("queries").single()
+        val actions = queries.children("action").map { it.getAttribute("android:name") }
+        assertTrue(actions.toString(), android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH in actions)
+    }
 }
