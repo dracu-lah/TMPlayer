@@ -1,0 +1,199 @@
+// The "Chats tab" setting: Shown, Asks for the PIN and Hidden, met through every door (the bar, a
+// typed address, `?setup=1`, a reload, Back, a lock while unlocked, a wrong PIN) on a phone, a
+// desktop and the TV.
+import { expect, test, type Page } from '@playwright/test'
+import { makePin } from '../src/ui/accountBook'
+import { fakeCase } from './helpers'
+
+const PIN = '1234'
+const HEADING = 'Enter the PIN to open Chats'
+
+/** One account with the PIN 1234, its chats answered, the Chats tab as `tab` (nothing kept is shown). */
+async function setUp(page: Page, tab: 'pin' | 'hidden' | undefined, layout?: 'tv', answered = true) {
+    const pin = await makePin(PIN, globalThis.crypto, 2000)
+    await page.goto('/__e2e/sizes')
+    await page.evaluate(
+        ({ pin, tab, layout, answered }) =>
+            new Promise<void>((resolve, reject) => {
+                const profile = { id: 'main', name: 'Dana Test', userId: 1, state: 'ok', pin, fails: 0, lockedUntil: 0, added: 1 }
+                localStorage.setItem('tmplayer-accounts', JSON.stringify({ v: 1, profiles: [profile], active: 'main' }))
+                if (layout) localStorage.setItem('tmplayer-layout', layout)
+                const open = indexedDB.open('tmplayer-app')
+                open.onupgradeneeded = () => open.result.createObjectStore('kv')
+                open.onerror = () => reject(open.error)
+                open.onsuccess = () => {
+                    const tx = open.result.transaction('kv', 'readwrite')
+                    if (answered) tx.objectStore('kv').put('all', 'addedMode')
+                    tx.objectStore('kv').put({ sizeMin: 0, sizeChosen: true, ...(tab ? { chats_tab: tab } : {}) }, 'settings')
+                    tx.oncomplete = () => (open.result.close(), resolve())
+                }
+            }),
+        { pin, tab, layout, answered },
+    )
+}
+
+/** An address as typed, on a tab whose account PIN was already given (the profile's own lock is not what is tested). */
+async function typed(page: Page, path: string) {
+    await page.evaluate(() => {
+        sessionStorage.setItem('tmplayer-tab-profile', 'main')
+        sessionStorage.setItem('tmplayer-tab-unlocked', JSON.stringify({ id: 'main', at: Date.now(), token: 'e2etoken0001' }))
+        sessionStorage.setItem('tmplayer-unlock-handoff', 'e2etoken0001')
+    })
+    await page.goto(path)
+}
+
+const pad = (page: Page) => page.locator('dialog.pin-dialog')
+const chatLinks = (page: Page) => page.locator('main.page a[href^="/chat/"]')
+const barChats = (page: Page) => page.locator('#main-nav a[href="/chats"], .tv-tabs a[href="/chats"]')
+const onHome = (page: Page) => expect.poll(() => new URL(page.url()).pathname).toBe('/')
+
+async function enter(page: Page, pin: string) {
+    await expect(pad(page).getByRole('heading', { name: HEADING })).toBeVisible()
+    // The keyboard's digits: every form's pad takes them.
+    for (const n of pin) await page.keyboard.press(n)
+}
+
+async function cancel(page: Page) {
+    await pad(page).getByRole('button', { name: 'Cancel' }).click()
+    await expect(pad(page)).toHaveCount(0)
+}
+
+/** The page is up with nothing of it behind the pad. */
+async function gated(page: Page) {
+    await expect(pad(page).getByRole('heading', { name: HEADING })).toBeVisible()
+    await expect(chatLinks(page)).toHaveCount(0)
+    await expect(page.locator('main.page .list-head')).toHaveCount(0)
+}
+
+function modes(layout?: 'tv') {
+    test.beforeEach(async ({ context }) => {
+        await fakeCase(context)
+    })
+
+    test('shown: the bar holds Chats and nothing asks', async ({ page }) => {
+        await setUp(page, undefined, layout)
+        await typed(page, '/chats')
+        await expect(chatLinks(page).first()).toBeVisible()
+        await expect(barChats(page)).toBeVisible()
+        await expect(pad(page)).toHaveCount(0)
+    })
+
+    test('asks for the PIN: the bar asks over the page, Cancel stays, a wrong PIN opens nothing', async ({ page }) => {
+        await setUp(page, 'pin', layout)
+        await typed(page, '/history')
+        await barChats(page).click()
+        await gated(page)
+        await expect.poll(() => new URL(page.url()).pathname).toBe('/history')
+        await cancel(page)
+        await expect.poll(() => new URL(page.url()).pathname).toBe('/history')
+        await barChats(page).click()
+        await enter(page, '9999')
+        await expect(pad(page).getByText('Wrong PIN. 4 tries left')).toBeVisible()
+        await expect(chatLinks(page)).toHaveCount(0)
+        await enter(page, PIN)
+        await expect(chatLinks(page).first()).toBeVisible()
+    })
+
+    test('asks for the PIN: a typed address, `?setup=1` and a reload ask; Cancel goes Home', async ({ page }) => {
+        // Six page loads.
+        test.setTimeout(90_000)
+        await setUp(page, 'pin', layout)
+        for (const path of ['/chats', '/chats?folder=1', '/added-chats', '/added-chats?setup=1']) {
+            await typed(page, path)
+            await gated(page)
+            await cancel(page)
+            await onHome(page)
+        }
+        await typed(page, '/chats')
+        await enter(page, PIN)
+        await expect(chatLinks(page).first()).toBeVisible()
+        await page.reload()
+        await gated(page)
+    })
+
+    test('asks for the PIN: a chat from Chats belongs to the visit, Home ends it, Back asks', async ({ page }) => {
+        await setUp(page, 'pin', layout)
+        await typed(page, '/chats')
+        await enter(page, PIN)
+        await chatLinks(page).first().click()
+        await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/chat\//)
+        await page.goBack()
+        await expect(chatLinks(page).first()).toBeVisible()
+        await expect(pad(page)).toHaveCount(0)
+        await page.locator('#main-nav a[href="/"], .tv-tabs a[href="/"]').click()
+        await onHome(page)
+        await page.goBack()
+        await gated(page)
+        await cancel(page)
+        await onHome(page)
+    })
+
+    test('asks for the PIN: a lock while unlocked asks again', async ({ page }) => {
+        await setUp(page, 'pin', layout)
+        await page.clock.install()
+        await typed(page, '/chats')
+        await enter(page, PIN)
+        await expect(chatLinks(page).first()).toBeVisible()
+        const shown = (state: 'hidden' | 'visible') =>
+            page.evaluate((s) => {
+                Object.defineProperty(document, 'visibilityState', { value: s, configurable: true })
+                document.dispatchEvent(new Event('visibilitychange'))
+            }, state)
+        await shown('hidden')
+        await page.clock.fastForward(61_000)
+        await shown('visible')
+        await expect(chatLinks(page)).toHaveCount(0)
+        const picker = page.getByRole('dialog', { name: "Who's watching?" })
+        await picker.getByRole('button', { name: /^Dana Test/ }).click()
+        for (const n of PIN) await page.keyboard.press(n)
+        await gated(page)
+    })
+
+    test('hidden: the bar closes up and `/chats` goes Home', async ({ page }) => {
+        await setUp(page, 'hidden', layout)
+        for (const path of ['/chats', '/chats?folder=1']) {
+            await typed(page, path)
+            await onHome(page)
+        }
+        await expect(barChats(page)).toHaveCount(0)
+        await expect(pad(page)).toHaveCount(0)
+        // Choose chats stays, without a PIN.
+        await typed(page, '/added-chats')
+        await expect(page.getByRole('heading', { name: 'Choose chats' })).toBeVisible()
+        await expect(pad(page)).toHaveCount(0)
+    })
+}
+
+test.describe('Chats tab', () => {
+    modes()
+
+    test('setup before the account answered asks nothing', async ({ page, context }) => {
+        // The test server answers the chats question itself unless told not to.
+        await fakeCase(context, 'unanswered')
+        await setUp(page, 'pin', undefined, false)
+        await typed(page, '/added-chats?setup=1')
+        await expect(page.getByRole('heading', { name: 'Which chats have your videos?' })).toBeVisible()
+        await expect(pad(page)).toHaveCount(0)
+    })
+
+    test('Settings asks before the choice moves, and Cancel leaves it', async ({ page }) => {
+        await setUp(page, 'pin')
+        await typed(page, '/settings/account')
+        const row = page.getByRole('radiogroup', { name: 'Chats tab' })
+        await expect(row.getByRole('radio', { name: 'Asks for the PIN' })).toBeChecked()
+        await row.getByRole('radio', { name: 'Hidden' }).click({ force: true })
+        await expect(pad(page)).toBeVisible()
+        await cancel(page)
+        await expect(row.getByRole('radio', { name: 'Asks for the PIN' })).toBeChecked()
+        await row.getByRole('radio', { name: 'Hidden' }).click({ force: true })
+        await enter(page, PIN)
+        await expect(row.getByRole('radio', { name: 'Hidden' })).toBeChecked()
+        await expect(barChats(page)).toHaveCount(0)
+    })
+})
+
+test.describe('Chats tab on the TV', () => {
+    test.skip(({ browserName, isMobile }) => browserName !== 'chromium' || isMobile, 'the TV layout runs in desktop Chromium')
+    test.use({ viewport: { width: 1280, height: 720 } })
+    modes('tv')
+})
