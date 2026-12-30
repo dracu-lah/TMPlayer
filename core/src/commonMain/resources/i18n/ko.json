@@ -1103,6 +1103,7 @@
     "no_room_title": "공간이 부족합니다",
     "not_checked": "Telegram이 제때 응답하지 않아 여기서 재생합니다",
     "not_handed": "{app}을(를) 열지 못했어요. TMPlayer에서 재생해요",
+    "other_apps": "기타 앱",
     "play_all": "모두 재생과 셔플은 다음 동영상으로 이어지도록 여기서 재생합니다",
     "play_in_tmplayer": "TMPlayer에서 재생",
     "play_in_tmplayer_detail": "이번만, 내장 플레이어로",

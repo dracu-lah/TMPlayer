@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -350,6 +351,20 @@ class PlaybackSettingsTest {
         rule.waitForIdle()
         rule.waitUntil(WRITE_MS) { runBlocking { settings.defaultPlayerNow() } == PlayerChoice.Ask }
         assertEquals(PlayerChoice.Ask, runBlocking { settings.defaultPlayerNow() })
+    }
+
+    @Test
+    fun `the default player sheet sets other apps under a heading and keeps a picked one`() {
+        val vlc = InstalledPlayers.Found(ExternalApp("org.videolan.vlc", "org.videolan.vlc.Video", "VLC"), null)
+        val files = InstalledPlayers.Found(ExternalApp("some.files", "some.files.Open", "Files"), null)
+        rule.setContent {
+            TMPlayerTheme { DefaultPlayerSheet(current = files.app.choice, apps = listOf(vlc, files), onPick = {}, onClose = {}) }
+        }
+        rule.waitForIdle()
+        val heading = rule.onNodeWithText("OTHER APPS").fetchSemanticsNode().positionInRoot.y
+        assertTrue(rule.onNodeWithText("VLC").fetchSemanticsNode().positionInRoot.y < heading)
+        assertTrue(rule.onNodeWithText("Files").fetchSemanticsNode().positionInRoot.y > heading)
+        rule.onNodeWithText("Files").assertIsSelected()
     }
 
     @Test

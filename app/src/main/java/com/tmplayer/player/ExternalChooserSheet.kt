@@ -48,6 +48,7 @@ import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
 import com.tmplayer.ui.components.PhoneSheet
+import com.tmplayer.ui.components.SettingsSectionLabel
 import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.components.TmSecondaryButton
 import com.tmplayer.ui.components.isTouch
@@ -94,7 +95,9 @@ fun ExternalChooserSheet(
             selected = index == 0,
             modifier = Modifier.focusRequester(first),
         ) { picked = 0 }
+        val firstOther = apps.indexOfFirst { !ExternalPlay.isKnownPlayer(it.app.packageName) }
         apps.forEachIndexed { i, found ->
+            if (i == firstOther) OtherAppsHeading()
             ChooserLine(title = names[i], detail = null, icon = found.icon, selected = index == i + 1) { picked = i + 1 }
         }
     }
@@ -131,6 +134,12 @@ fun ExternalChooserSheet(
             FocusOnOpen(first)
         }
     }
+}
+
+/** Over the apps not known to be video players ([ExternalPlay.isKnownPlayer]), in both lists. */
+@Composable
+internal fun OtherAppsHeading() {
+    SettingsSectionLabel(LocalStrings.current.externalOtherApps, Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp))
 }
 
 /**

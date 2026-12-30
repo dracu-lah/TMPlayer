@@ -296,6 +296,16 @@ class VolumeAndRotationFocusTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun `an app not known to be a player stands under Other apps`() {
+        val files = InstalledPlayers.Found(ExternalApp("some.files", "some.files.Open", "Files"), null)
+        show(listOf(vlc, files)) { _, _ -> }
+        rule.waitForIdle()
+        rule.onNodeWithText("OTHER APPS").assertIsDisplayed()
+        rule.onNodeWithText("Files").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun `two apps with one name are told apart by package`() {
         val a = InstalledPlayers.Found(ExternalApp("one.player", "one.C", "Player"), null)
         val b = InstalledPlayers.Found(ExternalApp("two.player", "two.C", "Player"), null)

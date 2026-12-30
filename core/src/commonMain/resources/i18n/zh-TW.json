@@ -1103,6 +1103,7 @@
     "no_room_title": "空間不足",
     "not_checked": "Telegram 未及時回應，因此在此播放",
     "not_handed": "無法開啟 {app}。改在 TMPlayer 中播放",
+    "other_apps": "其他應用程式",
     "play_all": "「全部播放」和隨機播放在此進行，以便接續下一部",
     "play_in_tmplayer": "在 TMPlayer 中播放",
     "play_in_tmplayer_detail": "僅這一次，使用內建播放器",

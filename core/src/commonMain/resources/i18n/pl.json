@@ -1103,6 +1103,7 @@
     "no_room_title": "Za mało miejsca",
     "not_checked": "Telegram nie odpowiedział na czas, więc film odtworzy się tutaj",
     "not_handed": "Nie udało się otworzyć aplikacji {app}. Odtwarzanie w TMPlayer",
+    "other_apps": "Inne aplikacje",
     "play_all": "Odtwórz wszystko i Losowo działają tutaj, aby przechodzić do kolejnych filmów",
     "play_in_tmplayer": "Odtwórz w TMPlayer",
     "play_in_tmplayer_detail": "Tym razem, we wbudowanym odtwarzaczu",

@@ -97,6 +97,14 @@ object ExternalPlay {
     /** VLC and MX Player lead the list (PR4), in this order. */
     val FIRST = listOf("org.videolan.vlc", "com.mxtech.videoplayer.ad", "com.mxtech.videoplayer.pro")
 
+    /**
+     * The apps known to be video players. Any app may say it takes a video (a browser, a file
+     * manager), so the rest are listed apart, below these, and never hidden: one may be a real player.
+     */
+    private val KNOWN = FIRST + listOf("is.xyz.mpv", "com.brouken.player", "org.xbmc.kodi")
+
+    fun isKnownPlayer(packageName: String): Boolean = packageName in KNOWN
+
     /** A name for a package that is no longer installed (its label is gone with it): the well known ones, else the package. */
     fun nameOf(packageName: String): String = when (packageName) {
         "org.videolan.vlc" -> "VLC"
@@ -116,8 +124,8 @@ object ExternalPlay {
 
     /**
      * [found] ready to show: this app left out ([ownPackage] and its test builds), one line per
-     * component, [FIRST] first and the rest by name, at most [MAX_APPS]. A blank label falls back
-     * to the package name.
+     * component, [FIRST] first, then the other known players by name, then the rest by name
+     * ([isKnownPlayer]), at most [MAX_APPS]. A blank label falls back to the package name.
      */
     fun order(found: List<ExternalApp>, ownPackage: String): List<ExternalApp> {
         val own = ownPackage.takeIf { it.isNotBlank() }
@@ -140,6 +148,7 @@ object ExternalPlay {
         return merged.values
             .sortedWith(
                 compareBy<ExternalApp> { FIRST.indexOf(it.packageName).let { i -> if (i < 0) FIRST.size else i } }
+                    .thenBy { !isKnownPlayer(it.packageName) }
                     .thenBy { it.label.lowercase() }
                     .thenBy { it.packageName },
             )

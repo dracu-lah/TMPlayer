@@ -39,6 +39,15 @@ class PlayerChoiceTest {
     }
 
     @Test
+    fun `apps not known to be players come after the known ones, and all stay`() {
+        val browser = ExternalApp("a.browser", "a.browser.Main", "A browser")
+        val ordered = ExternalPlay.order(listOf(browser, just, vlc), "")
+        assertEquals(listOf(vlc, just, browser), ordered)
+        assertEquals(listOf(true, true, false), ordered.map { ExternalPlay.isKnownPlayer(it.packageName) })
+        assertEquals(ExternalPlay.Plan.Launch(browser), ExternalPlay.plan(browser.choice, ordered, kidsLocked = false, casting = false))
+    }
+
+    @Test
     fun `two components of one app become one line and blank labels use the package`() {
         val second = vlc.copy(className = "org.videolan.vlc.StartActivity", acceptsStream = false)
         val ordered = ExternalPlay.order(listOf(second, vlc, just.copy(label = " ")), "")
