@@ -1036,6 +1036,7 @@ internal val HEADLINE_ACTIONS = setOf(
     DetailAction.AddWatchLater,
     DetailAction.RemoveWatchLater,
     DetailAction.Download,
+    DetailAction.DownloadNotAllowed,
     DetailAction.SaveToDownloads,
     DetailAction.InDownloads,
     DetailAction.ResumeDownload,

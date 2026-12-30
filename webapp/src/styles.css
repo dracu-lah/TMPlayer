@@ -1094,6 +1094,12 @@ html[data-motion="reduce"] .loader { animation-duration: var(--loop-slow); }
 .detail-round { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 72px; padding: 0; border: 0; background: none; color: var(--fg); cursor: pointer; }
 .detail-round-disc { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-high); transition: background-color var(--fade-in) var(--settle), transform var(--fade-in) var(--settle); }
 .detail-round:disabled { opacity: .5; cursor: default; }
+/* Greyed out but pressable, with its reason on hover and on the keyboard's focus. */
+.detail-round[aria-disabled="true"] { position: relative; cursor: help; }
+.detail-round[aria-disabled="true"] :is(.detail-round-disc, .detail-round-label) { opacity: .5; }
+.detail-round-why { position: absolute; top: calc(100% + 8px); left: 50%; translate: -50% 0; z-index: 5; width: max-content; max-width: 14rem; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-high); color: var(--fg); font-size: 0.75rem; line-height: 1rem; text-align: center; visibility: hidden; pointer-events: none; }
+.detail-round:focus-visible .detail-round-why { visibility: visible; }
+@media (hover: hover) { .detail-round:hover .detail-round-why { visibility: visible; } }
 @media (hover: hover) { .detail-round:hover:not(:disabled) .detail-round-disc { background: color-mix(in srgb, var(--fg) var(--hover-pct), var(--surface-high)); } }
 .detail-round[aria-pressed="true"] .detail-round-disc { background: var(--accent-container); color: var(--on-accent-container); }
 .detail-round-label { font-size: 0.75rem; line-height: 1rem; font-weight: 500; text-align: center; }

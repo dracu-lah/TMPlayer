@@ -860,6 +860,7 @@ export const PAGE_STRINGS = [
     'web.save_size_to_downloads',
     'web.save_to_device',
     'web.save_to_device_detail',
+    'downloads.not_savable',
     'downloads.save_to_folder_bytes',
     'settings.also_in_moved',
     'settings.group_about',

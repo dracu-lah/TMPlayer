@@ -363,6 +363,8 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
         // then Downloaded) where the viewer is looking, and the keyboard's focus stays on it.
         // Closing it here sent the viewer back to the page behind for no reason.
         when (action) {
+            // The button says why by itself, and nothing is ever fetched.
+            DetailAction.DownloadNotAllowed -> return
             DetailAction.Download, DetailAction.SaveToDownloads -> {
                 // The queue ignores a second press on a file already coming down.
                 OfflineDownloads.start(state.downloads, item, title)

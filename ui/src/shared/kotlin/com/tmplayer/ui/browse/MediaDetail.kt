@@ -111,6 +111,11 @@ data class DetailRow(
      */
     val enabled: Boolean = true,
     /**
+     * Why this button cannot do what it names. With [enabled] false it still looks off, but a press
+     * shows these words, and they are read out with the label.
+     */
+    val blocked: String? = null,
+    /**
      * The icon the round button wears while this line is a switch that is ON (Watched, Watch later):
      * the button then draws filled, so it reads as a button that is pressed in and not as a status
      * (Raju 5.1). Null for a step, and for a switch that is off.
@@ -184,6 +189,8 @@ fun detailRow(
         DetailAction.RemoveFromHistory ->
             DetailRow(action, s.browseRemoveFromHistory, TmIcons.History, s.browseRemoveFromHistoryDetail, destructive = true, onSelect = onSelect)
         DetailAction.Download -> DetailRow(action, s.gridDownload, TmIcons.Download, withFree(s.gridDownloadDetail), onSelect = onSelect)
+        DetailAction.DownloadNotAllowed ->
+            DetailRow(action, s.gridDownload, TmIcons.Download, onSelect = {}, enabled = false, blocked = s.downloadsNotSavable)
         DetailAction.SaveToDownloads ->
             DetailRow(action, s.gridSaveToDownloads, TmIcons.Download, withFree(s.gridSaveToDownloadsDetail), onSelect = onSelect)
         DetailAction.InDownloads -> DetailRow(action, s.gridInDownloads, TmIcons.Download, s.gridInDownloadsDetail, onSelect = onSelect)

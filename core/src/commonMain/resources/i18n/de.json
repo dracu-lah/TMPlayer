@@ -647,7 +647,6 @@
     "copy_group_lower": "Niedrigere Qualität",
     "copy_in_chats": "{count, plural, one {in # Chat} other {in # Chats}}",
     "copy_may_stutter": "Kann auf diesem {device, select, tv {Fernseher} computer {Computer} other {Handy}} ruckeln",
-    "copy_no_saving": "Speichern aus",
     "copy_on_device": "Auf diesem Gerät",
     "copy_other": "Qualität nicht angegeben",
     "copy_posted": "Gepostet am {date}",

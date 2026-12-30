@@ -647,7 +647,6 @@
     "copy_group_lower": "কম মান",
     "copy_in_chats": "{count, plural, one {#টি চ্যাটে} other {#টি চ্যাটে}}",
     "copy_may_stutter": "এই {device, select, tv {টিভিতে} computer {কম্পিউটারে} other {ফোনে}} আটকে আটকে চলতে পারে",
-    "copy_no_saving": "সেভ বন্ধ",
     "copy_on_device": "এই ডিভাইসে আছে",
     "copy_other": "কোয়ালিটি বলা নেই",
     "copy_posted": "{date} তারিখে পোস্ট",

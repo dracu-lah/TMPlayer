@@ -54,10 +54,20 @@ class DetailActionsTest {
     fun `a protected chat streams and nothing more`() {
         val restricted = phoneGrid.copy(canBeSaved = false, cached = true)
         val actions = DetailActions.of(restricted)
-        assertEquals(listOf(Play, MarkWatched), actions)
+        assertEquals(listOf(Play, MarkWatched, DetailAction.DownloadNotAllowed), actions)
         assertTrue(actions.none(DetailActions::keepsACopy))
         // Watching state still works there, with a saved position.
-        assertEquals(listOf(Resume, StartOver, MarkUnwatched), DetailActions.of(restricted.copy(resumeMs = 1, finished = true)))
+        assertEquals(listOf(Resume, StartOver, MarkUnwatched, DetailAction.DownloadNotAllowed), DetailActions.of(restricted.copy(resumeMs = 1, finished = true)))
+    }
+
+    @Test
+    fun `Download follows the version on the page`() {
+        // The page turns to the chosen copy, so the line is that copy's: greyed for one, live for another.
+        val copies = listOf(false, true, false).map { DetailActions.of(phoneGrid.copy(canBeSaved = it)) }
+        assertEquals(listOf(DetailAction.DownloadNotAllowed, Download, DetailAction.DownloadNotAllowed), copies.map { list -> list.single { it == Download || it == DetailAction.DownloadNotAllowed } })
+        // Kept or coming down already: that is what the page says, never the greyed button.
+        assertFalse(DetailAction.DownloadNotAllowed in DetailActions.of(phoneGrid.copy(canBeSaved = false, copyInDownloads = true)))
+        assertFalse(DetailAction.DownloadNotAllowed in DetailActions.of(phoneGrid.copy(canBeSaved = false, downloading = true)))
     }
 
     @Test
@@ -134,7 +144,7 @@ class DetailActionsTest {
 
     @Test
     fun `watch later sits beside the watched mark, restricted chats included`() {
-        assertEquals(listOf(Play, MarkWatched, AddWatchLater), DetailActions.of(DetailContext(canBeSaved = false, watchLater = false)))
+        assertEquals(listOf(Play, MarkWatched, AddWatchLater, DetailAction.DownloadNotAllowed), DetailActions.of(DetailContext(canBeSaved = false, watchLater = false)))
         val saved = DetailActions.of(phoneGrid.copy(watchLater = true))
         assertEquals(listOf(Play, MarkWatched, RemoveWatchLater, Download), saved.take(4))
         assertFalse(DetailActions.keepsACopy(AddWatchLater))
@@ -150,7 +160,7 @@ class DetailActionsTest {
     @Test
     fun `corrections come last, Fix this video after Not the same video, and none of them keeps a copy`() {
         val base = DetailContext(canBeSaved = false, canCorrect = true)
-        assertEquals(listOf(Play, MarkWatched, FixVideo), DetailActions.of(base))
+        assertEquals(listOf(Play, MarkWatched, DetailAction.DownloadNotAllowed, FixVideo), DetailActions.of(base))
         // One line whatever the match is: matched, turned down or never found.
         assertEquals(listOf(SplitCopy, FixVideo), DetailActions.of(base.copy(grouped = true, matched = true)).takeLast(2))
         assertEquals(listOf(JoinCopies, FixVideo), DetailActions.of(base.copy(separated = true, wrongMatch = true)).takeLast(2))
@@ -195,7 +205,7 @@ class DetailActionsTest {
 
     @Test
     fun `a named list sits under Watch later, for a restricted chat too, and only where the panel offers it`() {
-        assertEquals(listOf(Play, MarkWatched, AddWatchLater, DetailAction.AddToList), DetailActions.of(DetailContext(canBeSaved = false, watchLater = false, lists = true)))
+        assertEquals(listOf(Play, MarkWatched, AddWatchLater, DetailAction.AddToList, DetailAction.DownloadNotAllowed), DetailActions.of(DetailContext(canBeSaved = false, watchLater = false, lists = true)))
         assertFalse(DetailAction.AddToList in DetailActions.of(DetailContext(canBeSaved = true)))
         assertFalse(DetailActions.keepsACopy(DetailAction.AddToList))
     }
@@ -205,7 +215,7 @@ class DetailActionsTest {
         assertFalse(DetailAction.Report in DetailActions.of(phoneGrid))
         val actions = DetailActions.of(phoneGrid.copy(canReport = true, canCorrect = true))
         assertEquals(DetailAction.Report, actions.last())
-        assertEquals(listOf(Play, MarkWatched, DetailAction.Report), DetailActions.of(phoneGrid.copy(canBeSaved = false, canReport = true)))
+        assertEquals(listOf(Play, MarkWatched, DetailAction.DownloadNotAllowed, DetailAction.Report), DetailActions.of(phoneGrid.copy(canBeSaved = false, canReport = true)))
         assertFalse(DetailActions.keepsACopy(DetailAction.Report))
     }
 

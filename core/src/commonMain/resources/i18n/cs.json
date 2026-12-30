@@ -647,7 +647,6 @@
     "copy_group_lower": "Nižší kvalita",
     "copy_in_chats": "{count, plural, one {v # chatu} few {v # chatech} many {v # chatu} other {v # chatech}}",
     "copy_may_stutter": "Na {device, select, tv {této televizi} computer {tomto počítači} other {tomto telefonu}} může sekat",
-    "copy_no_saving": "Ukládání vypnuto",
     "copy_on_device": "V tomto zařízení",
     "copy_other": "Kvalita neuvedena",
     "copy_posted": "Zveřejněno {date}",

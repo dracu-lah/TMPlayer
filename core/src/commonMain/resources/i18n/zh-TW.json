@@ -647,7 +647,6 @@
     "copy_group_lower": "較低畫質",
     "copy_in_chats": "{count, plural, other {在 # 個聊天中}}",
     "copy_may_stutter": "在這台{device, select, tv {電視} computer {電腦} other {手機}}上可能會卡頓",
-    "copy_no_saving": "無法儲存",
     "copy_on_device": "在這台裝置上",
     "copy_other": "未標示畫質",
     "copy_posted": "發布於 {date}",

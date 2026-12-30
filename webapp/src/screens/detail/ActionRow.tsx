@@ -15,6 +15,8 @@ export interface RowAction {
     onClick?: (e: MouseEvent & { currentTarget: HTMLButtonElement }) => void
     href?: string
     popup?: boolean
+    /** Why it cannot be done: the button is greyed out, never runs `onClick`, and a press says these words. */
+    why?: string
 }
 
 // The steps a row takes until it fits; each keeps the ones before it.
@@ -41,6 +43,7 @@ export function ActionRow(props: {
 }): JSX.Element {
     let row!: HTMLDivElement
     let menu!: HTMLDialogElement
+    let whyNot!: HTMLDialogElement
     const [step, setStep] = createSignal(0)
     // An upright phone or tablet starts without words, as the apps' row does there.
     const first = () => {
@@ -74,7 +77,7 @@ export function ActionRow(props: {
     createEffect(on(() => [props.play, !!props.download, !!props.trailer, !!props.trailerComing], soon, { defer: true }))
     const dropped = () => [...(step() >= NO_LATER ? [props.watchLater] : []), ...(step() >= NO_WATCHED ? [props.watched] : [])]
     const lines = () => [...dropped(), ...props.more]
-    const round = (a: RowAction) => <Round icon={a.icon} label={a.label} on={a.on} onClick={a.onClick} href={a.href} popup={a.popup} />
+    const round = (a: RowAction) => <Round icon={a.icon} label={a.label} on={a.on} onClick={a.why ? () => !whyNot.open && whyNot.showModal() : a.onClick} href={a.href} popup={a.popup} why={a.why} />
     const pick = (a: RowAction, e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
         menu.close()
         a.onClick?.(e)
@@ -110,6 +113,13 @@ export function ActionRow(props: {
                 </For>
                 <div class="confirm-buttons">
                     <button class="link" type="button" onClick={() => menu.close()}>{t('common.cancel')}</button>
+                </div>
+            </dialog>
+            <dialog class="confirm" ref={whyNot} aria-labelledby="detail-why-title" aria-describedby="detail-why-text" onClick={(e) => e.target === whyNot && whyNot.close()}>
+                <h2 id="detail-why-title">{props.download?.label}</h2>
+                <p id="detail-why-text">{props.download?.why}</p>
+                <div class="confirm-buttons">
+                    <button class="link" type="button" onClick={() => whyNot.close()}>{t('common.close')}</button>
                 </div>
             </dialog>
         </>

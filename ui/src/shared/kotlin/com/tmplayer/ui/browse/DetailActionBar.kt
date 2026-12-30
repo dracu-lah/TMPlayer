@@ -77,6 +77,7 @@ internal fun actionBarModel(
 
 internal val DOWNLOAD_ACTIONS = setOf(
     DetailAction.Download,
+    DetailAction.DownloadNotAllowed,
     DetailAction.SaveToDownloads,
     DetailAction.InDownloads,
     DetailAction.ResumeDownload,
@@ -89,7 +90,7 @@ internal const val CANCEL_BESIDE = "cancel-download"
 internal fun slotOf(row: DetailRow): Any = when (row.action) {
     DetailAction.MarkWatched, DetailAction.MarkUnwatched -> DetailAction.MarkWatched
     DetailAction.AddWatchLater, DetailAction.RemoveWatchLater -> DetailAction.AddWatchLater
-    DetailAction.Download, DetailAction.SaveToDownloads, DetailAction.InDownloads,
+    DetailAction.Download, DetailAction.DownloadNotAllowed, DetailAction.SaveToDownloads, DetailAction.InDownloads,
     DetailAction.ResumeDownload, DetailAction.CancelDownload,
     -> DetailAction.Download
     DetailAction.Play -> row.label
@@ -182,6 +183,7 @@ internal fun OneActionRow(
                         detail = row.detail,
                         progress = row.progress,
                         enabled = row.enabled,
+                        blocked = row.blocked,
                         on = row.on,
                         caption = word,
                         toggles = togglesOn(row.action),
