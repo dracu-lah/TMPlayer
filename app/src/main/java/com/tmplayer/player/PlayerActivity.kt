@@ -4358,7 +4358,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onPan = ::panZoom,
                 offFit = { zoom.changed },
                 onResetZoom = { resetZoom() },
-                pullAllowed = { hasPictureInPicture() && pictureInPictureAllowed() },
+                pullAllowed = { pictureInPictureOffered() },
                 onPull = pull::drag,
                 onPullEnd = pull::release,
                 positionMs = { playing?.currentPosition ?: 0L },
@@ -10626,11 +10626,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** The overflow menu's and the row's picture in picture: straight into the corner. */
     private fun enterPictureInPictureNow() {
-        if (!hasPictureInPicture()) return
+        // Switched off for the app is asked of the system itself, so that the reason can be said.
+        if (!pictureInPictureOffered(allowed = true) || !hasPictureInPicture()) return
         val entered = runCatching { enterPictureInPictureMode(pictureInPictureParams()) }.getOrDefault(false)
         // Where the reason is known (switched off for the app; iOS: a file of mpv's) it is said, not dropped.
         if (!entered) pictureInPictureRefusal()?.let { showGestureFeedback(it) }
     }
+
+    private fun pictureInPictureOffered(allowed: Boolean = pictureInPictureAllowed()): Boolean =
+        PictureInPictureRules.offered(FormFactor.isTv(this), hasPictureInPicture(), allowed)
 
     /** iOS's AirPlay list for this video; for a file Apple's player does not play, the line that says why. */
     private fun showAirPlay() {
@@ -10789,7 +10793,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun decoderDetail() = if (decoderOffered()) decoderWords() else null
         override fun sideways() = sheetGoesSideways()
         override fun phoneEntries() = PlayerMenu.phoneEntries(
-            pictureInPicture = hasPictureInPicture(),
+            pictureInPicture = pictureInPictureOffered(),
             openInAnotherApp = savable == true,
             saveToDownloads = canSaveToDownloads(),
             markWatched = hasMessage(),
@@ -10825,7 +10829,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun zoomDetail(): String? =
             zoom.takeIf { it.changed }?.let { L.playerZoomKept(L.messages.formatter.scalePercent(it.percent)) }
         override fun tvEntries() = PlayerMenu.tvEntries(
-            pictureInPicture = hasPictureInPicture(),
+            pictureInPicture = pictureInPictureOffered(),
             saveToDownloads = canSaveToDownloads(),
             markWatched = hasMessage(),
             openInAnotherApp = savable == true,

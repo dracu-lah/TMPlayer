@@ -9,6 +9,13 @@ import android.os.Build
 object PictureInPictureRules {
 
     /**
+     * Whether picture in picture is offered at all: the menu line, the gesture and the way in.
+     * Never on a television, whatever features it reports; elsewhere where the device [has] it and
+     * it is [allowed] to this app.
+     */
+    fun offered(tv: Boolean, has: Boolean, allowed: Boolean): Boolean = !tv && has && allowed
+
+    /**
      * Android 12 and later: the value for `setAutoEnterEnabled`. Never on a television (Home there
      * means leaving the video), never with the setting off, and never over a pause, a sheet or
      * the lock.
