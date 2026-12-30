@@ -28,6 +28,9 @@ class WayOutSourceTest {
         "EnginePopover.kt" to "ChoicePopover(",
         // The kids lock's PIN pad, whose Cancel is its own.
         "Chats.kt" to "KidsPinPad(",
+        // The Chats tab's PIN pad, the app's and the desktop's: its Cancel is its own too.
+        "ChatsDoor.kt" to "onCancel = door::drop",
+        "ChatsTabDoor.kt" to "onCancel = state::dropChatsAsk",
         "FolderIconDialog.kt" to "HeroPill(s.commonDone, onDone",
         // A remote only: Back closes it, a Close button was taken out on purpose (AS-1).
         "TvAccountSheet.kt" to "onDismissRequest = close",
