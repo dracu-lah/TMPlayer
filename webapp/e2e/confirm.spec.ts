@@ -37,7 +37,7 @@ test('Clear history asks first (nothing in it asks nothing): focus on Cancel, Es
     await page.goto('/history/watched')
     await expect(page.locator('.card')).toHaveCount(1)
     await page.goto('/settings/library')
-    const row = page.getByRole('button', { name: /^Clear history/ })
+    const row = app(page).getByRole('button', { name: /^Clear history/ })
     await row.click()
     const ask = page.getByRole('dialog', { name: 'Clear history?' })
     await expect(ask).toBeVisible()
