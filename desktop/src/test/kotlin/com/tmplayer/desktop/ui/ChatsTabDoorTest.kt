@@ -33,6 +33,7 @@ import com.tmplayer.data.ChatsTab
 import com.tmplayer.data.ChatsUnlock
 import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.DownloadRunner
+import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.SettingsUnlock
 import com.tmplayer.data.UpdateScheduler
@@ -297,6 +298,54 @@ class ChatsTabDoorTest {
         shell.paletteOpen = true
         waitUntil(timeoutMillis = 10_000) { shell.destination == Destination.Home }
         assertFalse(ChatsUnlock.unlocked.value)
+    }
+
+    /** The Chats page on screen with its PIN given, in a window that runs the watch. */
+    private fun ComposeUiTest.onChatsUnlocked() {
+        asked(ChatsTab.Pin)
+        window()
+        shell.go(Destination.Chats)
+        shell.passChatsAsk()
+        waitUntil(timeoutMillis = 10_000) { shows("the chats") }
+    }
+
+    private fun ComposeUiTest.assertHomeAndNoList() {
+        waitUntil(timeoutMillis = 10_000) { shell.destination == Destination.Home }
+        waitForIdle()
+        assertFalse(ChatsUnlock.unlocked.value)
+        assertFalse(shell.chatsAsking)
+        assertFalse(shows("the chats"))
+    }
+
+    @Test
+    fun `a pasted Telegram link opens over Home once the Chats visit ends with it`() = runComposeUiTest {
+        onChatsUnlocked()
+        shell.clipboardText = { "https://t.me/sample_kitchen/5" }
+        val command = com.tmplayer.desktop.os.OsInfo.isMac
+        assertTrue(
+            shell.onKey(KeyEvent(key = Key.V, type = KeyEventType.KeyDown, isCtrlPressed = !command, isMetaPressed = command)),
+        )
+        assertTrue(shell.paletteOpen)
+        assertHomeAndNoList()
+        shell.paletteOpen = false
+        assertHomeAndNoList()
+    }
+
+    @Test
+    fun `Back from a video after the computer slept shows Home, not the list`() = runComposeUiTest {
+        onChatsUnlocked()
+        shell.openChat(chat)
+        shell.nowPlaying = PlayRequest(
+            MediaItem(chat.id, 1L, 1, "Sample clip", 1000L, 60, "video/mp4", 0, null, 0),
+            false,
+            chat.title,
+        )
+        waitForIdle()
+        com.tmplayer.desktop.os.lockWhenAway(com.tmplayer.desktop.os.PowerEvent.Sleep)
+        waitForIdle()
+        shell.closePlayer()
+        shell.closeChat()
+        assertHomeAndNoList()
     }
 
     @Test
