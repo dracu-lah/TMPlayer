@@ -27,6 +27,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tmplayer.ui.theme.Space
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.tmplayer.ui.components.GlideMark
 import com.tmplayer.ui.components.SettingIconChip
 import com.tmplayer.ui.components.glideSegmentColors
@@ -159,6 +163,27 @@ internal fun <T> SegmentedChoiceRow(
                 Text(detail, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             }
         }
+    }
+}
+
+/**
+ * Whether every one of [labels] stands whole in its third (or half) of a segmented row [rowWidth] wide:
+ * no word broken and nothing past [SegmentLabel]'s two lines. Where one does not, the caller shows
+ * radio rows instead. The check mark's room is counted for every cell, so picking another never
+ * changes which of the two is shown.
+ */
+@Composable
+internal fun segmentsFit(labels: List<String>, rowWidth: Dp): Boolean {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val capped = androidx.compose.ui.unit.Density(density.density, density.fontScale.coerceAtMost(1.5f))
+    val style = M3Theme.typography.labelLarge
+    val measurer = rememberTextMeasurer()
+    val check = if (segmentCheckFits()) SegmentedButtonDefaults.IconSize + Space.X2 else 0.dp
+    val cell = with(density) { ((rowWidth - Space.X4 * 2) / labels.size - Space.X3 * 2 - check).roundToPx() }
+    if (cell <= 0) return false
+    return labels.all { label ->
+        val words = label.split(' ').all { measurer.measure(it, style, softWrap = false, density = capped).size.width <= cell }
+        words && !measurer.measure(label, style, maxLines = 2, constraints = Constraints(maxWidth = cell), density = capped).hasVisualOverflow
     }
 }
 

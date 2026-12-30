@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
 import com.tmplayer.data.ChatsTab
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.components.ChoiceRow
@@ -49,7 +50,7 @@ fun ChatsTabRow(chosen: ChatsTab, onPick: (ChatsTab) -> Unit, modifier: Modifier
                 title = ChatsTabWords.name(tab),
                 detail = ChatsTabWords.detail(tab),
                 selected = on,
-                modifier = Modifier.fillMaxWidth().then(if (on && chosenFocus != null) Modifier.focusRequester(chosenFocus) else Modifier),
+                modifier = Modifier.fillMaxWidth().testTag("chats-tab-${tab.name}").then(if (on && chosenFocus != null) Modifier.focusRequester(chosenFocus) else Modifier),
                 onClick = { onPick(tab) },
             )
         }

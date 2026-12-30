@@ -2693,29 +2693,35 @@ fun SettingsScreen(
                                     scope.launch { settings.setChatsTab(tab) }
                                 }
                             }
-                            if (touch) {
-                                // The phone's other choices look like this: its radios stood out to the left of every row.
-                                SegmentedChoiceRow(
-                                    title = com.tmplayer.ui.lock.ChatsTabWords.title,
-                                    icon = TmIcons.Chats,
-                                    choices = com.tmplayer.data.ChatsTab.entries,
-                                    selected = appLock.chatsTab,
-                                    label = com.tmplayer.ui.lock.ChatsTabWords::name,
-                                    detail = com.tmplayer.ui.lock.ChatsTabWords.detail(appLock.chatsTab),
-                                    tag = { "chats-tab-${it.name}" },
-                                    switchTag = "chats-tab-switch",
-                                    onPick = pickTab,
-                                )
-                            } else {
-                                // A remote walks the three: tabs would pick, and ask for a PIN, as the arrows pass.
-                                Column(Modifier.seekable(com.tmplayer.ui.lock.ChatsTabWords.title)) {
-                                    Text(
-                                        com.tmplayer.ui.lock.ChatsTabWords.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = Tone.text,
-                                        modifier = Modifier.padding(top = 12.dp, start = 4.dp),
+                            // A phone shows the segments its other choices use, while all three names stand whole in them.
+                            androidx.compose.foundation.layout.BoxWithConstraints {
+                                if (touch && segmentsFit(com.tmplayer.data.ChatsTab.entries.map(com.tmplayer.ui.lock.ChatsTabWords::name), maxWidth)) {
+                                    SegmentedChoiceRow(
+                                        title = com.tmplayer.ui.lock.ChatsTabWords.title,
+                                        icon = TmIcons.Chats,
+                                        choices = com.tmplayer.data.ChatsTab.entries,
+                                        selected = appLock.chatsTab,
+                                        label = com.tmplayer.ui.lock.ChatsTabWords::name,
+                                        detail = com.tmplayer.ui.lock.ChatsTabWords.detail(appLock.chatsTab),
+                                        tag = { "chats-tab-${it.name}" },
+                                        switchTag = "chats-tab-switch",
+                                        onPick = pickTab,
                                     )
-                                    com.tmplayer.ui.lock.ChatsTabRow(chosen = appLock.chatsTab, onPick = pickTab)
+                                } else {
+                                    // A remote walks the three: tabs would pick, and ask for a PIN, as the arrows pass.
+                                    Column(Modifier.seekable(com.tmplayer.ui.lock.ChatsTabWords.title)) {
+                                        Text(
+                                            com.tmplayer.ui.lock.ChatsTabWords.title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = Tone.text,
+                                            modifier = Modifier.padding(top = 12.dp, start = if (touch) 16.dp else 4.dp),
+                                        )
+                                        com.tmplayer.ui.lock.ChatsTabRow(
+                                            chosen = appLock.chatsTab,
+                                            onPick = pickTab,
+                                            modifier = if (touch) Modifier.testTag("chats-tab-list") else Modifier,
+                                        )
+                                    }
                                 }
                             }
                         }
