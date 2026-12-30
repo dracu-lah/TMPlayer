@@ -236,6 +236,7 @@ object Backups {
         "skip_silence" to Kind.BOOL,
         "sponsor_reminders" to Kind.BOOL,
         "subtitle_bold" to Kind.BOOL,
+        "subtitle_replay" to Kind.BOOL,
         "subtitle_box" to Kind.BOOL,
         "subtitle_box_level" to Kind.TEXT,
         "subtitle_box_percent" to Kind.LONG,

@@ -482,6 +482,17 @@ class App : Application() {
                 delete = { LocalDownloads.deleteAnyKind(settings, it) },
             ).run()
         }
+        // A downloaded video brings its chat subtitle along, and takes it away when it is removed.
+        if (!safe) backgroundScope.launch {
+            val settings = SettingsStore(this@App)
+            com.tmplayer.data.DownloadSubtitles(
+                picks = com.tmplayer.online.FileSubtitlePicks(java.io.File(filesDir, "online/file-picks.json")),
+                records = { settings.downloadsNow() },
+                preferences = { settings.trackPreferencesNow() },
+                uiLanguage = { com.tmplayer.i18n.Translator.messages.tag },
+                online = { keys -> com.tmplayer.online.OnlineSubtitles.current?.picks?.recall(keys) != null },
+            ).follow(settings.downloadHistory)
+        }
         // Smart downloads (WP-83): the next episodes of the shows that asked, on a mark, a network
         // change or a switch; nothing by itself, and not in safe mode. Phone and tablet only for
         // now: a TV has no switch for it, so a phone's list restored there keeps nothing.

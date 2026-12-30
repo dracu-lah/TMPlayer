@@ -148,6 +148,12 @@ class FileSubtitlePicksTest {
     }
 
     @Test
+    fun aMicroDvdFileKeepsItsOwnExtension() {
+        picks.remember(listOf("msg:1:1"), "a.sub", source("a.sub", "{1}{50}Hola\n"))
+        assertEquals("sub", FileSubtitlePicks(stateFile).recall(listOf("msg:1:1"))!!.kept!!.extension)
+    }
+
+    @Test
     fun wipeRemovesTheStateAndTheCopiesByPath() {
         picks.remember(listOf("msg:1:1"), "a.srt", source())
         FileSubtitlePicks.wipe(stateFile)

@@ -496,17 +496,20 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private val subtitleFiles = SubtitleFiles(this, { player }, { showGestureFeedback(it) }).also { files ->
         // A file of the viewer's own, or one from the chat, replaces any online pick remembered for this video (HX25).
         files.onViewerChose = {
+            keepSubtitles()
             val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
             OnlineSubtitles.current?.forgetPick(keys)
             val _ = runCatching { filePicks.forget(keys) }
         }
         // A file from the device (the phone's picker or the television's browser) is remembered for this video.
         files.onFilePicked = { file, name -> rememberFilePick(file, name) }
+        // So is one picked from the chat: where it was posted, and a copy where saving is allowed.
+        files.onChatPicked = { copy, name, chat, message -> rememberChatPick(copy, name, com.tmplayer.online.FileSubtitlePicks.ChatFile(chat, message)) }
         // A growing translation is swapped in only when no scrub is under way (the swap rebuffers the video).
         files.isScrubbing = { controls?.isScrubbing == true || gestureScrubbing }
     }
 
-    /** The subtitle file the viewer loaded from the device for each video, kept on this device only (see [FileSubtitlePicks]). */
+    /** The subtitle file the viewer loaded from the device or the chat for each video, kept on this device only (see [FileSubtitlePicks]). */
     private val filePicks by lazy { com.tmplayer.online.FileSubtitlePicks(File(filesDir, "online/file-picks.json")) }
 
     /** The video's remembered subtitle file has been looked for: once per video. */
@@ -520,11 +523,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         lifecycleScope.launch(Dispatchers.IO) { val _ = runCatching { filePicks.remember(keys, name, file, mark) } }
     }
 
+    private fun rememberChatPick(copy: File?, name: String, chat: com.tmplayer.online.FileSubtitlePicks.ChatFile) {
+        val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+        if (keys.isEmpty()) return
+        val mark = filePicks.mark()
+        lifecycleScope.launch(Dispatchers.IO) { val _ = runCatching { filePicks.rememberChat(keys, name, chat, copy, mark) } }
+    }
+
     /**
-     * The subtitle file the viewer loaded from the device for this video before comes back by itself,
-     * as an online pick does (HX25), from its own copy. Not when an online pick is remembered too
-     * (choosing either forgets the other, so that is a stale state), and never a download or a
-     * network call: the copy is on the disk or there is nothing to do.
+     * The subtitle file the viewer loaded from the device or the chat for this video before comes back
+     * by itself, as an online pick does (HX25), from its own copy. Not when an online pick is remembered
+     * too (choosing either forgets the other, so that is a stale state). Only a chat file with no copy
+     * (the chat restricts saving) asks Telegram for it again.
      */
     private fun restoreRememberedFile(current: Tracks) {
         if (filePickChecked || current.groups.isEmpty() || player == null) return
@@ -536,12 +546,26 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 val pick = withContext(Dispatchers.IO) {
                     if (OnlineSubtitles.current?.picks?.recall(keys) != null) null else filePicks.recall(keys)
                 } ?: return@launch
-                // Only a file from this device is remembered here, and it always has its copy.
-                val kept = pick.kept ?: return@launch
                 if (isFinishing || isDestroyed || player == null) return@launch
+                // One a download brought, never picked: only where the viewer's subtitle settings ask for it.
+                if (pick.auto) {
+                    val playing = player?.currentTracks ?: return@launch
+                    val audio = tracksOfType(playing, C.TRACK_TYPE_AUDIO)
+                        .firstOrNull { (group, index) -> group.isTrackSelected(index) }
+                        ?.let { (group, index) -> group.getTrackFormat(index).language }
+                    val texts = tracksOfType(playing, C.TRACK_TYPE_TEXT).map { (group, index) -> group.getTrackFormat(index).language }
+                    if (!com.tmplayer.data.DownloadSubtitles.applies(trackPlan.subtitles, audio, texts, pick.name)) return@launch
+                }
                 suggestHandled = true
                 pickRestored = true
-                subtitleFiles.attachFile(kept, pick.name, fromDevice = true)
+                if (pick.chat == null) {
+                    pick.kept?.let { subtitleFiles.attachFile(it, pick.name, fromDevice = true) }
+                } else {
+                    chatSubtitleLoader.restore(pick, mediaFileName.ifBlank { mediaTitle }, mediaCaption, handover = savable != false) {
+                        !isFinishing && !isDestroyed && player != null && keys == com.tmplayer.online.SubtitlePicks.keysOf(currentItem()) &&
+                            withContext(Dispatchers.IO) { filePicks.recall(keys)?.chat == pick.chat }
+                    }
+                }
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -553,7 +577,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** A swipe scrub is under way (set by the gestures); see [SubtitleFiles.isScrubbing]. */
     @Volatile
     private var gestureScrubbing = false
-    private val chatSubtitleLoader = ChatSubtitleLoader(subtitleFiles)
+    private val chatSubtitleLoader = ChatSubtitleLoader(subtitleFiles, picks = { filePicks })
 
     /** The viewer's Downmix to stereo answer, or null for the device default. See [AudioDownmix.wanted]. */
     private var downmixChoice: Boolean? = null
@@ -908,6 +932,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         suggestChip?.hide()
         suggestAction = null
         suggestHandled = false
+        subtitleReplay.stop()
         pickRestored = false
         filePickChecked = false
         suggestMeteredOk = false
@@ -1984,6 +2009,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private var abLoop: AbLoop? = null
     private val loopHandler = android.os.Handler(Looper.getMainLooper())
+
+    /** Subtitles for a moment after a jump back, and the switch for it. */
+    private val subtitleReplay = SubtitleReplay(loopHandler) { playing }
+    private var subtitleReplayOn = false
     private val loopWatch = object : Runnable {
         override fun run() {
             val loop = abLoop?.takeIf { it.complete } ?: return
@@ -3290,6 +3319,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             tracks = runCatching { launch?.trackChoice(seriesKey) ?: settings.trackChoice(seriesKey) }.getOrDefault(TrackChoice())
             val trackPrefs = launch?.trackPreferences ?: runCatchingCancellable { settings.trackPreferencesNow() }.getOrDefault(TrackPreferences())
             trackPrefsNow = trackPrefs
+            subtitleReplayOn = launch?.subtitleReplay ?: runCatchingCancellable { settings.subtitleReplay.first() }.getOrDefault(false)
             trackPlan = TrackRules.plan(resumed, tracks, trackPrefs, Translator.messages.tag)
             resetSuggestions(trackPlan, trackPrefs)
             settingsSubtitlesPending = trackPlan.subtitleSource == TrackSource.Settings &&
@@ -4339,7 +4369,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onPan = ::panZoom,
                 offFit = { zoom.changed },
                 onResetZoom = { resetZoom() },
-                pullAllowed = { hasPictureInPicture() && pictureInPictureAllowed() },
+                pullAllowed = { pictureInPictureOffered() },
                 onPull = pull::drag,
                 onPullEnd = pull::release,
                 positionMs = { playing?.currentPosition ?: 0L },
@@ -5550,6 +5580,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         subtitleTwin?.setCues(cues)
         // A taller line than the row came up over may need the centre buttons higher.
         if (controlsUp && !FormFactor.isTv(this)) liftSubtitles()
+        // The small window sizes the text so these lines fit.
+        if (inPictureInPicture) applySubtitleStyle()
     }
 
     /** Fits the subtitles again after 3D changed, as the picture's next layout would. */
@@ -7522,7 +7554,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             .firstOrNull { (_, entry) -> entry.first.isTrackSelected(entry.second) }
             ?.let { (at, entry) -> at to entry.first.getTrackFormat(entry.second).language }
         val audio = place(C.TRACK_TYPE_AUDIO)
-        val text = place(C.TRACK_TYPE_TEXT)
+        val text = place(C.TRACK_TYPE_TEXT).takeUnless { subtitleReplay.showing }
         val anyText = tracksOfType(current, C.TRACK_TYPE_TEXT).isNotEmpty()
         return ResumeState(
             audioTrack = audio?.first,
@@ -7619,10 +7651,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
             ?.takeIf { it.isNotBlank() && it != C.LANGUAGE_UNDETERMINED }
 
-        val subtitlesOn = current.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
+        // Subtitles on for a moment after a jump back are not the viewer's choice.
+        val replaying = subtitleReplay.showing
+        val subtitlesOn = !replaying && current.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
         val updated = TrackChoice(
             audioLanguage = language(C.TRACK_TYPE_AUDIO) ?: tracks.audioLanguage,
-            textLanguage = language(C.TRACK_TYPE_TEXT) ?: tracks.textLanguage.takeIf { subtitlesOn },
+            textLanguage = language(C.TRACK_TYPE_TEXT).takeUnless { replaying } ?: tracks.textLanguage.takeIf { subtitlesOn || replaying },
             subtitlesOn = subtitlesOn,
         )
         if (updated == tracks) return
@@ -9149,8 +9183,49 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (refuseSeek()) return
         val exo = playing ?: return
         val duration = exo.duration
-        val target = (exo.currentPosition + deltaMs).coerceAtLeast(0)
-        exo.seekTo(if (duration > 0) target.coerceAtMost(duration - END_GUARD_MS) else target)
+        val from = exo.currentPosition
+        val target = (from + deltaMs).coerceAtLeast(0).let { if (duration > 0) it.coerceAtMost(duration - END_GUARD_MS) else it }
+        exo.seekTo(target)
+        replaySubtitles(from, target)
+    }
+
+    /** A jump of the skip keys: the subtitles come on for a moment, or the switch for that is offered. */
+    private fun replaySubtitles(fromMs: Long, toMs: Long) {
+        if (castUp()) return
+        val language = tracks.textLanguage ?: suggestLanguage
+        if (subtitleReplayOn) {
+            subtitleReplay.jumped(fromMs, toMs, language)
+        } else if (suggestChip?.isShown != true && subtitleReplay.offerDue(SystemClock.elapsedRealtime(), fromMs, toMs, language)) {
+            offerSubtitleReplay()
+        }
+    }
+
+    /** Said once on this device, on the offer chip, and gone by itself. */
+    private fun offerSubtitleReplay() {
+        lifecycleScope.launch {
+            val hints = runCatchingCancellable { settings.hintState.first() }.getOrNull() ?: return@launch
+            if (hints.hintsOff || hints.seen(com.tmplayer.data.HintIds.SUBTITLE_REPLAY) || suggestChip?.isShown == true) return@launch
+            val _ = runCatchingCancellable { settings.markHintSeen(com.tmplayer.data.HintIds.SUBTITLE_REPLAY) }.logFailure("PlayerActivity", "markHintSeen")
+            val turnOn: () -> Unit = {
+                subtitleReplayOn = true
+                suggestAction = null
+                suggestChip?.hide()
+                lifecycleScope.launch { val _ = runCatchingCancellable { settings.setSubtitleReplay(true) }.logFailure("PlayerActivity", "setSubtitleReplay") }
+            }
+            suggestAction = turnOn
+            suggestChip?.show(L.playerSubtitleReplayOffer, L.confirmTurnOn)
+            loopHandler.postDelayed({
+                if (suggestAction === turnOn) {
+                    suggestAction = null
+                    suggestChip?.hide()
+                }
+            }, SubtitleOfferChip.SHOW_MS)
+        }
+    }
+
+    /** The viewer chose subtitles while they were on for a moment: they stay, and count as chosen. */
+    private fun keepSubtitles() {
+        if (subtitleReplay.keep()) playing?.let { rememberTracks(it.currentTracks) }
     }
 
     /** The offsets now in force, for the track picker's timing lines. */
@@ -9309,9 +9384,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun applySubtitleStyle() {
         for (view in listOfNotNull(subtitleView, subtitleTwin)) {
-            view.setFractionalTextSize(subtitleTextFraction())
-            view.setBottomPaddingFraction(subtitleBottomFraction())
             view.setStyle(SubtitleLook.captionStyle(subtitleStyle, subtitleScriptFace))
+            if (inPictureInPicture) {
+                // The window's own size: the view's params lag it by one layout pass at most.
+                val root = findViewById<View>(R.id.player_root)
+                val height = view.layoutParams?.height?.takeIf { it > 0 } ?: root.height
+                SubtitlePip.apply(view, root.width, minOf(height, root.height), subtitleStyle, shownCues)
+            } else {
+                view.visibility = View.VISIBLE
+                view.setApplyEmbeddedFontSizes(true)
+                view.setFractionalTextSize(subtitleTextFraction())
+                view.setBottomPaddingFraction(subtitleBottomFraction())
+            }
         }
     }
 
@@ -9391,6 +9475,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     override fun onlineSubtitlePicked(hit: com.tmplayer.online.SubtitleHit, file: File) {
+        keepSubtitles()
         val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
         // The latest choice wins: an online pick ends a remembered file.
         val _ = runCatching { filePicks.forget(keys) }
@@ -9398,6 +9483,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     override fun subtitleChoiceMade(off: Boolean, external: Boolean) {
+        keepSubtitles()
         val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
         // Off or an embedded track ends a remembered file; another side file leaves it.
         if (!external) { val _ = runCatching { filePicks.forget(keys) } }
@@ -9443,6 +9529,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     override fun isSubtitleFromDevice(label: String?): Boolean = subtitleFiles.isFromDevice(label)
 
     fun showTrackPicker(trackType: Int) {
+        // The CC key while they are on for a moment keeps them on.
+        if (trackType == C.TRACK_TYPE_TEXT) keepSubtitles()
         TrackPickerFragment.show(supportFragmentManager, R.id.overlay_container, trackType)
     }
 
@@ -10549,11 +10637,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** The overflow menu's and the row's picture in picture: straight into the corner. */
     private fun enterPictureInPictureNow() {
-        if (!hasPictureInPicture()) return
+        // Switched off for the app is asked of the system itself, so that the reason can be said.
+        if (!pictureInPictureOffered(allowed = true) || !hasPictureInPicture()) return
         val entered = runCatching { enterPictureInPictureMode(pictureInPictureParams()) }.getOrDefault(false)
         // Where the reason is known (switched off for the app; iOS: a file of mpv's) it is said, not dropped.
         if (!entered) pictureInPictureRefusal()?.let { showGestureFeedback(it) }
     }
+
+    private fun pictureInPictureOffered(allowed: Boolean = pictureInPictureAllowed()): Boolean =
+        PictureInPictureRules.offered(FormFactor.isTv(this), hasPictureInPicture(), allowed)
 
     /** iOS's AirPlay list for this video; for a file Apple's player does not play, the line that says why. */
     private fun showAirPlay() {
@@ -10632,8 +10724,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             undoChip?.hide()
         }
         steadyRate()
-        subtitleView.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
-        subtitleTwin?.visibility = subtitleView.visibility
+        // The lines stay, at a size for the window (none under its smallest width), and down where the row had lifted them.
+        for (view in listOfNotNull(subtitleView, subtitleTwin)) {
+            view.animate().cancel()
+            view.translationY = 0f
+            view.alpha = 1f
+        }
+        applySubtitleStyle()
         downloadChip.visibility = View.GONE
         gestures?.controlsVisible = false
         // The corner window shows the whole picture; back at full size the zoom returns.
@@ -10707,7 +10804,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun decoderDetail() = if (decoderOffered()) decoderWords() else null
         override fun sideways() = sheetGoesSideways()
         override fun phoneEntries() = PlayerMenu.phoneEntries(
-            pictureInPicture = hasPictureInPicture(),
+            pictureInPicture = pictureInPictureOffered(),
             openInAnotherApp = savable == true,
             saveToDownloads = canSaveToDownloads(),
             markWatched = hasMessage(),
@@ -10743,7 +10840,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun zoomDetail(): String? =
             zoom.takeIf { it.changed }?.let { L.playerZoomKept(L.messages.formatter.scalePercent(it.percent)) }
         override fun tvEntries() = PlayerMenu.tvEntries(
-            pictureInPicture = hasPictureInPicture(),
+            pictureInPicture = pictureInPictureOffered(),
             saveToDownloads = canSaveToDownloads(),
             markWatched = hasMessage(),
             openInAnotherApp = savable == true,

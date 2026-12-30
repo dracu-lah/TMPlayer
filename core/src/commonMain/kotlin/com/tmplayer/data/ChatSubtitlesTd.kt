@@ -9,6 +9,7 @@ import dev.g000sha256.tdl.TdlResult
 import dev.g000sha256.tdl.dto.MessageDocument
 import dev.g000sha256.tdl.dto.MessageReplyToMessage
 import dev.g000sha256.tdl.dto.MessageTopicForum
+import dev.g000sha256.tdl.dto.MessageVideo
 import dev.g000sha256.tdl.dto.SearchMessagesFilterDocument
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,8 @@ data class ChatSubtitleVideo(
     val albumId: Long = 0,
     val replyToMessageId: Long = 0,
     val topicId: Int = 0,
+    val fileName: String = "",
+    val caption: String = "",
 )
 
 /** What one search of the chat's documents answered. */
@@ -258,6 +261,16 @@ class TdChatSubtitleCalls(private val td: TdlClient) : ChatSubtitleCalls {
             albumId = message.mediaAlbumId,
             replyToMessageId = replyOf(message, chatId),
             topicId = (message.topicId as? MessageTopicForum)?.forumTopicId ?: 0,
+            fileName = when (val content = message.content) {
+                is MessageVideo -> content.video.fileName.orEmpty()
+                is MessageDocument -> content.document.fileName.orEmpty()
+                else -> ""
+            },
+            caption = when (val content = message.content) {
+                is MessageVideo -> content.caption?.text.orEmpty()
+                is MessageDocument -> content.caption?.text.orEmpty()
+                else -> ""
+            },
         )
     }
 
