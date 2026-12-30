@@ -581,7 +581,7 @@ function Row(props: { row: HomeRow; index: number; selfId: number | null; folder
             </div>
             <AskGate.Provider value={asks}>
                 <Show when={props.row.loaded} fallback={<Strip continues={props.row.kind === 'continue' && form() !== 'tv'} />}>
-                    <ul class="strip" data-row={props.row.key} classList={{ continues: props.row.kind === 'continue' && form() !== 'tv' }} ref={arrows.ref} onScroll={arrows.edges}>
+                    <ul class="strip" data-strip={props.row.key} classList={{ continues: props.row.kind === 'continue' && form() !== 'tv' }} ref={arrows.ref} onScroll={arrows.edges}>
                         <For each={cardKeys()}>
                             {(key) => {
                                 let kept: CardData

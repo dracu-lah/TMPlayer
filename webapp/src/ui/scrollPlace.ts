@@ -4,7 +4,7 @@
 // once the page is tall enough again. A push starts at the top and drops the places ahead of it. Not
 // written as the page is left: the router draws the next page before it writes history, so the old
 // page is gone (and at the top) by then. The next page's own scroll events come after that write.
-// Sideways rows (`ul.strip[data-row]`) are kept the same way. Not on a TV: tv/focus.ts keeps its own.
+// Sideways rows (`ul.strip[data-strip]`) are kept the same way. Not on a TV: tv/focus.ts keeps its own.
 //
 // The rules live here without a page so `node --test` can run them; `installScrollPlace()` at the bottom
 // wires them to `history`, `popstate` and the frames.
@@ -80,11 +80,11 @@ const depthNow = (): number | null => {
 }
 const pathNow = () => location.pathname + location.search
 const onTv = () => document.documentElement.dataset.form === 'tv'
-const strips = () => document.querySelectorAll<HTMLElement>('ul.strip[data-row]')
+const strips = () => document.querySelectorAll<HTMLElement>('ul.strip[data-strip]')
 
 function here(): Place {
     const rows: Record<string, number> = {}
-    for (const s of strips()) if (s.scrollLeft) rows[s.dataset.row!] = s.scrollLeft
+    for (const s of strips()) if (s.scrollLeft) rows[s.dataset.strip!] = s.scrollLeft
     let anchor: Place['anchor'] = null
     for (const a of document.querySelectorAll('.vgrid a[href]')) {
         const top = a.getBoundingClientRect().top
@@ -151,10 +151,10 @@ export function installScrollPlace() {
             // Nothing is put on the page being left, however tall it is.
             if (drawing && waited < WAIT_MS) return void (frame = requestAnimationFrame(step))
             for (const s of strips()) {
-                const x = rows.get(s.dataset.row!)
+                const x = rows.get(s.dataset.strip!)
                 if (x === undefined || (Math.abs(x) > s.scrollWidth - s.clientWidth + 1 && waited < WAIT_MS)) continue
                 s.scrollTo({ left: x, behavior: 'instant' })
-                rows.delete(s.dataset.row!)
+                rows.delete(s.dataset.strip!)
             }
             if (!scrolled && ready(place.y, document.documentElement.scrollHeight, window.innerHeight, waited)) {
                 window.scrollTo({ top: place.y, behavior: 'instant' })

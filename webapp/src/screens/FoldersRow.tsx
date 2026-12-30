@@ -91,7 +91,7 @@ function TileRow(props: { id: string; title: string; count: number; menu: () => 
                 <h2 class="row-title" id={props.id} dir="auto">{props.title}</h2>
                 <arrows.Arrows when />
             </div>
-            <ul class="strip folder-strip" data-row={props.id} ref={(el) => arrows.ref((list = el))} onScroll={arrows.edges}>
+            <ul class="strip folder-strip" data-strip={props.id} ref={(el) => arrows.ref((list = el))} onScroll={arrows.edges}>
                 {props.children}
             </ul>
         </section>

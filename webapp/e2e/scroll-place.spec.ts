@@ -91,7 +91,7 @@ test('a sideways row on Home comes back where it was left', async ({ page, conte
     await fakeCase(context, 'manyrecent')
     await noSizeFloor(page)
     await page.goto('/')
-    const row = page.locator('ul.strip[data-row="recent"]')
+    const row = page.locator('ul.strip[data-strip="recent"]')
     await expect(row.locator('a').first()).toBeVisible({ timeout: 15_000 })
     await row.scrollIntoViewIfNeeded()
     const left = await row.evaluate((el) => {
@@ -100,7 +100,9 @@ test('a sideways row on Home comes back where it was left', async ({ page, conte
         return Math.round(el.scrollLeft)
     })
     expect(left).toBeGreaterThan(100)
-    await openShown(page, 'ul.strip[data-row="recent"] a[href^="/video/"]')
+    // The place is written by the row's scroll event, which comes a frame later.
+    await page.waitForTimeout(150)
+    await openShown(page, 'ul.strip[data-strip="recent"] a[href^="/video/"]')
     await expect(page).toHaveURL(/\/video\//)
     await page.goBack()
     // The row's snap may settle a card's edge.

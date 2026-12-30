@@ -83,11 +83,11 @@ test.describe('a chat says its name at once', () => {
     const pill = (page: Page) => page.locator('.page-bar .title-pill')
 
     test('from the Chats list, before the videos are in', async ({ page, context }) => {
-        await fakeCase(context)
+        // Set from the start: the fake reads it once, when its worker starts.
+        await fakeCase(context, 'slow')
         await noSizeFloor(page)
         await page.goto('/chats')
         await expect(page.locator('main a[href="/chat/-1001"]').first()).toBeVisible()
-        await fakeCase(context, 'slow')
         await page.locator('main a[href="/chat/-1001"]').first().click()
         await expect(pill(page)).toContainText('Test Clips', { timeout: 300 })
         await expect(page.locator('.chat-waiting')).toBeVisible()
