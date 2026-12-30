@@ -67,11 +67,13 @@ fun FloatingWindow(
     dim: Boolean = true,
     menu: Boolean = false,
     owner: Origin? = null,
+    /** True while something typed would be lost: a press beside the panel is passed over. */
+    keepOnOutsidePress: Boolean = false,
     content: @Composable BoxWithConstraintsScope.() -> Unit,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = !immersive),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = !immersive, dismissOnClickOutside = !keepOnOutsidePress),
     ) {
         val view = LocalView.current
         val window = (view.parent as? DialogWindowProvider)?.window

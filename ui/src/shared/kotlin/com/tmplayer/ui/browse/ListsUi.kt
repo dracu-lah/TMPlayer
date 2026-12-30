@@ -244,6 +244,7 @@ fun ListNameDialog(title: String, initial: String, confirm: String, onSave: (Str
     val save = { clean?.let(onSave) ?: Unit }
     TmAlertDialog(
         onDismissRequest = onDismiss,
+        keepOnOutsidePress = text != initial,
         title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column {

@@ -353,4 +353,37 @@ class FixVideoSheetTest {
         for (y in 0 until bitmap.height step 4) for (x in 0 until bitmap.width step 4) colours += bitmap.getPixel(x, y)
         assertTrue("$name has ${colours.size} colours", colours.size > 20)
     }
+
+    /** A tap on the dimmed page, far outside the panel. */
+    private fun tapBeside() {
+        rule.runOnUiThread {
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            val at = android.os.SystemClock.uptimeMillis()
+            listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP).forEach { action ->
+                val event = android.view.MotionEvent.obtain(at, at, action, -200f, -200f, 0)
+                dialog.onTouchEvent(event)
+                event.recycle()
+            }
+        }
+        idle()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w800dp-h1280dp-port-xhdpi")
+    fun `a tap beside a sheet nothing was changed in closes it`() {
+        show(null, tv = false)
+        tapBeside()
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w800dp-h1280dp-port-xhdpi")
+    fun `a tap beside a sheet with a typed name is passed over`() {
+        show(null, tv = false)
+        rule.runOnUiThread { state.fix = state.fix.withName("Night Train") }
+        idle()
+        tapBeside()
+        assertEquals(0, dismissed)
+    }
 }
+

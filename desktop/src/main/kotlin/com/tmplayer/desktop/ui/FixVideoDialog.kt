@@ -94,6 +94,7 @@ internal fun FixVideoDialog(state: FixVideoState, onSave: () -> Unit, onDismiss:
     }
     TmAlertDialog(
         onDismissRequest = onDismiss,
+        keepOnOutsidePress = state.fix.changed,
         title = { Text(s.fixTitle) },
         text = {
             Column(

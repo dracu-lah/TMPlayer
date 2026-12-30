@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.AlertDialog
@@ -44,6 +45,8 @@ fun TmAlertDialog(
      * the remote on the one it recommends itself (the sync question, HX96).
      */
     textTakesFocus: Boolean = false,
+    /** True while something typed would be lost: a press beside the window is passed over. */
+    keepOnOutsidePress: Boolean = false,
 ) {
     // A computer driven by a remote (the desktop's big-screen mode): the dialog takes the remote
     // as it opens, on the button that changes nothing (else the only one), and its arrows walk
@@ -61,6 +64,7 @@ fun TmAlertDialog(
     }
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        properties = DialogProperties(dismissOnClickOutside = !keepOnOutsidePress),
         // Both in the one slot, so they are one height on one line, or stacked at full width together.
         confirmButton = {
             PromptButtons {

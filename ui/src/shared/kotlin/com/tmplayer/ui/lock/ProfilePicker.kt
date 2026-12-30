@@ -578,6 +578,8 @@ fun ProfilePanel(
     extra: (@Composable () -> Unit)? = null,
     /** False when something in [extra] takes the focus as the panel opens (a field). */
     focusFirst: Boolean = true,
+    /** True while something typed would be lost: a tap beside the panel is passed over. */
+    keepOnOutsidePress: Boolean = false,
 ) {
     BackHandler(onBack = onDismiss)
     val first = remember { FocusRequester() }
@@ -591,7 +593,7 @@ fun ProfilePanel(
             .fadeInOnce()
             .background(Tone.background.copy(alpha = 0.94f))
             // A tap outside closes it. Not a clickable: that would be a focus stop for the remote.
-            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+            .pointerInput(keepOnOutsidePress) { detectTapGestures { if (!keepOnOutsidePress) onDismiss() } },
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -703,6 +705,7 @@ fun RenameProfile(current: String, onSave: (String) -> Unit, onDismiss: () -> Un
             PanelAction(s.commonCancel, onDismiss),
         ),
         onDismiss = onDismiss,
+        keepOnOutsidePress = text != current,
         extra = {
             val typing = rememberTvFieldState()
             OutlinedTextField(
