@@ -26,6 +26,7 @@ class ChatSubtitleLoader(
     private val finder: ChatSubtitleFinder = ChatSubtitleFinder.shared,
     private val calls: ChatSubtitleCalls = LiveChatSubtitleCalls,
     private val kids: suspend () -> Set<Long>? = { ChatGate.awaitReady() },
+    private val picks: () -> FileSubtitlePicks? = { null },
 ) {
 
     /**
@@ -41,10 +42,11 @@ class ChatSubtitleLoader(
 
     private suspend fun putBack(pick: FileSubtitlePicks.Pick, video: String, caption: String, handover: Boolean, stillWanted: suspend () -> Boolean) {
         val chat = pick.chat ?: return
+        val write = writer()
         if (!KidsLock.allows(kids(), chat.chatId)) return
         val kept = pick.kept
         if (kept != null) {
-            if (stillWanted()) files.attachFile(kept, ChatSubtitleLoad.label(pick.name))
+            if (stillWanted()) write { files.attachFile(kept, ChatSubtitleLoad.label(pick.name)) }
             return
         }
         val hit = ChatSubtitleLoad.again(calls, chat, kids) ?: return
@@ -52,7 +54,7 @@ class ChatSubtitleLoader(
         val loaded = withContext(Dispatchers.IO) { ChatSubtitleLoad.load(calls, chat.chatId, hit, video, caption, java.util.Locale.getDefault().language) }
         if (loaded !is ChatSubtitleLoaded.Ready) return
         withContext(Dispatchers.Main) {
-            if (stillWanted()) { val _ = files.attachChat(loaded, chat.chatId, hit, handover && hit.doc.canBeSaved, chosen = false) }
+            if (stillWanted()) write { val _ = files.attachChat(loaded, chat.chatId, hit, handover && hit.doc.canBeSaved, chosen = false) }
         }
     }
 
@@ -65,6 +67,7 @@ class ChatSubtitleLoader(
      * that is gone makes the finder forget this video, so the next open lists what is still there.
      */
     suspend fun attach(chatId: Long, messageId: Long, hit: ChatSubtitles.Hit, video: String, caption: String, handover: Boolean): String? {
+        val write = writer()
         val loaded = ChatSubtitleLoad.load(calls, chatId, hit, video, caption, java.util.Locale.getDefault().language)
         return when (loaded) {
             is ChatSubtitleLoaded.Refused -> {
@@ -72,9 +75,19 @@ class ChatSubtitleLoader(
                 loaded.reason
             }
             is ChatSubtitleLoaded.Ready -> withContext(Dispatchers.Main) {
-                if (files.attachChat(loaded, chatId, hit, handover && hit.doc.canBeSaved)) null else L.tracksFileUnreadable(loaded.label)
+                var written = true
+                // Signed out while it was fetched: nothing of that account is written, and nothing is said.
+                write { written = files.attachChat(loaded, chatId, hit, handover && hit.doc.canBeSaved) }
+                if (written) null else L.tracksFileUnreadable(loaded.label)
             }
         }
+    }
+
+    /** Runs a write unless a sign out wiped the picks after this was asked for, which holds the wipe off meanwhile. */
+    private fun writer(): (() -> Unit) -> Unit {
+        val store = picks() ?: return { block -> block() }
+        val mark = store.mark()
+        return { block -> val _ = store.unlessWiped(mark, block) }
     }
 
     companion object {

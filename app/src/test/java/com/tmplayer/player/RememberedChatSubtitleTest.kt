@@ -30,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.createTempDirectory
 
 /** A subtitle picked from the chat comes back with the video, offline from its copy, else fetched again. */
 @RunWith(RobolectricTestRunner::class)
@@ -51,13 +52,17 @@ class RememberedChatSubtitleTest {
     private class Calls(private val doc: ChatSubtitles.Doc?, private val bytes: ByteArray) : ChatSubtitleCalls {
         var asked = 0
         var never = false
+        var whileFetching: () -> Unit = {}
         override suspend fun video(chatId: Long, messageId: Long): ChatSubtitleVideo? = null
         override suspend fun documents(chatId: Long, topicId: Int, fromMessageId: Long, offset: Int, limit: Int): ChatSubtitleDocs {
             asked++
             if (never) awaitCancellation()
             return doc?.let { ChatSubtitleDocs.Found(listOf(it)) } ?: ChatSubtitleDocs.Failed("offline")
         }
-        override suspend fun fetch(chatId: Long, doc: ChatSubtitles.Doc, maxBytes: Long): ChatSubtitleFetch = ChatSubtitleFetch.Bytes(bytes)
+        override suspend fun fetch(chatId: Long, doc: ChatSubtitles.Doc, maxBytes: Long): ChatSubtitleFetch {
+            whileFetching()
+            return ChatSubtitleFetch.Bytes(bytes)
+        }
     }
 
     private val posted = ChatSubtitles.Doc(messageId = 77L, fileId = 3, fileName = "Night Sky.es.srt", size = 40, canBeSaved = false)
@@ -81,6 +86,27 @@ class RememberedChatSubtitleTest {
         }
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue("restore did not end", job.isCompleted)
+    }
+
+    @Test
+    fun aSignOutDuringAFetchWritesAndOffersNothing() {
+        val dir = createTempDirectory("picks").toFile()
+        val state = File(dir, "file-picks.json")
+        val picks = FileSubtitlePicks(state)
+        val folder = File(controller.get().cacheDir, "subtitles").apply { deleteRecursively() }
+        val calls = Calls(posted, srt.toByteArray()).apply { whileFetching = { FileSubtitlePicks.wipe(state) } }
+        val loader = ChatSubtitleLoader(files, calls = calls, kids = { null }, picks = { picks })
+        val hit = ChatSubtitles.Hit(posted, ChatSubtitles.Relation.Name, ChatSubtitles.NameMatch.Exact, "es", false, false, false)
+        var chosen = false
+        files.onChatPicked = { _, _, _, _ -> chosen = true }
+        await(CoroutineScope(Dispatchers.Main).launch { loader.restore(pick(null), "Night Sky.mkv", "", handover = true) { true } })
+        var said: String? = "unset"
+        await(CoroutineScope(Dispatchers.Main).launch { said = loader.attach(5L, 1L, hit, "Night Sky.mkv", "", handover = true) })
+        assertNull(said)
+        assertEquals(false, chosen)
+        assertEquals(emptyList<String>(), labels())
+        assertTrue(folder.listFiles().isNullOrEmpty())
+        dir.deleteRecursively()
     }
 
     @Test

@@ -568,7 +568,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** A swipe scrub is under way (set by the gestures); see [SubtitleFiles.isScrubbing]. */
     @Volatile
     private var gestureScrubbing = false
-    private val chatSubtitleLoader = ChatSubtitleLoader(subtitleFiles)
+    private val chatSubtitleLoader = ChatSubtitleLoader(subtitleFiles, picks = { filePicks })
 
     /** The viewer's Downmix to stereo answer, or null for the device default. See [AudioDownmix.wanted]. */
     private var downmixChoice: Boolean? = null
