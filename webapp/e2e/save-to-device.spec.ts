@@ -57,8 +57,11 @@ test.describe('with room', () => {
         await menuOf(page, page.locator('.card').first())
         await expect(page.locator('dialog.card-menu[open]').getByRole('button', { name: /Save to device/ })).toHaveCount(0)
         await page.keyboard.press('Escape')
+        await expect(page.getByText('so it plays here only')).toHaveCount(0)
         await page.locator('.card').first().click()
         await expect(page).toHaveURL(/\/video\//)
+        // No line on the page says it too: the greyed Download does, on a press.
+        await expect(page.getByText('so it plays here only')).toHaveCount(0)
         // The page shows it greyed out: a press says why and saves nothing, a second one does not stack.
         const save = page.getByRole('button', { name: 'Save to device' })
         const why = 'This chat does not allow saving its videos. You can still watch it here.'

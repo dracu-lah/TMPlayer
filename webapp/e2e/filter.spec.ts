@@ -61,7 +61,8 @@ test('filters by what a video is combine; a video that states no length is kept 
     // that state no length stay, after them, with a note.
     await expect(page.locator('.card').first()).toContainText('Transport Clip')
     await expect(page.locator('.card').nth(1)).toContainText('Native Clip')
-    await expect(page.getByText(/of them have no stated length or size/)).toBeVisible()
+    // Nothing is hidden, so there is no line about them: nobody can act on it.
+    await expect(page.getByText(/of them have no stated length or size|hidden by your filter/)).toHaveCount(0)
     await shot(page, 'unknown', info)
     // HDR is only known from a name that says it: none here does, so everything is hidden and the label names both filters.
     await openMenu(page)

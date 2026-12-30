@@ -464,9 +464,6 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                 <Show when={props.info}>
                     <CopyRepair item={item} grouped={(props.info?.copies.length ?? 0) > 1} />
                 </Show>
-                <Show when={props.info?.protected || !item.canBeSaved}>
-                    <p class="notice muted small">{t('detail.protected')}</p>
-                </Show>
                 <Show when={overview()}>
                     <section class="detail-overview">
                         <p class="detail-synopsis" dir="auto" classList={{ open: more() }} ref={synopsis}>{overview()}</p>

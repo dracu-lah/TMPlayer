@@ -584,9 +584,6 @@ export function Chat() {
                     <button class="link" type="button" onClick={() => run(page() ? 'refresh' : 'open')}>{t('common.try_again')}</button>
                 </div>
             </Show>
-            <Show when={page()?.protected}>
-                <p class="notice muted small">{t('detail.protected')}</p>
-            </Show>
             <Show when={page()?.selfDestructing}>
                 <p class="notice muted small">{t('grid.self_destructing_hidden', { count: page()!.selfDestructing })}</p>
             </Show>
@@ -601,17 +598,12 @@ export function Chat() {
                 </div>
             </Show>
             {/* The chat's filters in force (U6): what they hide, with Show them, Keep looking and Clear filter; every video hidden gets the empty state in the grid's place. */}
-            <Show when={state() === 'shown-all' || state() === 'hides-some' || ((page()?.unknown ?? 0) > 0 && state() === 'on')}>
+            <Show when={state() === 'shown-all' || state() === 'hides-some'}>
                 <div class="filter-note" role="status">
                     <p class="muted">
                         {state() === 'shown-all'
                             ? t('grid.filter_paused')
-                            : [
-                                  (page()?.hiddenByFilter ?? 0) > 0 ? t('grid.filter_hidden', { count: page()!.hiddenByFilter }) : '',
-                                  (page()?.unknown ?? 0) > 0 ? t('grid.filter_unknown', { count: page()!.unknown }) : '',
-                              ]
-                                  .filter(Boolean)
-                                  .join('. ')}
+                            : t('grid.filter_hidden', { count: page()?.hiddenByFilter ?? 0 })}
                     </p>
                     <Show when={state() === 'shown-all'}>
                         <button class="outline-button" type="button" onClick={() => (setFilterPaused(false), setAutoPages(0))}>{t('grid.filter_again')}</button>

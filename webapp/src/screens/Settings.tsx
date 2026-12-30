@@ -122,7 +122,6 @@ function Pages() {
                             <VersionMark />
                             {t('nav.settings')}
                         </h1>
-                        <p class="muted">{t('settings.saves_as_you_go')}</p>
                     </header>
                     <div class="set-panes">
                         <PageList selected={shown()?.id ?? null} />

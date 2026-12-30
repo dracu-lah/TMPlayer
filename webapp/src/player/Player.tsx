@@ -716,7 +716,7 @@ export function Player(props: {
         if (key === source().key) return
         const copy = copies.find((c) => c.key === key)
         const src: Source = copy ? { key: copy.key, size: copy.size, duration: item.duration, height: copy.height } : original()
-        setNotice(t('player.quality_switched', { quality: qualityLabel(src.height) }))
+        setNotice('')
         reload(src)
     }
     const qualityLabel = (height: number) => (height ? t('detail.telegram_quality', { quality: `${height}p` }) : t('web.quality_original'))
@@ -1032,6 +1032,7 @@ export function Player(props: {
                             onControls,
                             chapters,
                             loaded,
+                            noticed: () => !!notice() && !blocked(),
                             watched,
                             markWatched: (on) => {
                                 markedWatched = on
