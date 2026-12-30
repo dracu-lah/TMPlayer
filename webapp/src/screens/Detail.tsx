@@ -178,14 +178,13 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
         return m ? { season: Number(m[1]), episode: Number(m[2]) } : null
     }
     const extras = createMemo(() => withAnimeGuide(meta.latest?.extras ?? null, animeGuide(), episodeAt()))
-    // The poster stands behind a show's page, the title's wide picture behind a film's, as the apps
-    // draw them. Which one is known from the poster answer alone, asked at once and past the cards'
-    // queue: until it is in, the page shows the video's own frame, never a poster that a film's wide
-    // picture then replaces. The wide picture comes light first (w300), then whole (w780).
+    // The title's wide picture stands behind its page, a film's or a show's; the poster only for a
+    // title that has none. Which one is known from the poster answer alone, asked at once and past
+    // the cards' queue: until it is in, the page shows the video's own frame, never a poster that a
+    // wide picture then replaces. The wide picture comes light first (w300), then whole (w780).
     const [kind, setKind] = createSignal<'film' | 'show' | null | undefined>(undefined)
     // The answer could not be had (no key, offline): not "nothing found", so no line says so.
     const [failed, setFailed] = createSignal(false)
-    const film = () => kind() === 'film'
     // An effect, not a mount: choosing another title ('Choose the right poster') asks again at once.
     let asked = false
     createEffect(() => {
@@ -209,7 +208,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                 if (!live) return
                 const k = f.match ? (f.kind ?? null) : null
                 setKind(k)
-                if (k === 'film' && f.backdrop) stop = loadBackdropLightFirst(ask, (u) => live && setBackdrop(u))
+                if (k && f.backdrop) stop = loadBackdropLightFirst(ask, (u) => live && setBackdrop(u))
                 else if (f.poster) loadPoster(ask, 'w342', { priority: true }).then((u) => live && u && setPoster(u), () => {})
             },
             () => live && (setFailed(true), setKind(null)),
@@ -276,9 +275,9 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
     const provider = () => (found()?.source === 'anilist' ? 'AniList' : 'TMDB')
     const tmdbOverview = () => extras()?.episode?.overview || found()?.overview || ''
     const overview = () => tmdbOverview() || props.info?.overview || ''
-    // What stands behind the words: a film's wide picture, else a show's poster (whole, over a soft
+    // What stands behind the words: the title's wide picture, else its poster (whole, over a soft
     // copy of itself, never Telegram's thumbnail blown up behind it), else the video's own frame.
-    const shown = () => (own() ? 'own' : film() && backdrop() ? 'backdrop' : poster() ? 'poster' : art() ? 'frame' : null)
+    const shown = () => (own() ? 'own' : backdrop() ? 'backdrop' : poster() ? 'poster' : art() ? 'frame' : null)
     createEffect(() => (overview(), more(), queueMicrotask(() => !more() && measure())))
     const genres = () => [(extras()?.genres ?? []).join(', '), extras()?.certification ?? ''].filter(Boolean).join(dot)
     // The facts line: year, length, quality, size and the chat, with a dot between (the apps' FactLine).

@@ -569,8 +569,10 @@ export function Chat() {
                         {() => (
                             <li>
                                 <div class="card-art" />
-                                <div class="card-name">&nbsp;</div>
-                                <div class="card-facts">&nbsp;</div>
+                                <div class="card-words">
+                                    <div class="card-name">&nbsp;</div>
+                                    <div class="card-facts">&nbsp;</div>
+                                </div>
                             </li>
                         )}
                     </Index>

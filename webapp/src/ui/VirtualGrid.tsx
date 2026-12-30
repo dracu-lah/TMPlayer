@@ -28,6 +28,8 @@ export function VirtualGrid<T>(props: {
     onEnd?: () => void
     /** An item that takes a row of its own across every column (a sponsored message). */
     wide?: (item: T) => boolean
+    /** Told how many columns the list has, at the start and when its width changes it. */
+    onColumns?: (cols: number) => void
 }) {
     let el!: HTMLDivElement
     const [width, setWidth] = createSignal(0)
@@ -56,6 +58,7 @@ export function VirtualGrid<T>(props: {
         { equals: (a, b) => a.length === b.length && a.every((r, i) => r[0] === b[i][0] && r[1] === b[i][1]) },
     )
     const rows = () => ranges().length
+    createEffect(() => props.onColumns?.(layout().cols))
     const measureTop = () => setTop(el.getBoundingClientRect().top + window.scrollY)
     onMount(() => {
         setWidth(el.clientWidth)

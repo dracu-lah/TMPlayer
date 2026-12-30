@@ -5,22 +5,6 @@ import { loadThumb } from './thumbs'
 import type { SponsoredItem, SponsoredReport } from '../tg/types'
 
 /**
- * Telegram's spacing for sponsored messages (the apps' placeSponsored): one after every
- * `between` cards, each message once; zero means one after all of them.
- */
-export function placeSponsored<T>(cards: T[], ads: SponsoredItem[], between: number): (T | SponsoredItem)[] {
-    if (!ads.length) return cards
-    if (between <= 0) return [...cards, ads[0]]
-    const out: (T | SponsoredItem)[] = []
-    let next = 0
-    cards.forEach((card, i) => {
-        out.push(card)
-        if ((i + 1) % between === 0 && next < ads.length) out.push(ads[next++])
-    })
-    return out
-}
-
-/**
  * A sponsored message among a channel's cards, as the apps draw it: an amber edge so it is never
  * taken for a video, its picture, label, title, text and the sponsor's details, its button and
  * Report. Counted as viewed once its text is wholly on screen; a press is told to Telegram as the
