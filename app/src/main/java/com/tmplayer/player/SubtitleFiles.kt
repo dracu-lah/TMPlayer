@@ -173,14 +173,27 @@ class SubtitleFiles(
 
     /** A subtitle already on the disk as UTF-8, such as one downloaded from online, loaded as is. */
     fun attachFile(file: File, label: String, fromDevice: Boolean = false) {
-        val mime = ExternalSubtitle.mimeTypeOf(ExternalSubtitle.extensionOf(file.name))
-        if (mime == null) {
+        // A MicroDVD copy, which a download keeps by its own name, is rewritten as SubRip first.
+        val playable = if (ExternalSubtitle.extensionOf(file.name) == "sub") asSubRip(file) else file
+        val mime = playable?.let { ExternalSubtitle.mimeTypeOf(ExternalSubtitle.extensionOf(it.name)) }
+        if (playable == null || mime == null) {
             say(L.onlineNoticeUnreadable)
             return
         }
         if (fromDevice) this.fromDevice += label
-        attach(Copy.Done(file, mime), label)
+        attach(Copy.Done(playable, mime), label)
     }
+
+    /** [file], MicroDVD text, as SubRip under the cache, timed by the video's frame rate; null when it is neither. */
+    private fun asSubRip(file: File): File? = runCatching {
+        val text = file.readText()
+        if (!ExternalSubtitle.isMicroDvd(text)) return@runCatching null
+        val folder = File(activity.cacheDir, "subtitles").apply { mkdirs() }
+        File(folder, "${file.nameWithoutExtension}.srt").apply { writeText(ExternalSubtitle.microDvdToSrt(text, videoFps())) }
+    }.getOrNull()
+
+    private fun videoFps(): Double =
+        player()?.videoFormat?.frameRate?.let { FrameRates.plausible(it).toDouble() }?.takeIf { it > 0 } ?: ExternalSubtitle.DEFAULT_FPS
 
     /**
      * A subtitle that grows (SubMaker's translation): the file loaded under [label] before is
@@ -260,8 +273,7 @@ class SubtitleFiles(
         var extension = loaded.extension
         var text = loaded.text
         if (extension == "sub") {
-            val fps = player()?.videoFormat?.frameRate?.let { FrameRates.plausible(it).toDouble() }?.takeIf { it > 0 } ?: ExternalSubtitle.DEFAULT_FPS
-            text = ExternalSubtitle.microDvdToSrt(text, fps)
+            text = ExternalSubtitle.microDvdToSrt(text, videoFps())
             extension = "srt"
         }
         val mime = ExternalSubtitle.mimeTypeOf(extension) ?: return false
@@ -285,7 +297,7 @@ class SubtitleFiles(
                 return@launch
             }
             // Read on the main thread before the copy: the player belongs to it.
-            val fps = player()?.videoFormat?.frameRate?.let { FrameRates.plausible(it).toDouble() }?.takeIf { it > 0 } ?: ExternalSubtitle.DEFAULT_FPS
+            val fps = videoFps()
             val copied = withContext(Dispatchers.IO) { runCatching { copy(open, name, extension, fps) }.getOrNull() }
             when (copied) {
                 null -> say(L.tracksFileUnreadable(name))

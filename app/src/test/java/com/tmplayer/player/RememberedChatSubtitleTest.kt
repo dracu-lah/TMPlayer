@@ -134,6 +134,13 @@ class RememberedChatSubtitleTest {
     }
 
     @Test
+    fun aMicroDvdCopyADownloadBroughtIsLaidOver() {
+        val copy = File.createTempFile("kept", ".sub").apply { writeText("{24}{48}Hola\n") }
+        restore(pick(copy), Calls(null, ByteArray(0)))
+        assertEquals(listOf("Night Sky.es"), labels())
+    }
+
+    @Test
     fun aRestrictedChatsFileIsFetchedAgainAndNeverHandedOn() {
         restore(pick(null), Calls(posted, srt.toByteArray()))
         assertEquals(listOf("Night Sky.es"), labels())
