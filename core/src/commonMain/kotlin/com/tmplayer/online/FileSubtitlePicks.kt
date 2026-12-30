@@ -210,6 +210,7 @@ class FileSubtitlePicks(
         private const val MAX_STATE_BYTES = 1L * 1024 * 1024
         private const val MAX_KEY = SubtitlePickKeys.MAX_KEY
         private const val MAX_NAME = 160
-        private val EXTENSIONS = setOf("srt", "ass", "ssa", "vtt")
+        // `sub` is MicroDVD only (VobSub pictures are refused before they get here), kept by its own name.
+        private val EXTENSIONS = setOf("srt", "ass", "ssa", "vtt", "sub")
     }
 }
