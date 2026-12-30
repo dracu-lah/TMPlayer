@@ -247,6 +247,31 @@ class DownloadSubtitlesTest {
         assertNotNull(player.recall(listOf("msg:1:10")))
     }
 
+    /** A greyed out Download: its chat does not allow saving. */
+    @Test
+    fun aVideoThatMayNotBeSavedStartsNoDownloadAndNoSubtitleFetch() {
+        var started = 0
+        val runner = object : DownloadRunner {
+            override fun download(request: DownloadRequest) {
+                started++
+            }
+            override fun cancel(fileId: Int) = Unit
+            override fun pause(fileId: Int) = Unit
+        }
+        picks.since()
+        OfflineDownloads.start(runner, record(10).toMediaItem().copy(canBeSaved = false), "c")
+        assertEquals(0, started)
+        assertFalse(sweep())
+        assertEquals(0, calls.asked)
+        assertEquals(0, copyCount())
+        // Downloaded before the chat turned saving off: its subtitle file may not be saved either.
+        calls.docs = listOf(doc(50, "Night.Sky.S01E02.en.srt", saved = false))
+        records = listOf(record(10))
+        assertFalse(sweep())
+        assertNull(kept(10))
+        assertEquals(0, copyCount())
+    }
+
     @Test
     fun whereTheDownloadedSubtitleGoesOverTheVideo() {
         val on = SubtitlePlan.On("en")
