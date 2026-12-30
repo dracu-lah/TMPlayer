@@ -19,6 +19,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.concurrent.TimeUnit
 
 class SelfUpdateTest {
 
@@ -309,6 +310,52 @@ class SelfUpdateTest {
             val started = ProcessBuilder(place.app.path).start()
             assertEquals("new", started.inputStream.bufferedReader().readText().trim())
         }
+    }
+
+    @Test
+    fun `a read only appimage is replaced and keeps its mode`() {
+        posix()
+        for (mode in listOf("r-xr-xr-x", "rwx------")) {
+            Place(next).use { place ->
+                Files.setPosixFilePermissions(place.app.toPath(), PosixFilePermissions.fromString(mode))
+                assertEquals(UpdateProgress.Ready("9.0.0"), place.update())
+                assertEquals(mode, PosixFilePermissions.toString(Files.getPosixFilePermissions(place.app.toPath())))
+                assertEquals(String(next), place.app.readText())
+            }
+        }
+    }
+
+    /** The restart helper as it runs, with a process id that is nobody's and its output in a file. */
+    private fun restart(target: File): String {
+        val log = Files.createTempFile("tm-restart", ".log").toFile()
+        try {
+            val helper = ProcessBuilder(SelfUpdate.relaunch(999_999_999, target.path))
+                .redirectErrorStream(true).redirectOutput(log).start()
+            assertTrue(helper.waitFor(30, TimeUnit.SECONDS))
+            return log.readText()
+        } finally {
+            log.delete()
+        }
+    }
+
+    @Test
+    fun `the restart log keeps why a start failed and stops growing`() {
+        posix()
+        Place(next).use { place ->
+            place.app.writeText("#!/bin/sh\necho 'Usage: java' >&2\nhead -c 300000 /dev/zero\nexit 1\n")
+            val log = restart(place.app)
+            assertTrue(log.startsWith("Usage: java"))
+            assertEquals(65536, log.length)
+            val gone = File(place.root, "gone.AppImage")
+            assertTrue(restart(gone).contains("gone.AppImage"))
+        }
+    }
+
+    @Test
+    fun `only a device's name makes two stores one disk`() {
+        assertTrue(SelfUpdate.sameDevice("/dev/nvme0n1p3", "/dev/nvme0n1p3"))
+        assertFalse(SelfUpdate.sameDevice("/dev/sda1", "/dev/sdb1"))
+        assertFalse(SelfUpdate.sameDevice("tmpfs", "tmpfs"))
     }
 
     @Test

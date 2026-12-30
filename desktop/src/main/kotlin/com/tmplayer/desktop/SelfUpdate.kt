@@ -265,7 +265,11 @@ class SelfUpdate(
         nextTo(target).delete()
         download.delete()
         if (size <= 0) return
-        val oneDisk = runCatching { Files.getFileStore(dir.toPath()) == Files.getFileStore(workDir.toPath()) }.getOrDefault(false)
+        val oneDisk = runCatching {
+            val one = Files.getFileStore(dir.toPath())
+            val other = Files.getFileStore(workDir.toPath())
+            one == other || sameDevice(one.name(), other.name())
+        }.getOrDefault(false)
         val places = if (oneDisk) listOf(dir to size * 2) else listOf(dir to size, workDir to size)
         for ((place, needed) in places) {
             // A drive that reports no size at all says nothing about its room.
@@ -283,14 +287,15 @@ class SelfUpdate(
         val next = nextTo(target)
         try {
             downloaded.copyTo(next, overwrite = true)
+            // On the disk before it takes the old name, so a power cut cannot leave half an app.
+            // Before the mode: a read only one could not be opened to sync.
+            java.io.RandomAccessFile(next, "rw").use { it.fd.sync() }
             next.setExecutable(true, false)
             // The old file's mode, where the file system has one.
             runCatching {
                 val mode = Files.getPosixFilePermissions(target.toPath()) + PosixFilePermission.OWNER_EXECUTE
                 Files.setPosixFilePermissions(next.toPath(), mode)
             }
-            // On the disk before it takes the old name, so a power cut cannot leave half an app.
-            java.io.RandomAccessFile(next, "rw").use { it.fd.sync() }
             // A rename over the old file: the running copy keeps its mount of the old one.
             if (!next.renameTo(target)) error(L.updateCouldNotReplace(target.path))
         } finally {
@@ -334,8 +339,7 @@ class SelfUpdate(
     private fun relaunchCommand(): List<String>? {
         if (!OsInfo.isLinux) return null
         val target = appImage ?: appLauncher()?.absolutePath ?: return null
-        val waitThenRun = "while kill -0 ${OsInfo.pid} 2>/dev/null; do sleep 0.3; done; exec \"\$0\""
-        return listOf("/bin/sh", "-c", waitThenRun, target)
+        return relaunch(OsInfo.pid, target)
     }
 
     private fun download(url: String, target: File) {
@@ -609,6 +613,23 @@ class SelfUpdate(
         private fun powershell(script: File) = listOf(
             "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script.absolutePath,
         )
+
+        /**
+         * Waits for [pid] to end, then starts [target]. The app writes to standard error for as long
+         * as it runs, so only the first 64 KB reach the helper's log, which is where a start that
+         * fails says why; the rest is read and dropped.
+         */
+        internal fun relaunch(pid: Long, target: String): List<String> {
+            val script = "while kill -0 $pid 2>/dev/null; do sleep 0.3; done; " +
+                "\"\$0\" 2>&1 | { head -c 65536; exec cat >/dev/null; }"
+            return listOf("/bin/sh", "-c", script, target)
+        }
+
+        /**
+         * btrfs subvolumes are separate stores that share their free space, under one device's name.
+         * Other equal names, `tmpfs` above all, say nothing.
+         */
+        internal fun sameDevice(one: String, other: String) = one == other && one.startsWith("/dev/")
 
         /**
          * Starts the restart helper, which outlives the app: with [ChildEnvironment]'s clean
