@@ -5562,6 +5562,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         subtitleTwin?.setCues(cues)
         // A taller line than the row came up over may need the centre buttons higher.
         if (controlsUp && !FormFactor.isTv(this)) liftSubtitles()
+        // The small window sizes the text so these lines fit.
+        if (inPictureInPicture) applySubtitleStyle()
     }
 
     /** Fits the subtitles again after 3D changed, as the picture's next layout would. */
@@ -9321,9 +9323,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun applySubtitleStyle() {
         for (view in listOfNotNull(subtitleView, subtitleTwin)) {
-            view.setFractionalTextSize(subtitleTextFraction())
-            view.setBottomPaddingFraction(subtitleBottomFraction())
             view.setStyle(SubtitleLook.captionStyle(subtitleStyle, subtitleScriptFace))
+            if (inPictureInPicture) {
+                // The window's own size: the view's params lag it by one layout pass at most.
+                val root = findViewById<View>(R.id.player_root)
+                val height = view.layoutParams?.height?.takeIf { it > 0 } ?: root.height
+                SubtitlePip.apply(view, root.width, minOf(height, root.height), subtitleStyle, shownCues)
+            } else {
+                view.visibility = View.VISIBLE
+                view.setApplyEmbeddedFontSizes(true)
+                view.setFractionalTextSize(subtitleTextFraction())
+                view.setBottomPaddingFraction(subtitleBottomFraction())
+            }
         }
     }
 
@@ -10644,8 +10655,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             undoChip?.hide()
         }
         steadyRate()
-        subtitleView.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
-        subtitleTwin?.visibility = subtitleView.visibility
+        // The lines stay, at a size for the window (none under its smallest width), and down where the row had lifted them.
+        for (view in listOfNotNull(subtitleView, subtitleTwin)) {
+            view.animate().cancel()
+            view.translationY = 0f
+            view.alpha = 1f
+        }
+        applySubtitleStyle()
         downloadChip.visibility = View.GONE
         gestures?.controlsVisible = false
         // The corner window shows the whole picture; back at full size the zoom returns.
