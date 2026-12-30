@@ -1,7 +1,6 @@
 package com.tmplayer.ui.settings
 
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -935,16 +934,5 @@ class SettingsPaneTvFocusTest {
         // The posters switch under it; a build without the lookups has none, and the remote goes up.
         assertPaneRowFocused(if (com.tmplayer.online.OnlineMetadata.current != null) "Show posters and overviews" else "Chosen chats")
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("Clear history") and hasClickAction()).fetchSemanticsNodes().isEmpty() }
-    }
-
-    @Test
-    fun `Downloads and data has no paragraph about what stays, the row on playing says it`() {
-        show(SettingsPage.Storage)
-        val note = hasText(com.tmplayer.i18n.L.settingsStorageNoteTv)
-        val lists = rule.onAllNodes(hasScrollToNodeAction())
-        repeat(lists.fetchSemanticsNodes().size) { at ->
-            val found = runCatching { lists[at].performScrollToNode(note) }.isSuccess
-            org.junit.Assert.assertFalse("the note is still on the page", found)
-        }
     }
 }

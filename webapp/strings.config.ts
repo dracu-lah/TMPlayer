@@ -1064,7 +1064,6 @@ export const PAGE_STRINGS = [
     'grid.filter_shows',
     'grid.filter_singles',
     'grid.filter_subtitles',
-    'grid.filter_unknown',
     'grid.filter_unwatched',
     'browse.chats_count',
     'grid.filter_watched',
@@ -1127,9 +1126,7 @@ export const PAGE_STRINGS = [
     'web.stutter_marked',
     // WB19 Series page: gap rows, episode rows, missing episodes.
     'detail.missing_badge',
-    'detail.missing_count',
     'detail.not_in_chat',
-    'detail.not_in_chat_hint',
     'series.episode',
     'series.episode_range',
     'series.episode_short',

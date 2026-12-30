@@ -96,15 +96,11 @@ class SeasonsSectionTest {
         open(copies[0])
         untilText(L.detailLookingForMore)
         onNodeWithText(L.detailInChatCount(1, 3)).assertExists()
-        onAllNodesWithText(L.detailMissingBadge).assertCountEquals(0)
         onAllNodesWithText(L.detailNotInChat).assertCountEquals(0)
 
         answer.complete(page(copies + video(3, "Harbour.Lights.S02E01.mkv", 51)))
         untilText(L.detailInChatCount(2, 3))
-        // Told once, by the greyed row and the count: no box and no badge.
-        onAllNodesWithText(L.detailMissingCount(1)).assertCountEquals(0)
-        onAllNodesWithText(L.detailMissingBadge).assertCountEquals(0)
-        onAllNodesWithText(L.detailNotInChatHint).assertCountEquals(0)
+        // Told once, by the greyed row and the count.
         onNode(hasStateDescription(L.detailNotInChat)).performClick()
         waitUntil(timeoutMillis = 10_000) { toasts.currentSnackbarData?.visuals?.message == L.detailNotInChat }
     }
@@ -115,7 +111,6 @@ class SeasonsSectionTest {
         open(video(1, "Harbour.Lights.S02E02.mkv", 52))
         untilText(L.detailMoreUnknown)
         onNodeWithText(L.detailInChatCount(1, 3)).assertExists()
-        onAllNodesWithText(L.detailMissingBadge).assertCountEquals(0)
         onAllNodesWithText(L.detailNotInChat).assertCountEquals(0)
     }
 
@@ -203,7 +198,6 @@ class SeasonsSectionTest {
         val pack = video(1, "Harbour.Lights.Season.2.Complete.1080p.mkv", 56)
         setContent { TmMaterialTheme(dark = true) { SeasonsSection(pack, show, extras, onOpenItem = {}) } }
         untilText("S02E03")
-        onAllNodesWithText(L.detailMissingBadge).assertCountEquals(0)
         onAllNodesWithText(L.detailNotInChat).assertCountEquals(0)
     }
 
@@ -211,7 +205,6 @@ class SeasonsSectionTest {
     fun `a video with no number lists the episodes and calls none missing`() = runComposeUiTest {
         setContent { TmMaterialTheme(dark = true) { SeasonsSection(video(1, "Harbour Lights.mkv", 53), show, extras, onOpenItem = {}) } }
         untilText("S01E01")
-        onAllNodesWithText(L.detailMissingBadge).assertCountEquals(0)
         onAllNodesWithText(L.detailNotInChat).assertCountEquals(0)
     }
 }
