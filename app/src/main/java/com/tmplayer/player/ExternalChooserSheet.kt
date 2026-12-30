@@ -48,12 +48,12 @@ import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
 import com.tmplayer.ui.components.PhoneSheet
-import com.tmplayer.ui.components.SettingsSectionLabel
 import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.components.TmSecondaryButton
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.settings.OtherAppsHeading
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.LocalOnFloating
 import com.tmplayer.ui.theme.Tone
@@ -134,12 +134,6 @@ fun ExternalChooserSheet(
             FocusOnOpen(first)
         }
     }
-}
-
-/** Over the apps not known to be video players ([ExternalPlay.isKnownPlayer]), in both lists. */
-@Composable
-internal fun OtherAppsHeading() {
-    SettingsSectionLabel(LocalStrings.current.externalOtherApps, Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp))
 }
 
 /**
