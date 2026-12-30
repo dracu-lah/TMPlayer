@@ -1,8 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build as viteBuild, defineConfig, type Plugin, type Rollup } from 'vite'
 import solid from 'vite-plugin-solid'
@@ -305,6 +304,39 @@ function polyfills(): Promise<string> {
 }
 
 /**
+ * mtcute's two wasm files, rewritten by Binaryen for the TV build. They use saturating float to int, sign extension
+ * and bulk memory (Chromium 74 and 75), lowered to the first wasm, which Chromium 68 compiles. Both also call through
+ * a table with the long table index of reference types (Chromium 96): written again here, it is the one byte, which
+ * the SIMD file needs on Chromium 91 to 95. SIMD itself stays. The new files are imported in place of the package's,
+ * so their names carry the hash of what they hold: /tv/assets/ is cached for a year.
+ */
+async function lowerMtcute(code: string, id: string): Promise<string> {
+    const wasmOpt = join(dirname(fileURLToPath(import.meta.resolve('binaryen'))), 'bin', 'wasm-opt')
+    const { default: binaryen } = await import('binaryen')
+    const out = fileURLToPath(new URL('./node_modules/.cache/tv-wasm/', import.meta.url))
+    mkdirSync(out, { recursive: true })
+    for (const name of ['mtcute.wasm', 'mtcute-simd.wasm']) {
+        const simd = name.includes('simd') ? ['--enable-simd'] : []
+        const to = join(out, name)
+        const lower = ['--detect-features', '--llvm-nontrapping-fptoint-lowering', '--signext-lowering', '--llvm-memory-copy-fill-lowering', '-O2']
+        execFileSync(process.execPath, [wasmOpt, join(dirname(id), name), ...lower, '-o', to])
+        // The linker exports its stack pointer, a mutable global: Chromium 68 refuses the whole module
+        // for it (allowed since 74), so sign in never answered. Nothing reads it (@mtcute/wasm).
+        const module = binaryen.readBinary(readFileSync(to))
+        module.setFeatures(simd.length ? binaryen.Features.SIMD128 : binaryen.Features.MVP)
+        module.removeExport('__stack_pointer')
+        writeFileSync(to, module.emitBinary())
+        module.dispose()
+        // Fails unless the result is the first wasm alone (plus SIMD for that file).
+        execFileSync(process.execPath, [wasmOpt, to, '--mvp-features', ...simd, '-o', join(out, 'check.wasm')])
+        const from = `"./${name}"`
+        if (!code.includes(from)) throw new Error(`@mtcute/wasm no longer names ${name}`)
+        code = code.replace(from, JSON.stringify(relative(dirname(id), to)))
+    }
+    return code
+}
+
+/**
  * `--mode tv`: the build smart TVs open (webOS 5 and 6 run Chromium 68 and 79, Tizen 2020 runs 69).
  * Syntax lowered to Chromium 68 and a classic worker, as module workers came in Chromium 80. core-js
  * fills the built-ins those engines lack, as its own classic script run before anything else: in
@@ -324,7 +356,8 @@ function tvLegacy(inWorker = false): Plugin {
             file = `assets/polyfills-${createHash('sha256').update(code).digest('hex').slice(0, 8)}.js`
             this.emitFile({ type: 'asset', fileName: file, source: code })
         },
-        transform(code, id) {
+        async transform(code, id) {
+            if (inWorker && /@mtcute\/wasm\/index\.js$/.test(id)) return { code: await lowerMtcute(code, id), map: null }
             if (/\/src\/.*\.tsx?$/.test(id) && code.includes('new Worker(')) {
                 const out = code.replace(/(new Worker\([^)]*\),\s*\{\s*)type: 'module'/g, "$1type: 'classic'")
                 if (out === code) this.error(`${id} starts a module worker the TV build cannot make classic`)
@@ -333,37 +366,6 @@ function tvLegacy(inWorker = false): Plugin {
         },
         async renderChunk(code, chunk) {
             if (inWorker && chunk.isEntry) return { code: `${await polyfills()}\n${code}`, map: null }
-        },
-        // mtcute's wasm uses saturating float to int, sign extension and bulk memory (Chromium 74 and
-        // 75); Binaryen lowers them to the first wasm, which Chromium 68 compiles. Its SIMD build is
-        // left alone: no TV engine here has SIMD, so mtcute never asks for it.
-        async generateBundle(_, bundle) {
-            if (!inWorker) return
-            const wasmOpt = join(dirname(fileURLToPath(import.meta.resolve('binaryen'))), 'bin', 'wasm-opt')
-            const { default: binaryen } = await import('binaryen')
-            const tmp = mkdtempSync(join(tmpdir(), 'tmplayer-wasm-'))
-            try {
-                for (const out of Object.values(bundle)) {
-                    if (out.type !== 'asset' || !/^assets\/mtcute-[\w-]+\.wasm$/.test(out.fileName) || out.fileName.startsWith('assets/mtcute-simd-')) continue
-                    const from = join(tmp, 'in.wasm')
-                    const to = join(tmp, 'out.wasm')
-                    writeFileSync(from, out.source)
-                    const lower = ['--detect-features', '--llvm-nontrapping-fptoint-lowering', '--signext-lowering', '--llvm-memory-copy-fill-lowering', '-O2']
-                    execFileSync(process.execPath, [wasmOpt, from, ...lower, '-o', to])
-                    // The linker exports its stack pointer, a mutable global: Chromium 68 refuses the whole module
-                    // for it (allowed since 74), so sign in never answered. Nothing reads it (@mtcute/wasm).
-                    const module = binaryen.readBinary(readFileSync(to))
-                    module.setFeatures(binaryen.Features.MVP)
-                    module.removeExport('__stack_pointer')
-                    writeFileSync(to, module.emitBinary())
-                    module.dispose()
-                    // Fails unless the result is the first wasm alone.
-                    execFileSync(process.execPath, [wasmOpt, to, '--mvp-features', '-o', join(tmp, 'check.wasm')])
-                    out.source = readFileSync(to)
-                }
-            } finally {
-                rmSync(tmp, { recursive: true, force: true })
-            }
         },
         transformIndexHtml(html) {
             if (inWorker) return
