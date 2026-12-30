@@ -53,6 +53,19 @@ class PlayerKeyboardDispatchTest {
     }
 
     @Test
+    fun `a touch screen draws no Back to chip, and its keyboard still takes the offer`() {
+        val built = activity.substringAfter("undoChip = if (").substringBefore("suggestChip = ")
+        assertTrue(built, built.startsWith("!FormFactor.isTv(this)) null else UndoSeekChip("))
+        assertFalse("no touch area left behind", "isOnUndoChip" in activity)
+        // The offer is told of every seek with or without a chip to draw it.
+        val noted = activity.substringAfter("private fun noteSeek(").substringBefore("/** Shows the standing offer")
+        assertTrue("seekUndo.seeked(" in noted)
+        assertFalse("undoChip" in noted)
+        val perform = activity.substringAfter("private fun performKeyboardAction(").substringBefore("/** M: the sound off")
+        assertTrue("PlayerKeyMap.Kind.UndoSeek -> if (once) undoSeek()" in perform)
+    }
+
+    @Test
     fun `a keyboard's Page keys are episodes and say when there is none, the chapter step stays a television's (PB-03)`() {
         val perform = activity.substringAfter("private fun performKeyboardAction(").substringBefore("/** M: the sound off")
         assertTrue("PlayerKeyMap.Kind.Episode -> if (once && !stepEpisode(action.flag) && !_episodes.value.unread) {" in perform)
