@@ -1,5 +1,9 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -97,4 +101,69 @@ class ToastHostLifecycleTest {
         rule.onNodeWithText("In the card").assertExists()
         assertEquals(0, ShadowToast.shownToastCount())
     }
+
+    private fun said(text: String, kind: ToastKind = ToastKind.Info) {
+        rule.runOnUiThread { showMessage(RuntimeEnvironment.getApplication(), text, kind) }
+        rule.waitForIdle()
+    }
+
+    private lateinit var withButton: ActionToaster
+    private var suppressed by mutableStateOf(false)
+
+    private fun hostWithUndo(first: String) {
+        rule.setContent {
+            TMPlayerTheme {
+                withButton = rememberActionToast()
+                Box(Modifier.fillMaxSize()) { TopMessageHost(suppressed = suppressed) }
+            }
+        }
+        rule.waitForIdle()
+        undo(first)
+    }
+
+    private fun undo(text: String) {
+        rule.runOnUiThread { withButton(text, "Undo") {} }
+        rule.waitForIdle()
+    }
+
+    private fun press() {
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun `a plain line waits behind Undo, the newest only, and shows once Undo is pressed`() {
+        hostWithUndo("Removed one")
+        said("Downloaded")
+        said("Folder synced")
+        rule.onNodeWithText("Removed one").assertExists()
+        rule.onNodeWithText("Undo").assertExists()
+        press()
+        rule.onNodeWithText("Folder synced").assertExists()
+        rule.onNodeWithText("Downloaded").assertDoesNotExist()
+    }
+
+    @Test
+    fun `an error and a second Undo still replace the card at once`() {
+        hostWithUndo("Removed one")
+        undo("Removed two")
+        rule.onNodeWithText("Removed two").assertExists()
+        rule.onNodeWithText("Removed one").assertDoesNotExist()
+        said("No space left", ToastKind.Error)
+        rule.onNodeWithText("No space left").assertExists()
+        rule.onNodeWithText("Undo").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the lock drops what waits behind Undo`() {
+        hostWithUndo("Removed one")
+        said("Downloaded")
+        suppressed = true
+        rule.waitForIdle()
+        suppressed = false
+        rule.mainClock.advanceTimeBy(20_000)
+        rule.waitForIdle()
+        rule.onNodeWithText("Downloaded").assertDoesNotExist()
+    }
 }
+
