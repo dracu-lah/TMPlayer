@@ -429,6 +429,8 @@ export const PAGE_STRINGS = [
     'player.cached_chip',
     'player.caching_rate',
     'player.cant_play',
+    'player.error_dolby_vision',
+    'player.error_format',
     'player.channels_count',
     'player.chapter_named',
     'player.chapter_next',

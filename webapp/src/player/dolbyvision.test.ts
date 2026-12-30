@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decodesDolbyVision, dolbyNoteDue, readDolbyVision } from './dolbyvision.ts'
+import { decodesDolbyVision, dolbyNoteDue, needsNote, readDolbyVision } from './dolbyvision.ts'
 import type { MediaFile } from '../stream/reader'
 
 const bytes = (...parts: (number | string | number[] | Uint8Array)[]) =>
@@ -29,7 +29,11 @@ const mkv = (record: Uint8Array | null, codec = 'V_MPEGH/ISO/HEVC') => {
     return bytes(el([0x1a, 0x45, 0xdf, 0xa3]), el([0x18, 0x53, 0x80, 0x67], el([0x15, 0x49, 0xa9, 0x66]), tracks))
 }
 
-const only = async (b: Uint8Array) => (await readDolbyVision(file(b)))?.codec ?? null
+/** The codec of a video that needs the note, else null. */
+const only = async (b: Uint8Array) => {
+    const dv = await readDolbyVision(file(b))
+    return dv && needsNote(dv) ? dv.codec : null
+}
 
 test('profile 5 and a single layer with no compatible base are found', async () => {
     assert.equal(await only(mp4('dvh1', box('dvcC', dovi(5, 0)))), 'dvh1.05.06')
@@ -79,10 +83,24 @@ test('only the element playing the file can decode it, and an LG TV is not secon
 
 test('the note is due once for each video', () => {
     const shown = new Set<string>()
-    const dv = { codec: 'dvh1.05.06' }
+    const dv = { codec: 'dvh1.05.06', profile: 5, level: 6, compatibility: 0, enhancement: false, raw: null, box: null, entry: null, at: null }
     assert.equal(dolbyNoteDue(shown, 'a', null, false), false)
+    assert.equal(dolbyNoteDue(shown, 'a', { ...dv, profile: 8, compatibility: 1 }, false), false)
     assert.equal(dolbyNoteDue(shown, 'a', dv, true), false)
     assert.equal(dolbyNoteDue(shown, 'a', dv, false), true)
     assert.equal(dolbyNoteDue(shown, 'a', dv, false), false)
     assert.equal(dolbyNoteDue(shown, 'b', dv, false), true)
+})
+
+test('every profile gives its record, with where the MP4 entry name sits', async () => {
+    for (const [profile, compatibility, enhancement] of [[5, 0, 0], [7, 6, 1], [8, 1, 0], [8, 4, 0], [10, 1, 0], [10, 0, 0]]) {
+        for (const b of [mp4('hvc1', box('dvvC', dovi(profile, compatibility, enhancement))), mkv(dovi(profile, compatibility, enhancement))]) {
+            const dv = (await readDolbyVision(file(b)))!
+            assert.deepEqual([dv.profile, dv.level, dv.compatibility, dv.enhancement, dv.raw!.length], [profile, 6, compatibility, !!enhancement, 24])
+        }
+    }
+    const b = mp4('dvh1', box('dvcC', dovi(5, 0)))
+    const dv = (await readDolbyVision(file(b)))!
+    assert.equal(String.fromCharCode(...b.subarray(dv.at!, dv.at! + 4)), 'dvh1')
+    assert.deepEqual([dv.entry, dv.box], ['dvh1', 'dvcC'])
 })

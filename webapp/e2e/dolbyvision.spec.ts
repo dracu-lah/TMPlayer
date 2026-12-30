@@ -49,3 +49,33 @@ test('a Dolby Vision profile 5 video says so once, profile 8.1 says nothing', as
     await playsPast(page, 4)
     expect(await notes(page)).toBe(1)
 })
+
+// Chromium takes a `dvh1` MP4 as it is and plays its sound alone, with no error. The same file with its
+// entry named `dvh1`; `canPlayType` is made to say yes, as a TV's does.
+test('a dvh1 file the browser shows no picture for is repacked at the same second, once remembered', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'chromium', 'it needs a browser without HEVC that can encode H.264')
+    test.slow()
+    await page.addInitScript(() => {
+        const can = HTMLMediaElement.prototype.canPlayType
+        HTMLMediaElement.prototype.canPlayType = function (mime: string) {
+            return /hvc1|mp4a/.test(mime) ? 'probably' : can.call(this, mime)
+        }
+    })
+    const said: string[] = []
+    page.on('console', (m) => said.push(m.text()))
+    await fakeCase(context, 'dolby')
+    await noSizeFloor(page)
+    await openClips(page)
+    await openCard(page, 'Dolby Named')
+    await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => (v.videoWidth > 0 ? v.currentTime : 0)), { timeout: 30_000 }).toBeGreaterThan(4)
+    expect(said.join('\n')).toContain('Dolby Vision file played by the browser gave')
+    expect(await page.evaluate(() => localStorage.getItem('tmplayer-dolby'))).toContain('"nativeOff":true')
+
+    // The next video does not try the browser's own player again.
+    said.length = 0
+    await page.goBack()
+    await page.goBack()
+    await openCard(page, 'Dolby Named')
+    await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 30_000 }).toBeGreaterThan(0)
+    expect(said.join('\n')).not.toContain('played by the browser gave')
+})
