@@ -89,4 +89,10 @@ runs:
         Write-Host "InstallLocation: $location; launcher: $($exe.FullName)"
         $lnk = Get-ChildItem -Path "$env:APPDATA\Microsoft\Windows\Start Menu", ([Environment]::GetFolderPath('Desktop')) -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object Name -like 'TMPlayer*'
         Write-Host "Shortcuts: $($lnk.FullName -join ', ')"
-        & "$env:GITHUB_ACTION_PATH/selftest.ps1" -Exe $exe.FullName
+        # With the build folder gone, the installed app must still take its class archive.
+        Rename-Item desktop/build/compose/binaries binaries-away
+        try {
+          & "$env:GITHUB_ACTION_PATH/selftest.ps1" -Exe $exe.FullName -RequireArchive
+        } finally {
+          Rename-Item desktop/build/compose/binaries-away binaries
+        }

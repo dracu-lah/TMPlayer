@@ -64,6 +64,35 @@ class AssistiveTechnologyGuardTest {
     }
 
     @Test
+    fun `a running screen reader gets the bridge where nothing is named`() {
+        val p = props()
+        assertTrue(AssistiveTechnologyGuard.apply(p, none, { true }) { true }.isEmpty())
+        assertEquals(bridge, p[AssistiveTechnologyGuard.PROPERTY])
+    }
+
+    @Test
+    fun `no screen reader, or a runtime without the module, names nothing`() {
+        val quiet = props()
+        AssistiveTechnologyGuard.apply(quiet, none, { false }) { true }
+        assertNull(quiet[AssistiveTechnologyGuard.PROPERTY])
+
+        val trimmed = props()
+        AssistiveTechnologyGuard.apply(trimmed, none, { true }) { false }
+        assertNull(trimmed[AssistiveTechnologyGuard.PROPERTY])
+    }
+
+    @Test
+    fun `a screen reader does not overrule what is already named, and a failing check names nothing`() {
+        val off = props(AssistiveTechnologyGuard.PROPERTY to "")
+        AssistiveTechnologyGuard.apply(off, none, { true }) { true }
+        assertEquals("", off[AssistiveTechnologyGuard.PROPERTY])
+
+        val broken = props()
+        AssistiveTechnologyGuard.apply(broken, none, { error("boom") }) { true }
+        assertEquals("", broken[AssistiveTechnologyGuard.PROPERTY])
+    }
+
+    @Test
     fun `the real defaults run without throwing on this machine`() {
         AssistiveTechnologyGuard.apply()
     }

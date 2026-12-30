@@ -1,5 +1,9 @@
 package com.tmplayer.desktop.os
 
+import com.sun.jna.Native
+import com.sun.jna.NativeLibrary
+import com.sun.jna.ptr.IntByReference
+import com.sun.jna.win32.StdCallLibrary
 import java.io.File
 import java.util.Properties
 
@@ -18,18 +22,29 @@ import java.util.Properties
  * [apply] runs first in `main`: when any named class cannot be loaded, the property is set to the
  * ones that can (often none, an empty value, which AWT reads as "nothing to load" without looking
  * at the files). A bridge that is present keeps working.
+ *
+ * The Windows runtime carries the Java Access Bridge. Where nobody has named a bridge and Windows
+ * says a screen reader runs, [apply] names it, so the reader sees the window without `jabswitch`.
+ * AWT ends the app on a bridge it cannot start, so it is named only once its DLL has loaded here.
  */
 object AssistiveTechnologyGuard {
     const val PROPERTY = "javax.accessibility.assistive_technologies"
     private const val KEY_IN_FILES = "assistive_technologies"
+    const val WINDOWS_BRIDGE = "com.sun.java.accessibility.AccessBridge"
+    private const val SPI_GETSCREENREADER = 0x0046
 
     /** The bridges that were named but are missing and dropped, empty when nothing needed doing. */
     fun apply(
         properties: MutableMap<Any, Any> = System.getProperties(),
         files: List<File> = defaultFiles(),
+        screenReader: () -> Boolean = ::screenReaderRuns,
         loadable: (String) -> Boolean = ::canLoad,
     ): List<String> = runCatching {
-        val named = (properties[PROPERTY] as? String) ?: fromFiles(files) ?: return@runCatching emptyList()
+        val named = (properties[PROPERTY] as? String) ?: fromFiles(files)
+        if (named == null) {
+            if (screenReader() && loadable(WINDOWS_BRIDGE)) properties[PROPERTY] = WINDOWS_BRIDGE
+            return@runCatching emptyList()
+        }
         val names = named.split(',', ' ').map { it.trim() }.filter { it.isNotEmpty() }
         val (present, missing) = names.partition { runCatching { loadable(it) }.getOrDefault(false) }
         if (missing.isNotEmpty()) properties[PROPERTY] = present.joinToString(",")
@@ -60,8 +75,28 @@ object AssistiveTechnologyGuard {
 
     private fun canLoad(name: String): Boolean = try {
         Class.forName(name, false, ClassLoader.getSystemClassLoader())
+        if (name == WINDOWS_BRIDGE && OsInfo.isWindows) loadBridgeLibrary()
         true
     } catch (_: Throwable) {
         false
+    }
+
+    /**
+     * Loads the bridge's DLL through JNA and throws where it does not load. Not through
+     * `System.load`: the JVM would then refuse the bridge's own load of it from its class loader.
+     */
+    fun loadBridgeLibrary() {
+        NativeLibrary.getInstance(File(File(System.getProperty("java.home"), "bin"), "javaaccessbridge.dll").absolutePath)
+    }
+
+    /** What Windows' screen reader flag says; false elsewhere, and where it cannot be asked. */
+    private fun screenReaderRuns(): Boolean = OsInfo.isWindows && runCatching {
+        val on = IntByReference()
+        Native.load("user32", User32::class.java).SystemParametersInfoW(SPI_GETSCREENREADER, 0, on, 0) && on.value != 0
+    }.getOrDefault(false)
+
+    @Suppress("FunctionName")
+    private interface User32 : StdCallLibrary {
+        fun SystemParametersInfoW(action: Int, param: Int, value: IntByReference, winIni: Int): Boolean
     }
 }
