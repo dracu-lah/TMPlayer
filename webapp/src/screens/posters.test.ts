@@ -359,3 +359,34 @@ test('another name is asked only with a year or a video of a minute or more, and
     assert.equal(asked.length, 2)
     assert.equal(unsettledPosterUrls.has(`/tmdb/poster?${query(long)}`), true, 'the session asks again')
 })
+
+test("a caption with a year gets its poster: alone, after a miss, and over another video's title", async () => {
+    const src = readFileSync(new URL('./posters.ts', import.meta.url), 'utf8')
+    const cut = src
+        .slice(0, src.indexOf('let imageActive'))
+        .replace(/^import .*$/gm, '')
+        .replace(/^export /gm, '')
+    const titles: Record<string, object> = {
+        'O Farol: A Última Maré': { match: true, id: 1, title: 'O Farol: A Última Maré', year: 2009 },
+        'Pedra Azul': { match: true, id: 3, title: 'Pedra Azul', year: 1999 },
+    }
+    const fetch = async (url: string, init?: RequestInit) => {
+        if (url === '/tmdb/resolve') {
+            const { items } = JSON.parse(String(init?.body)) as { items: unknown[] }
+            return new Response(JSON.stringify({ results: items.map(() => ({ match: false })) }))
+        }
+        return new Response(JSON.stringify(titles[new URL(url, 'http://x').searchParams.get('t') ?? ''] ?? { match: false }))
+    }
+    const js = `${stripTypeScriptTypes(cut)}\nreturn { askOf, answer };`
+    const { askOf, answer } = new Function('fetch', 'settings', 'noMatchOf', 'pickOf', 'touch', 'fresh', 'storable', 'POSTERS', js)(
+        fetch, () => ({ posters: true }), () => false, () => null, () => {}, () => false, () => true, 'p',
+    ) as { askOf: (item: any) => any; answer: (ask: any) => Promise<any> }
+
+    const ask = { title: 'O Farol: A Última Maré', year: 2009, kind: 'film', tmdbId: null, imdbId: null, series: false, anime: false, languages: [], hints: [], episode: null, others: [] }
+    const caption = { title: 'O Farol: A Última Maré', year: 2009 }
+    const got = async (poster: object) => (await answer(askOf({ chatId: 1, messageId: 1, title: 'x', duration: 6000, poster }))).id
+    assert.equal(await got(ask), 1, 'no file name')
+    assert.equal(await got({ ...ask, title: '01-05 A Saga Nome', year: null, others: [caption] }), 1, 'a name that finds nothing')
+    assert.equal(await got({ ...ask, title: 'Pedra Azul', year: null, others: [caption] }), 1, 'a name that finds another video')
+    assert.equal(await got({ ...ask, title: 'Pedra Azul', year: null, others: [{ title: 'Bons Momentos', year: 2009 }] }), 3, 'the caption finds nothing')
+})

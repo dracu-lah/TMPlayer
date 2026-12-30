@@ -825,16 +825,34 @@ export function answer(a: PosterAsk): Promise<Answer> {
     return p
 }
 
-/** The answer for `a`, and where that is "nothing matched", for its other names in turn. */
+/** True when `found` is the very title and year `other` states, "&", "and" and "e" taken as one (core's `says`). */
+function says(found: Answer, other: DatedAsk): boolean {
+    const words = (t: string) =>
+        t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').split(/[^\p{L}\p{N}]+/u).filter((w) => w && w !== 'and' && w !== 'e').join(' ')
+    return !!found.year && !!other.year && Math.abs(found.year - other.year) <= 1 && words(found.title ?? '') === words(other.title)
+}
+
+/**
+ * The other names to ask after `first`: all of them after a miss. After a match, only a caption that states a year,
+ * for a name that states none, where the match is not that very title (core's `withOthers`).
+ */
+function othersAfter(a: DatedAsk, first: Answer): DatedAsk[] {
+    const others = otherAsks(a)
+    if (!first.match) return others
+    const dated = a.year ? undefined : others.find((o) => o.year)
+    return dated && !says(first, dated) ? [dated] : []
+}
+
+/** The answer for `a`, then for its other names ([othersAfter]). */
 async function firstMatch(a: DatedAsk, url: string): Promise<Answer> {
     const first = await fetchPosterAnswer(a, url)
-    if (first.match || unsettledPosterUrls.has(url)) return first
-    for (const other of otherAsks(a)) {
+    if (unsettledPosterUrls.has(url)) return first
+    for (const other of othersAfter(a, first)) {
         try {
             const found = await fetchPosterAnswer(other, `/tmdb/poster?${query(other)}`, true)
             if (found.match) return found
         } catch {
-            // The first answer was a clean miss and stands; unsettled, so this session asks again.
+            // The first answer stands; unsettled, so this session asks again.
             unsettledPosterUrls.add(url)
             break
         }
@@ -1089,8 +1107,8 @@ export async function keptExtras(found: Answer, episode: { season: number; episo
 /** The poster answer for `a` only if this browser already keeps it: never the network. */
 export async function keptAnswer(a: PosterAsk): Promise<Answer | null> {
     const first = await kept<Answer>(`/tmdb/poster?${query(a)}`)
-    if (!first || first.match) return first
-    for (const other of otherAsks(a as DatedAsk)) {
+    if (!first) return first
+    for (const other of othersAfter(a as DatedAsk, first)) {
         const found = await kept<Answer>(`/tmdb/poster?${query(other)}`)
         if (!found) return null
         if (found.match) return found

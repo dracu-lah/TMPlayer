@@ -303,34 +303,46 @@ class OnlineMetadata(
     }
 
     /**
-     * [read] of [query], and where that is "nothing matched", of its other names in turn: the first
-     * found wins, and one not yet asked leaves the whole question unanswered (null).
+     * [read] of [query], then of its other names. Where the name found nothing, the first of them to
+     * find something wins. Where it found a title, only a caption that states a year, for a name
+     * that states none, can take its place, and only by finding exactly what it says. One not yet
+     * read leaves the whole question unanswered (null).
      */
     private inline fun withOthers(query: MetaQuery, read: (MetaQuery) -> MetaResult?): MetaResult? {
-        var result = read(query)
-        if (result !is MetaResult.NoMatch) return result
-        for (other in query.otherQueries()) {
-            result = read(other)
-            if (result !is MetaResult.NoMatch) break
+        val first = read(query)
+        val dated = if (query.year == null && !query.fallbackOnly) query.others.firstOrNull { it.year != null } else null
+        val asked = when (first) {
+            is MetaResult.NoMatch -> query.others
+            is MetaResult.Found -> listOfNotNull(dated?.takeUnless { first.info.says(it) })
+            else -> return first
         }
-        return result
+        if (asked.isEmpty()) return first
+        for ((other, ask) in query.others.zip(query.otherQueries())) {
+            if (other !in asked) continue
+            val result = read(ask) ?: return null
+            // The post's own words, title and year both, back it as a link there would.
+            if (result is MetaResult.Found && result.info.says(other)) return MetaResult.Found(result.info.copy(linked = true))
+            if (first is MetaResult.NoMatch && result !is MetaResult.NoMatch) return result
+        }
+        return first
+    }
+
+    /** Whether this is the very title and year [other] states, "&", "and" and "e" taken as one. */
+    private fun MetaInfo.says(other: OtherTitle): Boolean {
+        val stated = other.year ?: return false
+        val own = year ?: return false
+        fun words(text: String) = MetaMatch.normalise(text).split(' ').filterNot { it == "and" || it == "e" }
+        return kotlin.math.abs(stated - own) <= 1 && words(title) == words(other.title)
     }
 
     /**
      * The poster and overview for [query]: from memory, then the disk cache, then the providers
      * (falling back to per-chat batch-8 `POST /tmdb/resolve` on `NoMatch` or low [ParseConfidence]).
-     * Two callers asking for the same title wait for one lookup. Where [query] finds nothing, its
-     * [MetaQuery.others] are asked in turn.
+     * Two callers asking for the same title wait for one lookup. Its [MetaQuery.others] are asked
+     * as [withOthers] says.
      */
-    suspend fun lookup(query: MetaQuery): MetaResult {
-        var result = lookupOne(query)
-        if (result !is MetaResult.NoMatch) return result
-        for (other in query.otherQueries()) {
-            result = lookupOne(other)
-            if (result !is MetaResult.NoMatch) break
-        }
-        return result
-    }
+    // Never null: every [lookupOne] answers.
+    suspend fun lookup(query: MetaQuery): MetaResult = withOthers(query) { lookupOne(it) } ?: MetaResult.NoMatch
 
     private suspend fun lookupOne(query: MetaQuery): MetaResult {
         if (!store.now.enabled) return MetaResult.Off
