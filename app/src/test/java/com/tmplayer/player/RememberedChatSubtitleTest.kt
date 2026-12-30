@@ -12,9 +12,14 @@ import com.tmplayer.data.ChatSubtitleFetch
 import com.tmplayer.data.ChatSubtitleLoaded
 import com.tmplayer.data.ChatSubtitleVideo
 import com.tmplayer.online.FileSubtitlePicks
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,6 +29,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /** A subtitle picked from the chat comes back with the video, offline from its copy, else fetched again. */
 @RunWith(RobolectricTestRunner::class)
@@ -44,9 +50,11 @@ class RememberedChatSubtitleTest {
 
     private class Calls(private val doc: ChatSubtitles.Doc?, private val bytes: ByteArray) : ChatSubtitleCalls {
         var asked = 0
+        var never = false
         override suspend fun video(chatId: Long, messageId: Long): ChatSubtitleVideo? = null
         override suspend fun documents(chatId: Long, topicId: Int, fromMessageId: Long, offset: Int, limit: Int): ChatSubtitleDocs {
             asked++
+            if (never) awaitCancellation()
             return doc?.let { ChatSubtitleDocs.Found(listOf(it)) } ?: ChatSubtitleDocs.Failed("offline")
         }
         override suspend fun fetch(chatId: Long, doc: ChatSubtitles.Doc, maxBytes: Long): ChatSubtitleFetch = ChatSubtitleFetch.Bytes(bytes)
@@ -57,8 +65,35 @@ class RememberedChatSubtitleTest {
     private fun pick(kept: File?) = FileSubtitlePicks.Pick("Night Sky.es.srt", kept, 1, chat)
 
     private fun restore(pick: FileSubtitlePicks.Pick, calls: Calls, kids: Set<Long>? = null, wanted: Boolean = true) {
-        runBlocking { ChatSubtitleLoader(files, calls = calls, kids = { kids }).restore(pick, "Night Sky.mkv", "", handover = true) { wanted } }
+        // On the main dispatcher as the player calls it, and never blocking it: restore hops to IO and back.
+        val job = CoroutineScope(Dispatchers.Main).launch {
+            ChatSubtitleLoader(files, calls = calls, kids = { kids }).restore(pick, "Night Sky.mkv", "", handover = true) { wanted }
+        }
+        await(job)
+    }
+
+    /** Runs the main looper until [job] ends, and fails rather than hang when it does not. */
+    private fun await(job: Job) {
+        val deadline = System.nanoTime() + 20_000_000_000L
+        while (!job.isCompleted && System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
         shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("restore did not end", job.isCompleted)
+    }
+
+    @Test
+    fun aSearchThatNeverAnswersIsGivenUp() {
+        val calls = Calls(posted, srt.toByteArray()).apply { never = true }
+        val job = CoroutineScope(Dispatchers.Main).launch {
+            ChatSubtitleLoader(files, calls = calls, kids = { null }).restore(pick(null), "Night Sky.mkv", "", handover = true) { true }
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(job.isCompleted)
+        shadowOf(Looper.getMainLooper()).idleFor(ChatSubtitleLoader.RESTORE_TIMEOUT_MS + 1_000, TimeUnit.MILLISECONDS)
+        await(job)
+        assertEquals(emptyList<String>(), labels())
     }
 
     private fun labels() = files.files.map { it.label }

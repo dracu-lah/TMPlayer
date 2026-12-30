@@ -13,6 +13,7 @@ import com.tmplayer.i18n.L
 import com.tmplayer.online.FileSubtitlePicks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * "In this chat" for the player (EG-F48): the subtitle files posted next to the video, found with
@@ -31,9 +32,14 @@ class ChatSubtitleLoader(
      * Lays a chat file remembered for the video ([pick]) over it again: its kept copy, offline too,
      * else the file fetched again. Says nothing when it cannot: the kids lock leaves its chat out,
      * no connection, or the file is gone. [stillWanted] is asked after the wait, so a choice the
-     * viewer made meanwhile is not overwritten.
+     * viewer made meanwhile is not overwritten. Given up after [RESTORE_TIMEOUT_MS]: a search that
+     * never answers must not lay a file over a video much later.
      */
     suspend fun restore(pick: FileSubtitlePicks.Pick, video: String, caption: String, handover: Boolean, stillWanted: suspend () -> Boolean) {
+        val _ = withTimeoutOrNull(RESTORE_TIMEOUT_MS) { putBack(pick, video, caption, handover, stillWanted) }
+    }
+
+    private suspend fun putBack(pick: FileSubtitlePicks.Pick, video: String, caption: String, handover: Boolean, stillWanted: suspend () -> Boolean) {
         val chat = pick.chat ?: return
         if (!KidsLock.allows(kids(), chat.chatId)) return
         val kept = pick.kept
@@ -42,7 +48,8 @@ class ChatSubtitleLoader(
             return
         }
         val hit = ChatSubtitleLoad.again(calls, chat, kids) ?: return
-        val loaded = ChatSubtitleLoad.load(calls, chat.chatId, hit, video, caption, java.util.Locale.getDefault().language)
+        // Read and unpacked off the main thread.
+        val loaded = withContext(Dispatchers.IO) { ChatSubtitleLoad.load(calls, chat.chatId, hit, video, caption, java.util.Locale.getDefault().language) }
         if (loaded !is ChatSubtitleLoaded.Ready) return
         withContext(Dispatchers.Main) {
             if (stillWanted()) { val _ = files.attachChat(loaded, chat.chatId, hit, handover && hit.doc.canBeSaved, chosen = false) }
@@ -71,6 +78,8 @@ class ChatSubtitleLoader(
     }
 
     companion object {
+        const val RESTORE_TIMEOUT_MS = 30_000L
+
         fun title(hit: ChatSubtitles.Hit): String = ChatSubtitleWords.title(hit)
 
         fun detail(hit: ChatSubtitles.Hit): String? = ChatSubtitleWords.detail(hit)
