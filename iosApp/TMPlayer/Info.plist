@@ -22,6 +22,18 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- tmplayer://open?link=<a t.me or tg:// link>: a person's own Shortcut can send a link here. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>org.tmplayer.link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>tmplayer</string>
+			</array>
+		</dict>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<!-- Sound goes on with the app put away or the screen locked when the viewer's setting says so

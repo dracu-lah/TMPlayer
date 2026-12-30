@@ -641,6 +641,13 @@ into TMPlayer's current code by hand.
 Also from the port, for every platform: the browser's three-letter language codes moved to
 `core/src/pureMain/.../i18n/ThreeLetterCodes.kt`, shared with iOS.
 
+## Links
+
+A Telegram link pasted into Search offers to open it, as on Android. TMPlayer also answers its own
+address, `tmplayer://open?link=<a t.me or tg:// link>` (percent encoded or not), so a person's own
+Shortcut can send a link from the share sheet. Core's `TelegramLinks.fromAppAddress` reads it and
+ignores anything that is not a Telegram link. Not yet tried on a device.
+
 ## Known issues
 
 Found while bringing the port over; fixed ones are listed under the next heading.

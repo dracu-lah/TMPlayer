@@ -74,6 +74,13 @@
       nothing else, and a phone has no such provider to write to.
     -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
+    <!--
+      Fire TV: lets Alexa pause, play, seek and skip through the player's media session
+      (developer.amazon.com/docs/fire-tv/mediasession-api-integration.html). Amazon's optional
+      background session entry is left out until tried. Other devices do not know the name and
+      ignore it; the Play build, which never reaches a Fire TV, drops it.
+    -->
+    <uses-permission android:name="com.amazon.permission.media.session.voicecommandcontrol" />
 
     <!-- Which app answers YouTube links, so a trailer goes to Google's app as a video id and to
          another client, such as SmartTube, as its watch link (TrailerOpener). -->

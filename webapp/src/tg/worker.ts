@@ -20,6 +20,7 @@ import { MAX_FLOOD_WAIT_S } from '../retry'
 import type { TrackAsk } from '../player/trackPrefs'
 import { clickSponsored, reportSponsored, viewSponsored } from './sponsored'
 import { deleteEverything, deleteMessages, readFiles, writeFile, type FoundFile } from './syncfile'
+import { openLook, openTarget, type LinkTarget } from './openLink'
 import { chatProtects, files, itemOf, rawOf, thumbnails, toItem } from './media'
 import { storageOfWorker } from '../ui/accountBook'
 import type { Browsed, ChatInfo, ChatItem, ChatPage, ChatSubtitle, ChatsEvent, ChatView, Country, Found, GenreRow, HomePage, HomeView, ListView, Me, RecentPage, QrEvent, RpcError, SentCode, SponsoredReport, Tile, TopicsFound, VideoItem, WatchInfo } from './types'
@@ -645,6 +646,18 @@ export const api = {
         const h = typeof height === 'number' && Number.isSafeInteger(height) && height > 0 && height <= 8_640 ? height : null
         return (await rules()).habitNoted(typeof habit === 'string' ? habit.slice(0, 400) : null, h)
     },
+    /** A pasted, shared or typed Telegram link (ui/linkWords.ts): what it opens, or null for none. */
+    async openLink(_: Ctx, words: string, shared: boolean): Promise<LinkTarget | null> {
+        const link = (await rules()).tgLink(words, shared)
+        return link ? openTarget(openLook(tg, () => chatList(tg, false, () => {})), link) : null
+    },
+
+    /** Whether `words` as a whole are a link Search offers to open (the apps' LinkOffer): a post or an invite. */
+    async linkKind(_: Ctx, words: string): Promise<'post' | 'invite' | null> {
+        const kind = (await rules()).tgLink(words, false)?.kind
+        return kind === 'post' || kind === 'invite' ? kind : null
+    },
+
     /** One message's video, for a watch page opened by its address. Null when it is gone or not a video. */
     async video(_: Ctx, chatId: number, messageId: number): Promise<VideoItem | null> {
         const [msg] = await tg.getMessages(chatId, messageId)
