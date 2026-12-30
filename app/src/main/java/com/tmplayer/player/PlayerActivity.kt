@@ -502,11 +502,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         // A file from the device (the phone's picker or the television's browser) is remembered for this video.
         files.onFilePicked = { file, name -> rememberFilePick(file, name) }
+        // So is one picked from the chat: where it was posted, and a copy where saving is allowed.
+        files.onChatPicked = { copy, name, chat, message -> rememberChatPick(copy, name, com.tmplayer.online.FileSubtitlePicks.ChatFile(chat, message)) }
         // A growing translation is swapped in only when no scrub is under way (the swap rebuffers the video).
         files.isScrubbing = { controls?.isScrubbing == true || gestureScrubbing }
     }
 
-    /** The subtitle file the viewer loaded from the device for each video, kept on this device only (see [FileSubtitlePicks]). */
+    /** The subtitle file the viewer loaded from the device or the chat for each video, kept on this device only (see [FileSubtitlePicks]). */
     private val filePicks by lazy { com.tmplayer.online.FileSubtitlePicks(File(filesDir, "online/file-picks.json")) }
 
     /** The video's remembered subtitle file has been looked for: once per video. */
@@ -519,11 +521,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         lifecycleScope.launch(Dispatchers.IO) { val _ = runCatching { filePicks.remember(keys, name, file) } }
     }
 
+    private fun rememberChatPick(copy: File?, name: String, chat: com.tmplayer.online.FileSubtitlePicks.ChatFile) {
+        val keys = com.tmplayer.online.SubtitlePicks.keysOf(currentItem())
+        if (keys.isEmpty()) return
+        lifecycleScope.launch(Dispatchers.IO) { val _ = runCatching { filePicks.rememberChat(keys, name, chat, copy) } }
+    }
+
     /**
-     * The subtitle file the viewer loaded from the device for this video before comes back by itself,
-     * as an online pick does (HX25), from its own copy. Not when an online pick is remembered too
-     * (choosing either forgets the other, so that is a stale state), and never a download or a
-     * network call: the copy is on the disk or there is nothing to do.
+     * The subtitle file the viewer loaded from the device or the chat for this video before comes back
+     * by itself, as an online pick does (HX25), from its own copy. Not when an online pick is remembered
+     * too (choosing either forgets the other, so that is a stale state). Only a chat file with no copy
+     * (the chat restricts saving) asks Telegram for it again.
      */
     private fun restoreRememberedFile(current: Tracks) {
         if (filePickChecked || current.groups.isEmpty() || player == null) return
@@ -538,7 +546,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 if (isFinishing || isDestroyed || player == null) return@launch
                 suggestHandled = true
                 pickRestored = true
-                subtitleFiles.attachFile(pick.kept, pick.name, fromDevice = true)
+                if (pick.chat == null) {
+                    pick.kept?.let { subtitleFiles.attachFile(it, pick.name, fromDevice = true) }
+                } else {
+                    chatSubtitleLoader.restore(pick, mediaFileName.ifBlank { mediaTitle }, mediaCaption, handover = savable != false) {
+                        !isFinishing && !isDestroyed && player != null && keys == com.tmplayer.online.SubtitlePicks.keysOf(currentItem()) &&
+                            withContext(Dispatchers.IO) { filePicks.recall(keys)?.chat == pick.chat }
+                    }
+                }
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
             } catch (e: Exception) {

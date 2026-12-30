@@ -6,8 +6,11 @@ import com.tmplayer.data.ChatSubtitleFound
 import com.tmplayer.data.ChatSubtitleLoad
 import com.tmplayer.data.ChatSubtitleLoaded
 import com.tmplayer.data.ChatSubtitleWords
+import com.tmplayer.data.ChatGate
+import com.tmplayer.data.KidsLock
 import com.tmplayer.data.LiveChatSubtitleCalls
 import com.tmplayer.i18n.L
+import com.tmplayer.online.FileSubtitlePicks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -21,7 +24,30 @@ class ChatSubtitleLoader(
     private val files: SubtitleFiles,
     private val finder: ChatSubtitleFinder = ChatSubtitleFinder.shared,
     private val calls: ChatSubtitleCalls = LiveChatSubtitleCalls,
+    private val kids: suspend () -> Set<Long>? = { ChatGate.awaitReady() },
 ) {
+
+    /**
+     * Lays a chat file remembered for the video ([pick]) over it again: its kept copy, offline too,
+     * else the file fetched again. Says nothing when it cannot: the kids lock leaves its chat out,
+     * no connection, or the file is gone. [stillWanted] is asked after the wait, so a choice the
+     * viewer made meanwhile is not overwritten.
+     */
+    suspend fun restore(pick: FileSubtitlePicks.Pick, video: String, caption: String, handover: Boolean, stillWanted: suspend () -> Boolean) {
+        val chat = pick.chat ?: return
+        if (!KidsLock.allows(kids(), chat.chatId)) return
+        val kept = pick.kept
+        if (kept != null) {
+            if (stillWanted()) files.attachFile(kept, ChatSubtitleLoad.label(pick.name))
+            return
+        }
+        val hit = ChatSubtitleLoad.again(calls, chat, kids) ?: return
+        val loaded = ChatSubtitleLoad.load(calls, chat.chatId, hit, video, caption, java.util.Locale.getDefault().language)
+        if (loaded !is ChatSubtitleLoaded.Ready) return
+        withContext(Dispatchers.Main) {
+            if (stillWanted()) { val _ = files.attachChat(loaded, chat.chatId, hit, handover && hit.doc.canBeSaved, chosen = false) }
+        }
+    }
 
     /** The files to offer for the video, best first; empty offline, under a kids lock that leaves the chat out, or with none. */
     suspend fun find(chatId: Long, messageId: Long, fileName: String, caption: String, preferred: List<String>): List<ChatSubtitles.Hit> =

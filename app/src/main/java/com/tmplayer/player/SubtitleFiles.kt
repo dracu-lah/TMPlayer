@@ -84,6 +84,12 @@ class SubtitleFiles(
     /** Told of each file the viewer loaded from the device (the phone's picker or the browser): the copy as UTF-8 and the name shown, for remembering it for the video. */
     var onFilePicked: ((File, String) -> Unit)? = null
 
+    /**
+     * Told of each file the viewer picked from the chat: the copy the player reads, or null where the
+     * chat restricts saving, the name it was posted under, and its chat and message, for remembering it.
+     */
+    var onChatPicked: ((copy: File?, name: String, chatId: Long, messageId: Long) -> Unit)? = null
+
     /** The names of the files laid over this video that came from the device, for the picker's marker. */
     private val fromDevice = mutableSetOf<String>()
 
@@ -247,9 +253,10 @@ class SubtitleFiles(
      * A subtitle file posted in the video's chat, already downloaded and read ([ChatSubtitleLoad]):
      * written under the cache as UTF-8 (a MicroDVD `.sub` as SubRip) and laid over the video like a
      * picked one. [handover] is false for a chat or message that withholds saving: the file plays
-     * here and is never remembered for another app. Returns false when it could not be written.
+     * here and is never remembered for another app. [chosen] is false when a remembered file comes
+     * back by itself. Returns false when it could not be written.
      */
-    fun attachChat(loaded: ChatSubtitleLoaded.Ready, chatId: Long, hit: ChatSubtitles.Hit, handover: Boolean): Boolean {
+    fun attachChat(loaded: ChatSubtitleLoaded.Ready, chatId: Long, hit: ChatSubtitles.Hit, handover: Boolean, chosen: Boolean = true): Boolean {
         var extension = loaded.extension
         var text = loaded.text
         if (extension == "sub") {
@@ -259,8 +266,9 @@ class SubtitleFiles(
         }
         val mime = ExternalSubtitle.mimeTypeOf(extension) ?: return false
         val file = ChatSubtitleLoad.write(File(activity.cacheDir, "subtitles"), chatId, hit, loaded, text, extension) ?: return false
-        val _ = runCatching { onViewerChose?.invoke() }
+        if (chosen) { val _ = runCatching { onViewerChose?.invoke() } }
         attach(Copy.Done(file, mime), loaded.label, handover)
+        if (chosen) { val _ = runCatching { onChatPicked?.invoke(file.takeIf { handover }, hit.doc.fileName, chatId, hit.doc.messageId) } }
         return true
     }
 
