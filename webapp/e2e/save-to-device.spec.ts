@@ -1,6 +1,6 @@
 // WP-86: Save to device. The file goes through the service worker to the browser's own download, a
 // piece at a time; the size is said, no room check (a page cannot know the Downloads disk); a running save can be cancelled and the
-// browser keeps nothing; a restricted chat never offers it. Chromium: the other engines are the user's
+// browser keeps nothing; a restricted chat's menu never offers it, and its page greys it out and says why. Chromium: the other engines are the user's
 // device check.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { fakeCase, noSizeFloor } from './helpers'
@@ -59,7 +59,21 @@ test.describe('with room', () => {
         await page.keyboard.press('Escape')
         await page.locator('.card').first().click()
         await expect(page).toHaveURL(/\/video\//)
-        await expect(page.locator('.detail-round', { hasText: 'Save to device' })).toHaveCount(0)
+        // The page shows it greyed out: a press says why and saves nothing, a second one does not stack.
+        const save = page.getByRole('button', { name: 'Save to device' })
+        const why = 'This chat does not allow saving its videos. You can still watch it here.'
+        await expect(save).toHaveAttribute('aria-disabled', 'true')
+        await expect(save).toHaveAccessibleDescription(why)
+        await save.focus()
+        await page.keyboard.press('Enter')
+        await expect(page.locator('dialog[open]')).toHaveCount(1)
+        await expect(page.locator('dialog[open]')).toContainText(why)
+        await page.keyboard.press('Escape')
+        await expect(page.locator('dialog[open]')).toHaveCount(0)
+        await expect(save).toBeFocused()
+        await save.click({ force: true })
+        await expect(page.locator('dialog[open]')).toHaveCount(1)
+        await expect(page.locator('.save-status')).toHaveCount(0)
     })
 
     test('a small storage quota does not refuse a save: it says the size and the download goes ahead', async ({ page }) => {

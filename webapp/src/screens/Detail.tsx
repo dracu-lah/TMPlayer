@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js'
+import { armStart } from '../ui/linkStart'
 import { A, useLocation, useNavigate, useParams } from '@solidjs/router'
 import { ArrowLeft02Icon, ClapperboardIcon, Clock01Icon, Download04Icon, Edit02Icon, InformationCircleIcon, LeftToRightListBulletIcon, ListVideoIcon, RepeatIcon, Search01Icon, Share08Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { api, errorText } from '../tg/rpc'
@@ -240,12 +241,21 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
     const episodeName = () => extras()?.episode?.name || ep()?.name || ''
     const resolution = () => props.info?.quality ?? (props.info?.height ? `${props.info.height}p` : '')
     const container = () => (props.info?.fileName ?? item.title).match(/\.([a-z0-9]{2,4})$/i)?.[1]?.toUpperCase() ?? ''
+    // A Telegram link's own `t=` (screens/OpenLink.tsx) comes before the saved place.
+    const linkStart = useLocation<{ linkStart?: number }>().state?.linkStart ?? 0
     const resumeAt = () => {
+        if (linkStart > 0) return linkStart
         const r = left()
         return r && r.position > 0 ? r.position : 0
     }
     const play = (from?: 'start') => {
         if (from === 'start') dropResume(item.chatId, item.messageId)
+        armStart(item.chatId, item.messageId, from === 'start' ? 0 : linkStart)
+        // The link's time is for this press: the page's entry drops it, so coming back resumes as ever.
+        if (linkStart > 0) {
+            const { linkStart: _, ...state } = history.state ?? {}
+            history.replaceState(state, '')
+        }
         navigate(watchPath(item), { state: { video: item } })
     }
     const minutesLeft = () => {
@@ -426,7 +436,9 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                         play={resumeAt() > 0 ? t('detail.resume_at', { time: clock(resumeAt()) }) : t('common.play')}
                         playShort={resumeAt() > 0 ? t('common.resume') : t('common.play')}
                         onPlay={() => play()}
-                        download={canSaveToDevice(item) ? { icon: Download04Icon, label: t('web.save_to_device'), onClick: () => void saveToDevice(item) } : undefined}
+                        download={props.info?.protected || !item.canBeSaved
+                            ? { icon: Download04Icon, label: t('web.save_to_device'), why: t('downloads.not_savable') }
+                            : canSaveToDevice(item) ? { icon: Download04Icon, label: t('web.save_to_device'), onClick: () => void saveToDevice(item) } : undefined}
                         trailer={trailer()}
                         trailerComing={meta.loading && settings().posters && !!askOf(item)}
                         watchLater={{ icon: Clock01Icon, label: t('detail.round_watch_later'), on: later(), onClick: () => setLater(item, !later()) }}

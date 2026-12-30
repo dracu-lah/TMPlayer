@@ -134,7 +134,7 @@ object ChatBriefs {
 }
 
 /** What a chip is about, so it takes its colour from one place ([copyChipTone]). */
-enum class CopyChipKind { Codec, Hdr, Source, Subtitles, Parts, Smooth, Stutter, Downloaded, OnDevice, Watched, Started, Reposted, NoSaving }
+enum class CopyChipKind { Codec, Hdr, Source, Subtitles, Parts, Smooth, Stutter, Downloaded, OnDevice, Watched, Started, Reposted }
 
 /** One small fact on a card. */
 data class CopyChipSpec(val kind: CopyChipKind, val text: String)
@@ -242,7 +242,6 @@ fun copyCardModel(
     chip(CopyChipKind.Watched, s.seriesWatchedLabel.takeIf { watched })
     chip(CopyChipKind.Started, s.detailCopyStarted.takeIf { started && !watched })
     chip(CopyChipKind.Reposted, postedAgain(row.same, s))
-    chip(CopyChipKind.NoSaving, s.detailCopyNoSaving.takeIf { !copy.canBeSaved })
     val length = copy.durationSec.takeIf { it > 0 }?.let { s.formatter.duration(it.toLong()) }
     val posted = copy.date.takeIf { datesDiffer && it > 0 }?.let { s.detailCopyPosted(s.formatter.date(it * 1000L)) }
     val quietLength = listOfNotNull(length, posted).joinToString("  ·  ").ifBlank { null }
@@ -327,14 +326,12 @@ fun copyChipTone(kind: CopyChipKind): Color = when (kind) {
     CopyChipKind.Codec, CopyChipKind.OnDevice, CopyChipKind.Started -> Tone.accent
     CopyChipKind.Hdr, CopyChipKind.Stutter -> Tone.caution
     CopyChipKind.Smooth, CopyChipKind.Downloaded -> Tone.success
-    CopyChipKind.NoSaving -> Tone.danger
     CopyChipKind.Source, CopyChipKind.Subtitles, CopyChipKind.Parts, CopyChipKind.Watched, CopyChipKind.Reposted -> Tone.muted
 }
 
 private fun copyChipIcon(kind: CopyChipKind): ImageVector? = when (kind) {
     CopyChipKind.Downloaded -> TmIcons.Download
     CopyChipKind.Subtitles -> TmIcons.Subtitles
-    CopyChipKind.NoSaving -> TmIcons.Lock
     else -> null
 }
 

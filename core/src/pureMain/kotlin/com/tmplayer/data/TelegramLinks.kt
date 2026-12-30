@@ -62,13 +62,22 @@ object TelegramLinks {
         "premium_multigift", "stars_topup",
     )
 
+    /** No real link is longer: what is, is refused unread. */
+    const val MAX_LINK = 2_000
+
+    /** As much of another app's text as is searched for a link: nothing from outside is trusted to be small. */
+    const val MAX_TEXT = 8_000
+
     private val NAME = Regex("^[A-Za-z][A-Za-z0-9_]{3,31}$")
     private val HASH = Regex("^[A-Za-z0-9_-]{8,64}$")
     private val NUMBER = Regex("^[0-9]{1,19}$")
 
-    /** Anything in a pasted text that looks like a Telegram address, for [find]. */
+    /**
+     * Anything in a pasted text that looks like a Telegram address, for [find]. It must start the text
+     * or follow a space or a mark: without that, `evil-t.me/...` and `evil.com/t.me/...` read as Telegram's.
+     */
     private val IN_TEXT = Regex(
-        """(?:https?://)?(?:www\.)?(?:t\.me|telegram\.me|telegram\.dog)/[^\s<>"']+|tg://[^\s<>"']+""",
+        """(?:^|[\s(\[{<>"'|,;!*~])((?:(?:https?://)?(?:www\.)?(?:t\.me|telegram\.me|telegram\.dog)/|tg://)[^\s<>"']+)""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -77,6 +86,7 @@ object TelegramLinks {
      * a plain `@username`, which Search answers through [Usernames].
      */
     fun parse(text: String): TgLink? {
+        if (text.length > MAX_LINK) return null
         val t = text.trim().trimEnd('.', ',', ')', ']', '>')
         if (t.isEmpty() || t.any { it.isWhitespace() }) return null
         return if (t.startsWith("tg:", ignoreCase = true)) parseTg(t) else parseWeb(t)
@@ -84,10 +94,44 @@ object TelegramLinks {
 
     /** The first link anywhere in [text]: a forwarded message's words with a post link in them. */
     fun find(text: String): TgLink? =
-        IN_TEXT.findAll(text).firstNotNullOfOrNull { parse(it.value) }
+        IN_TEXT.findAll(text.take(MAX_TEXT)).firstNotNullOfOrNull { parse(it.groupValues[1]) }
 
     /** Whether [text] is a post or an invite, the two kinds Search offers to open (CP79). */
     fun opensSomething(text: String): Boolean = parse(text).let { it is TgLink.Post || it is TgLink.Invite }
+
+    /**
+     * TMPlayer's own address for a link, `tmplayer://open?link=<the t.me or tg:// link>`, which the
+     * iPhone app answers (an Apple Shortcut can send one). The value may be percent encoded or not.
+     * Nothing but a Telegram link comes out of it.
+     */
+    fun fromAppAddress(address: String): TgLink? {
+        if (address.length > MAX_LINK * 3) return null
+        val prefix = "tmplayer://open?link="
+        if (!address.startsWith(prefix, ignoreCase = true)) return null
+        return decoded(address.substring(prefix.length))?.let(::parse)
+    }
+
+    /** [text] with its %XX turned back; null when one is broken or is not ASCII, which no link needs. */
+    private fun decoded(text: String): String? {
+        val out = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (c != '%') {
+                out.append(c)
+                i++
+                continue
+            }
+            if (i + 2 >= text.length) return null
+            val high = text[i + 1].digitToIntOrNull(16) ?: return null
+            val low = text[i + 2].digitToIntOrNull(16) ?: return null
+            val code = high * 16 + low
+            if (code !in 0x21..0x7E) return null
+            out.append(code.toChar())
+            i += 3
+        }
+        return out.toString()
+    }
 
     private fun parseWeb(link: String): TgLink? {
         var t = link

@@ -284,6 +284,7 @@ object PlayerKeyMap {
         Row(L.keysRowSpeed, L.keysSpeedKeys, listOf(Press("BracketRight"), Press("BracketLeft"), Press("Backspace"))),
         Row(L.keysRowEpisodes, L.keysEpisodesKeys, listOf(Press("KeyN", shift = true), Press("KeyP", shift = true))),
         Row(L.keysRowJump, L.keysDigits, listOf(Press("Digit0", "0"), Press("Digit9", "9"))),
+        Row(L.keysRowUndoSeek, L.keysShiftBackspace, listOf(Press("Backspace", shift = true))),
         Row(L.keysRowMute, "M", listOf(Press("KeyM"))),
         Row(L.playerSubtitles, "C", listOf(Press("KeyC"))),
         Row(L.keysRowDetails, "I", listOf(Press("KeyI"))),

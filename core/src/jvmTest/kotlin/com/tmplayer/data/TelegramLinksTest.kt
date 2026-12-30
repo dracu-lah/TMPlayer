@@ -114,4 +114,47 @@ class TelegramLinksTest {
         assertEquals("tmplayer_app", Usernames.clean("https://t.me/s/tmplayer_app"))
         assertEquals("tmplayer_app", Usernames.clean("https://t.me/tmplayer_app/123"))
     }
+
+    @Test
+    fun `a look-alike host is never found inside other words`() {
+        listOf(
+            "evil-t.me/chan_name/8",
+            "https://not.t.me/chan_name/8",
+            "https://evil.example/t.me/chan_name/8",
+            "https://evil.example/?u=t.me/chan_name/8",
+            "https://user@t.me/chan_name/8",
+            "https://t.me.evil.example/chan_name/8",
+            "https://t.me:443/chan_name/8",
+            "\u0430t.me/chan_name/8",
+            "https://evil.example/tg://join?invite=AbCdEf123456",
+        ).forEach {
+            assertNull(it, TelegramLinks.parse(it))
+            assertNull(it, TelegramLinks.find("see $it now"))
+        }
+        assertEquals(TgLink.Post("chan_name", null, 8), TelegramLinks.find("(t.me/chan_name/8)"))
+        assertEquals(TgLink.Post("chan_name", null, 8), TelegramLinks.find("here:\nhttps://t.me/chan_name/8."))
+    }
+
+    @Test
+    fun `a link over the length limit is refused`() {
+        assertNull(TelegramLinks.parse("https://t.me/chan_name/8?x=" + "a".repeat(TelegramLinks.MAX_LINK)))
+        assertNull(TelegramLinks.find(" ".repeat(TelegramLinks.MAX_TEXT) + "t.me/chan_name/8"))
+    }
+
+    @Test
+    fun `the app's own address carries one telegram link, encoded or not`() {
+        val post = TgLink.Post("chan_name", null, 8, startSec = 90)
+        assertEquals(post, TelegramLinks.fromAppAddress("tmplayer://open?link=https%3A%2F%2Ft.me%2Fchan_name%2F8%3Ft%3D90"))
+        assertEquals(post, TelegramLinks.fromAppAddress("tmplayer://open?link=https://t.me/chan_name/8?t=90"))
+        listOf(
+            "tmplayer://open?link=https%3A%2F%2Fevil.example%2Fchan_name%2F8",
+            "tmplayer://open?link=https%3A%2F%2Ft.me%2Fchan_name%2F8%",
+            "tmplayer://open?link=https%3A%2F%2Ft.me%2Fchan_name%2F8%zz",
+            "tmplayer://open?link=t.me%2Fchan_name%2F8%0A",
+            "tmplayer://open?link=",
+            "tmplayer://play?link=t.me/chan_name/8",
+            "https://t.me/chan_name/8",
+            "tmplayer://open?link=" + "a".repeat(10_000),
+        ).forEach { assertNull(it, TelegramLinks.fromAppAddress(it)) }
+    }
 }

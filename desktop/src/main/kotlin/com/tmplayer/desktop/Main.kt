@@ -212,6 +212,7 @@ fun main(args: Array<String>) {
         com.tmplayer.data.ChatGate.follow(settings)
         // The chats the viewer added (HX27), read once here for every list that browses.
         com.tmplayer.data.AddedChats.follow(settings)
+        Background.scope.launch { desktopDownloadSubtitles(settings).follow(settings.downloadHistory) }
         // The viewer's corrections to names and groups, for every screen that arranges a chat.
         com.tmplayer.data.VideoCorrections.follow(settings)
         // The pictures viewers chose as a video's poster, in the app's own data folder, per profile.
@@ -891,9 +892,20 @@ internal fun desktopOnlineSubtitles(): OnlineSubtitles = OnlineSubtitles(
     picks = com.tmplayer.online.SubtitlePicks(java.io.File(DesktopPaths.dataDir, "online-subtitle-picks.json")),
 ).also { online -> Background.scope.launch { val _ = runCatching { online.cache.prune() } } }
 
+private fun desktopFilePicks() = com.tmplayer.online.FileSubtitlePicks(java.io.File(DesktopPaths.dataDir, "file-subtitle-picks.json"))
+
+/** A downloaded video brings its chat subtitle along, and takes it away when it is removed. */
+internal fun desktopDownloadSubtitles(settings: com.tmplayer.data.SettingsStore) = com.tmplayer.data.DownloadSubtitles(
+    picks = desktopFilePicks(),
+    records = { settings.downloadsNow() },
+    preferences = { settings.trackPreferencesNow() },
+    uiLanguage = { com.tmplayer.i18n.Translator.messages.tag },
+    online = { keys -> OnlineSubtitles.current?.picks?.recall(keys) != null },
+)
+
 /** The subtitle picked from a chat for a video, beside the online picks in the data directory. */
 internal fun desktopChatSubtitleMemory() = com.tmplayer.desktop.player.ChatSubtitleMemory(
-    picks = com.tmplayer.online.FileSubtitlePicks(java.io.File(DesktopPaths.dataDir, "file-subtitle-picks.json")),
+    picks = desktopFilePicks(),
     folder = java.io.File(DesktopPaths.cacheDir, "chat-subtitles"),
 )
 

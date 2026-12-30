@@ -213,6 +213,8 @@ class ShortcutsAuditTest {
             }
         }
         val command = if (OsInfo.isMac) Key.MetaLeft else Key.CtrlLeft
+        // Ctrl+V opens a copied Telegram link and nothing else; this clipboard holds none.
+        shell.clipboardText = { "just some words" }
         onNode(hasTestTag("probe")).requestFocus()
         var taken = emptyList<Key>()
         // Not Ctrl+F: that one is Find, and the window answers it by focusing the page's search.
@@ -223,6 +225,51 @@ class ShortcutsAuditTest {
             if (before != (shell.paletteOpen to shell.destination)) taken += key
         }
         assertEquals("these chords changed the window", emptyList<Key>(), taken)
+    }
+
+    @Test
+    fun `paste opens a copied Telegram link in the search, and only that`() = runComposeUiTest {
+        var clip: String? = null
+        var reads = 0
+        shell.clipboardText = { reads++; clip ?: throw java.io.IOException("busy") }
+        var typed by mutableStateOf("")
+        setContent {
+            TmMaterialTheme(dark = true) {
+                Column(Modifier.size(300.dp, 200.dp).onPreviewKeyEvent(shell::onPreviewKey).onKeyEvent(shell::onKey)) {
+                    Box(Modifier.size(50.dp).testTag("probe").focusable())
+                    androidx.compose.foundation.text.BasicTextField(typed, { typed = it }, Modifier.testTag("field"))
+                }
+            }
+        }
+        val command = if (OsInfo.isMac) Key.MetaLeft else Key.CtrlLeft
+        fun paste(on: String = "probe") {
+            onNode(hasTestTag(on)).requestFocus()
+            onNode(isFocused()).performKeyInput { withKeyDown(command) { pressKey(Key.V) } }
+            waitForIdle()
+        }
+        assertEquals("nothing is read before a paste", 0, reads)
+        // A clipboard that throws, is empty, holds words, a look-alike host or a great deal of text: all ignored.
+        for (other in listOf(null, "", "a note", "https://evil-t.me/chan_name/8", "x".repeat(1_000_000), "https://t.me/chan_name")) {
+            clip = other
+            paste()
+            assertFalse(other?.take(40).toString(), shell.paletteOpen)
+        }
+        clip = "look: https://t.me/chan_name/8 and more"
+        val before = reads
+        paste("field")
+        assertFalse("a field that is typed into keeps its paste", shell.paletteOpen)
+        assertEquals("and the window read nothing", before, reads)
+        shell.linkPasteHeld = true
+        paste()
+        assertFalse("not behind the lock", shell.paletteOpen)
+        shell.linkPasteHeld = false
+        paste()
+        assertTrue(shell.paletteOpen)
+        assertEquals("https://t.me/chan_name/8", shell.paletteQuery.text)
+        shell.paletteOpen = false
+        clip = "https://t.me/+AbCdEf123456"
+        paste()
+        assertEquals("https://t.me/+AbCdEf123456", shell.paletteQuery.text)
     }
 
     @Test

@@ -440,3 +440,31 @@ test('a speed is kept for the show, else the chat, and 1x forgets it', async ({ 
     await page.waitForTimeout(500)
     expect(await rate()).toBe(1)
 })
+
+test.describe('"Back to" after a long jump', () => {
+    test.use({ hasTouch: true })
+
+    test('a touch hides it, a mouse and a keyboard keep it, and Shift+Backspace takes it either way', async ({ page }) => {
+        await lighthouse(page)
+        // The clip is 20 s and only a minute's jump offers the way back: the element claims an hour.
+        await page.locator('video').evaluate((v: HTMLVideoElement) => {
+            let at = 5
+            v.pause()
+            Object.defineProperty(v, 'duration', { get: () => 3600 })
+            Object.defineProperty(v, 'currentTime', { get: () => at, set: (to: number) => (at = to) })
+            v.dispatchEvent(new Event('durationchange'))
+        })
+        const chip = page.locator('.pc-corner.back')
+        await page.mouse.move(200, 300)
+        const bar = (await page.locator('.pc-bar').boundingBox())!
+        await page.touchscreen.tap(bar.x + bar.width * 0.8, bar.y + bar.height / 2)
+        await expect.poll(() => time(page)).toBeGreaterThan(2000)
+        await expect(chip).toHaveCount(0)
+        await page.mouse.move(220, 320)
+        await expect(chip).toHaveText('Back to 0:05')
+        await page.touchscreen.tap(200, 200)
+        await expect(chip).toHaveCount(0)
+        await page.keyboard.press('Shift+Backspace')
+        await expect.poll(() => time(page)).toBe(5)
+    })
+})

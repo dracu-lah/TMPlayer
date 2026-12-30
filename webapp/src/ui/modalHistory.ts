@@ -287,6 +287,9 @@ export function installModalHistory() {
                     after = u.pathname + u.search
                 } catch {}
             }
+            // The page the tab was opened on keeps its mark (session.ts) whatever takes its place, or Back has nowhere to go.
+            const was = h.state as Record<string, unknown> | null
+            if (kind === 'replace' && was?.tmplayerEntry && flagOf(was) === null) state = { ...(state as object | null), tmplayerEntry: true }
             const w = mh.write(kind, state, after !== before)
             if (w.kind === 'push') real.pushState(w.state, title, url)
             else real.replaceState(w.state, title, url)

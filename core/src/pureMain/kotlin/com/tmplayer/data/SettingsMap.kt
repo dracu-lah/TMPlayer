@@ -259,6 +259,7 @@ object SettingsMap {
 
         val sub = SettingsGroup.Subtitles
         row("subtitle_style", sub, "settings.subtitle_style", PTD)
+        row("subtitle_replay", sub, "settings.subtitle_replay", PT, listOf("settings.subtitle_replay_detail"))
         row("subtitle_mode", sub, "settings.subtitle_mode", PTD)
         row("subtitle_language", sub, "settings.subtitle_language", PTD, listOf("settings.track_languages_note"))
         row("audio_language", sub, "settings.audio_language", PTD, listOf("settings.track_languages_note"))

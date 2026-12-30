@@ -1,8 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build as viteBuild, defineConfig, type Plugin, type Rollup } from 'vite'
 import solid from 'vite-plugin-solid'
@@ -150,6 +149,41 @@ function earlyWorker(): Plugin {
                 if (!file || !html.includes('%TG_WORKER%')) this.error('no Telegram worker to ask for early, or index.html has no place for its address')
                 return html.replace('%TG_WORKER%', base + file)
             },
+        },
+    }
+}
+
+/**
+ * public/check.html, the TV's start check (tv/README.md): its file names are this build's, filled in
+ * after the files are written. It is the TV build's alone, at /tv/check.html; the site's build drops it.
+ */
+function startCheck(tv: boolean): Plugin {
+    let outDir = 'dist'
+    let base = '/'
+    const files: Record<string, RegExp> = {
+        '%POLYFILLS%': /^polyfills-[\w-]+\.js$/,
+        '%TG_WORKER%': /^worker-[\w-]+\.js$/,
+        '%WASM%': /^mtcute-(?!simd-)[\w-]+\.wasm$/,
+        '%WASM_SIMD%': /^mtcute-simd-[\w-]+\.wasm$/,
+    }
+    return {
+        name: 'tmplayer-start-check',
+        apply: 'build',
+        configResolved: (config) => {
+            outDir = resolve(config.root, config.build.outDir)
+            base = config.base
+        },
+        closeBundle() {
+            const page = join(outDir, 'check.html')
+            if (!tv) return rmSync(page, { force: true })
+            const assets = readdirSync(join(outDir, 'assets'))
+            let html = readFileSync(page, 'utf8')
+            for (const [place, name] of Object.entries(files)) {
+                const found = assets.filter((f) => name.test(f))
+                if (found.length !== 1 || !html.includes(place)) this.error(`check.html: ${place} wants one built file and its place in the page, found ${found.length} files`)
+                html = html.replace(place, `${base}assets/${found[0]}`)
+            }
+            writeFileSync(page, html)
         },
     }
 }
@@ -305,6 +339,39 @@ function polyfills(): Promise<string> {
 }
 
 /**
+ * mtcute's two wasm files, rewritten by Binaryen for the TV build. They use saturating float to int, sign extension
+ * and bulk memory (Chromium 74 and 75), lowered to the first wasm, which Chromium 68 compiles. Both also call through
+ * a table with the long table index of reference types (Chromium 96): written again here, it is the one byte, which
+ * the SIMD file needs on Chromium 91 to 95. SIMD itself stays. The new files are imported in place of the package's,
+ * so their names carry the hash of what they hold: /tv/assets/ is cached for a year.
+ */
+async function lowerMtcute(code: string, id: string): Promise<string> {
+    const wasmOpt = join(dirname(fileURLToPath(import.meta.resolve('binaryen'))), 'bin', 'wasm-opt')
+    const { default: binaryen } = await import('binaryen')
+    const out = fileURLToPath(new URL('./node_modules/.cache/tv-wasm/', import.meta.url))
+    mkdirSync(out, { recursive: true })
+    for (const name of ['mtcute.wasm', 'mtcute-simd.wasm']) {
+        const simd = name.includes('simd') ? ['--enable-simd'] : []
+        const to = join(out, name)
+        const lower = ['--detect-features', '--llvm-nontrapping-fptoint-lowering', '--signext-lowering', '--llvm-memory-copy-fill-lowering', '-O2']
+        execFileSync(process.execPath, [wasmOpt, join(dirname(id), name), ...lower, '-o', to])
+        // The linker exports its stack pointer, a mutable global: Chromium 68 refuses the whole module
+        // for it (allowed since 74), so sign in never answered. Nothing reads it (@mtcute/wasm).
+        const module = binaryen.readBinary(readFileSync(to))
+        module.setFeatures(simd.length ? binaryen.Features.SIMD128 : binaryen.Features.MVP)
+        module.removeExport('__stack_pointer')
+        writeFileSync(to, module.emitBinary())
+        module.dispose()
+        // Fails unless the result is the first wasm alone (plus SIMD for that file).
+        execFileSync(process.execPath, [wasmOpt, to, '--mvp-features', ...simd, '-o', join(out, 'check.wasm')])
+        const from = `"./${name}"`
+        if (!code.includes(from)) throw new Error(`@mtcute/wasm no longer names ${name}`)
+        code = code.replace(from, JSON.stringify(relative(dirname(id), to)))
+    }
+    return code
+}
+
+/**
  * `--mode tv`: the build smart TVs open (webOS 5 and 6 run Chromium 68 and 79, Tizen 2020 runs 69).
  * Syntax lowered to Chromium 68 and a classic worker, as module workers came in Chromium 80. core-js
  * fills the built-ins those engines lack, as its own classic script run before anything else: in
@@ -324,7 +391,8 @@ function tvLegacy(inWorker = false): Plugin {
             file = `assets/polyfills-${createHash('sha256').update(code).digest('hex').slice(0, 8)}.js`
             this.emitFile({ type: 'asset', fileName: file, source: code })
         },
-        transform(code, id) {
+        async transform(code, id) {
+            if (inWorker && /@mtcute\/wasm\/index\.js$/.test(id)) return { code: await lowerMtcute(code, id), map: null }
             if (/\/src\/.*\.tsx?$/.test(id) && code.includes('new Worker(')) {
                 const out = code.replace(/(new Worker\([^)]*\),\s*\{\s*)type: 'module'/g, "$1type: 'classic'")
                 if (out === code) this.error(`${id} starts a module worker the TV build cannot make classic`)
@@ -333,37 +401,6 @@ function tvLegacy(inWorker = false): Plugin {
         },
         async renderChunk(code, chunk) {
             if (inWorker && chunk.isEntry) return { code: `${await polyfills()}\n${code}`, map: null }
-        },
-        // mtcute's wasm uses saturating float to int, sign extension and bulk memory (Chromium 74 and
-        // 75); Binaryen lowers them to the first wasm, which Chromium 68 compiles. Its SIMD build is
-        // left alone: no TV engine here has SIMD, so mtcute never asks for it.
-        async generateBundle(_, bundle) {
-            if (!inWorker) return
-            const wasmOpt = join(dirname(fileURLToPath(import.meta.resolve('binaryen'))), 'bin', 'wasm-opt')
-            const { default: binaryen } = await import('binaryen')
-            const tmp = mkdtempSync(join(tmpdir(), 'tmplayer-wasm-'))
-            try {
-                for (const out of Object.values(bundle)) {
-                    if (out.type !== 'asset' || !/^assets\/mtcute-[\w-]+\.wasm$/.test(out.fileName) || out.fileName.startsWith('assets/mtcute-simd-')) continue
-                    const from = join(tmp, 'in.wasm')
-                    const to = join(tmp, 'out.wasm')
-                    writeFileSync(from, out.source)
-                    const lower = ['--detect-features', '--llvm-nontrapping-fptoint-lowering', '--signext-lowering', '--llvm-memory-copy-fill-lowering', '-O2']
-                    execFileSync(process.execPath, [wasmOpt, from, ...lower, '-o', to])
-                    // The linker exports its stack pointer, a mutable global: Chromium 68 refuses the whole module
-                    // for it (allowed since 74), so sign in never answered. Nothing reads it (@mtcute/wasm).
-                    const module = binaryen.readBinary(readFileSync(to))
-                    module.setFeatures(binaryen.Features.MVP)
-                    module.removeExport('__stack_pointer')
-                    writeFileSync(to, module.emitBinary())
-                    module.dispose()
-                    // Fails unless the result is the first wasm alone.
-                    execFileSync(process.execPath, [wasmOpt, to, '--mvp-features', '-o', join(tmp, 'check.wasm')])
-                    out.source = readFileSync(to)
-                }
-            } finally {
-                rmSync(tmp, { recursive: true, force: true })
-            }
         },
         transformIndexHtml(html) {
             if (inWorker) return
@@ -426,7 +463,7 @@ export default defineConfig(({ mode }) => {
     tvBuild = tv
     return {
         base: tv ? TV_BASE : '/',
-        plugins: [hugeiconsPerIcon(), solid(), pageStrings(), pageCatalogs(), tooOldStrings(), earlyWorker(), needsApiId(), tmdbProxy(), ...licences.page, tv ? tvLegacy() : offlineShell()],
+        plugins: [hugeiconsPerIcon(), solid(), pageStrings(), pageCatalogs(), tooOldStrings(), earlyWorker(), startCheck(tv), needsApiId(), tmdbProxy(), ...licences.page, tv ? tvLegacy() : offlineShell()],
         define: {
             __TG_API_ID__: JSON.stringify(Number(secret('TG_API_ID')) || 0),
             __TG_API_HASH__: JSON.stringify(secret('TG_API_HASH')),

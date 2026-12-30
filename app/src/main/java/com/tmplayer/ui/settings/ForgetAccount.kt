@@ -57,6 +57,7 @@ suspend fun forgetAccount(context: Context, settings: SettingsStore, watchedStor
         com.tmplayer.online.SubtitlePicks.wipe(java.io.File(context.filesDir, "online/picks.json"))
         // The subtitle files loaded from the device for each video, and their copies.
         com.tmplayer.online.FileSubtitlePicks.wipe(java.io.File(context.filesDir, "online/file-picks.json"))
+        forgetSubtitleCopies(context)
     }
 }
 
@@ -97,6 +98,7 @@ suspend fun forgetProfile(
     val owner = Accounts.stamp.folder.orEmpty()
     withContext(Dispatchers.IO) {
         val _ = runCatching { com.tmplayer.online.FileSubtitlePicks(java.io.File(context.filesDir, "online/file-picks.json")).forgetOwner(owner) }
+        forgetSubtitleCopies(context)
     }
 }
 
@@ -143,4 +145,12 @@ suspend fun forgetSession(settings: SettingsStore) {
     // Telegram ended the session: the database it signs in to next is a new one (HX88).
     val _ = runCatching { Td.renewDatabaseMarker() }
     val _ = runCatchingCancellable { settings.clearColdStartSnapshots() }.logFailure("ForgetAccount", "settings.clearColdStartSnapshots")
+}
+
+/**
+ * The subtitle files the player wrote to read from, chat files among them. After the picks are
+ * forgotten, so a fetch still on its way writes none afterwards.
+ */
+private fun forgetSubtitleCopies(context: Context) {
+    val _ = runCatching { java.io.File(context.cacheDir, "subtitles").deleteRecursively() }
 }

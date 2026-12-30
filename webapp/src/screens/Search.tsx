@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { A, useNavigate, useSearchParams } from '@solidjs/router'
 import { onBackOnline } from '../net'
 import { Cancel01Icon, Search01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons'
@@ -13,6 +13,8 @@ import { dropsAddressSearch, keepsSearch, loadType } from '../ui/searchLifetime'
 import { SearchTopics } from './SearchTopics'
 import { SearchPalette } from './SearchPalette'
 import { useVideoSearch } from './videoSearch'
+import { api } from '../tg/rpc'
+import { mayBeLink } from '../ui/linkWords'
 import { SearchNotice, useSearchNotice } from './SearchNotice'
 import { createSettle, settleMs } from './searchPace'
 import { detailPath, stableCards, tileCard, VideoList, watchPath, type CardData } from './VideoList'
@@ -71,10 +73,24 @@ export function Search() {
         document.addEventListener('visibilitychange', onVisible)
         onCleanup(() => document.removeEventListener('visibilitychange', onVisible))
     })
+    // A pasted Telegram link is offered to be opened (the apps' LinkOffer), read by core's parser in the worker.
+    const [linkRead] = createResource(
+        () => (!locked() && mayBeLink(text().trim()) ? text().trim() : null),
+        async (words) => ({ words, kind: await api.linkKind(words).catch(() => null) }),
+    )
+    const link = () => {
+        const read = linkRead.latest
+        return read?.kind && read.words === text().trim() ? read : null
+    }
+    const openLink = () => {
+        const found = link()
+        if (found) navigate(`/open?text=${encodeURIComponent(found.words)}`)
+        return !!found
+    }
     // Escape empties the box first and leaves the page on an empty one (there is no close button: the browser's Back leaves too).
     const onKey = (e: KeyboardEvent) => {
         // Enter does not wait for the rest.
-        if (e.key === 'Enter' && !e.isComposing && text().trim()) return rerun(text())
+        if (e.key === 'Enter' && !e.isComposing && text().trim()) return openLink() ? undefined : rerun(text())
         if (e.key !== 'Escape') return
         e.preventDefault()
         if (text()) clear()
@@ -160,6 +176,17 @@ export function Search() {
             </div>
     )
 
+    const LinkOffer = () => (
+        <Show when={link()}>
+            {(found) => (
+                <div class="search-status">
+                    <button class="primary" type="button" onClick={openLink}>{t(found().kind === 'invite' ? 'link.open_in_telegram' : 'link.open_post')}</button>
+                    <p class="muted">{t(found().kind === 'invite' ? 'link.open_in_telegram_detail' : 'link.open_post_detail')}</p>
+                </div>
+            )}
+        </Show>
+    )
+
     const palette = () => (
         <SearchPalette
             text={text}
@@ -180,7 +207,13 @@ export function Search() {
             searchOthers={() => setEveryChatFor(params.q!.trim())}
             error={<ErrorNotice />}
             progress={<Progress />}
-            status={<Status />}
+            openLink={openLink}
+            status={
+                <>
+                    <LinkOffer />
+                    <Status />
+                </>
+            }
             topics={
                 <>
                     <Show when={!text().trim() && !locked()}>
@@ -234,6 +267,7 @@ export function Search() {
             <Show when={!text().trim() && !locked()}>
                 <LibraryBrowse />
             </Show>
+            <LinkOffer />
             <Show when={!short()}>
                 <ErrorNotice />
             </Show>

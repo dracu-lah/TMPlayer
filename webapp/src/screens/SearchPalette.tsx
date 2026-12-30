@@ -66,6 +66,8 @@ export interface PaletteProps {
     onType: (v: string) => void
     /** Enter with the words typed: settle them at once. */
     onSubmit: () => void
+    /** Enter on a typed Telegram link opens it; true when it did. */
+    openLink?: () => boolean
     onClear: () => void
     onLeave: () => void
     field: (el: HTMLInputElement) => void
@@ -217,6 +219,7 @@ export function SearchPalette(props: PaletteProps) {
                 return
             case 'Enter': {
                 e.preventDefault()
+                if (props.openLink?.()) return
                 const row = rowById(selected())
                 // A video or a way on from the words before is not opened: Enter searches the typed ones at once.
                 const stale = typed() !== (props.words()?.trim() ?? '') && (row?.kind === 'video' || row?.kind === 'action')

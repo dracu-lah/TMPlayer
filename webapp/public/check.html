@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>TMPlayer start check</title>
+<style>
+html,body{margin:0;background:#000;color:#fff}
+body{padding:2.5vw 4vw;font:2vw/2.8vw system-ui,sans-serif}
+h1{margin:0 0 1vw;font-size:2.6vw;line-height:3.2vw}
+p,div{margin:0;overflow-wrap:break-word;word-wrap:break-word}
+#facts{max-width:76vw;font-size:1.5vw;line-height:2.1vw;margin-bottom:1vw}
+#last{color:#ffd54a;font-weight:bold}
+.bad{color:#ffd54a;font-weight:bold}
+button{font:inherit;margin-top:1vw;padding:.5vw 2vw;border:0;border-radius:.6vw;background:#2aabee;color:#000}
+button:focus{outline:.3vw solid #fff;outline-offset:.3vw}
+#boot{position:fixed;top:3vw;right:4vw;width:13.4vw;height:13.4vw}
+#boot svg{width:100%;height:100%}
+#boot .boot-knob{transform:translateX(115.2px);animation:boot-knob .7s cubic-bezier(.24,.18,.16,.95)}
+#boot .boot-line{transform-origin:128px 0;transform:scaleX(.15);animation:boot-line .7s cubic-bezier(.24,.18,.16,.95)}
+@keyframes boot-knob{from{transform:translateX(0)}}@keyframes boot-line{from{transform:scaleX(0)}}
+</style>
+</head>
+<!-- The build fills the data attributes with its own file names (vite.config.ts, startCheck). They
+     stay out of the script, so its hash in public/_headers is the same for every build. -->
+<body data-polyfills="%POLYFILLS%" data-worker="%TG_WORKER%" data-wasm="%WASM%" data-simd="%WASM_SIMD%">
+<h1>TMPlayer start check</h1>
+<div id="facts"></div>
+<p id="last"></p>
+<div id="steps"></div>
+<template id="logo"><svg viewBox="0 0 1024 1024" aria-hidden="true">
+<path fill="#1e1e28" d="M512 0C830 0 926 16 968 58C1008 98 1024 194 1024 512C1024 830 1008 926 968 968C926 1008 830 1024 512 1024C194 1024 98 1008 58 968C16 926 0 830 0 512C0 194 16 98 58 58C98 16 194 0 512 0Z"/>
+<rect x="64" y="64" width="896" height="682.67" rx="120" fill="#0e0e12"/>
+<path d="M426.67 277.33L618.67 405.33L426.67 533.33Z" fill="#ededf2" stroke="#ededf2" stroke-width="42.67" stroke-linejoin="round"/>
+<path d="M128 874.67H896" stroke="#3a3a46" stroke-width="42.67" stroke-linecap="round"/>
+<circle cx="128" cy="874.67" r="21.33" fill="#2aabee"/>
+<rect class="boot-line" x="128" y="853.33" width="768" height="42.67" fill="#2aabee"/>
+<circle class="boot-knob" cx="128" cy="874.67" r="85.33" fill="#ededf2"/>
+</svg></template>
+<script>
+// Finds which part of TMPlayer's start a TV's browser does not survive (issue 80). Plain ES5 with no
+// build step, so it runs where the app does not. Every step is written on the screen and kept before
+// it starts: when the page's process dies, a reload still names the step. It reads no session and no
+// profile, its own database and storage names are its own, and it leaves a service worker alone
+// when the browser already holds one, or any cache that could belong to the app.
+var KEY = 'tmplayer-tvcheck'
+var GAP_MS = 4000
+var LIMIT_MS = 30000
+var WORKER_MS = 10000
+var DB = 'tmplayer-check'
+// The check's own worker name: whatever the Telegram worker stores under it is in `tmplayer-tvchek`, never a profile's.
+var WORKER_NAME = 'telegram:tvchek'
+var WORKER_DB = 'tmplayer-tvchek'
+var SKIP = 'skipped: '
+
+var STEPS = [
+  { name: 'the page alone', run: function () {} },
+  { name: 'the logo and its animation', run: logo },
+  { name: 'storage (IndexedDB)', run: database },
+  { name: 'an empty worker', run: emptyWorker },
+  { name: 'wasm without SIMD', run: function () { return wasm('data-wasm') } },
+  { name: 'wasm with SIMD', run: simd },
+  { name: 'older-browser code in the page', run: polyfills },
+  { name: 'reading the Telegram worker file', run: readWorker },
+  { name: 'the service worker', run: serviceWorker },
+  { name: 'the Telegram worker, 10 seconds', run: telegram }
+]
+
+/** The line for a page opened again after a run that never finished, or '' after one that did. */
+function lastLine(kept) {
+  var n = Number(kept)
+  if (n !== Math.floor(n) || n < 1 || n > STEPS.length) return ''
+  return 'Last time it stopped at step ' + n + ': ' + STEPS[n - 1].name
+}
+
+function file(attribute) {
+  var url = document.body.getAttribute(attribute)
+  if (!url || url.charAt(0) !== '/') throw new Error('this build did not name the file')
+  return url
+}
+
+function load(url) {
+  return fetch(url).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url)
+    return r.arrayBuffer()
+  })
+}
+
+// The start's own loader (index.html and src/ui/startLoader.ts): the CSS animation, a move by
+// Web Animations to the end, then the fade that takes it away.
+function logo() {
+  var boot = document.createElement('div')
+  boot.id = 'boot'
+  boot.innerHTML = document.getElementById('logo').innerHTML
+  document.body.appendChild(boot)
+  if (!boot.animate) return SKIP + 'no Web Animations'
+  var ease = 'cubic-bezier(.24,.18,.16,.95)'
+  setTimeout(function () {
+    var knob = boot.querySelector('.boot-knob')
+    var line = boot.querySelector('.boot-line')
+    knob.animate([{ transform: getComputedStyle(knob).transform }, { transform: 'translateX(768px)' }], { duration: 160, easing: ease, fill: 'forwards' })
+    line.animate([{ transform: getComputedStyle(line).transform }, { transform: 'scaleX(1)' }], { duration: 160, easing: ease, fill: 'forwards' })
+    boot.animate([{ opacity: 1 }, { opacity: 0 }], { delay: 120, duration: 160, easing: ease, fill: 'forwards' })
+  }, 1500)
+  return new Promise(function (ok) { setTimeout(function () { boot.parentNode.removeChild(boot); ok() }, 2500) })
+}
+
+// A delete that waits for a closing connection says "blocked" and then succeeds: the step's own
+// time limit covers one that never does.
+function request(r) {
+  return new Promise(function (ok, no) {
+    r.onsuccess = function () { ok(r.result) }
+    r.onerror = function () { no(r.error) }
+  })
+}
+
+function database() {
+  var open = indexedDB.open(DB, 1)
+  open.onupgradeneeded = function () { open.result.createObjectStore('kv') }
+  return request(open).then(function (db) {
+    var done = function (p) { return p.then(function (v) { return v }, function (e) { db.close(); throw e }) }
+    var kv = function (mode) { return db.transaction('kv', mode).objectStore('kv') }
+    return done(request(kv('readwrite').put('written', 'key'))
+      .then(function () { return request(kv('readonly').get('key')) })
+      .then(function (v) {
+        if (v !== 'written') throw new Error('read back ' + v)
+        return request(kv('readwrite')['delete']('key'))
+      })).then(function () {
+        db.close()
+        return request(indexedDB.deleteDatabase(DB))
+      })
+  })
+}
+
+function emptyWorker() {
+  var url = URL.createObjectURL(new Blob(['postMessage(1)'], { type: 'text/javascript' }))
+  return new Promise(function (ok, no) {
+    var w = new Worker(url)
+    var end = function (e) { w.terminate(); URL.revokeObjectURL(url); if (e) no(e); else ok() }
+    w.onmessage = function () { end() }
+    w.onerror = function (ev) { ev.preventDefault(); end(new Error(ev.message || 'the worker did not start')) }
+  })
+}
+
+function wasm(attribute) {
+  if (!window.WebAssembly) throw new Error('no WebAssembly')
+  return load(file(attribute)).then(function (bytes) { return WebAssembly.instantiate(bytes, {}) }).then(function () {})
+}
+
+// A module of one function that makes a v128: only an engine with SIMD takes it.
+function simd() {
+  var probe = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])
+  if (window.WebAssembly && !WebAssembly.validate(probe)) return SKIP + 'this browser has no SIMD'
+  return wasm('data-simd')
+}
+
+function polyfills() {
+  var url = file('data-polyfills')
+  return new Promise(function (ok, no) {
+    var s = document.createElement('script')
+    s.onload = function () { ok() }
+    s.onerror = function () { no(new Error('did not load ' + url)) }
+    s.src = url
+    document.head.appendChild(s)
+  })
+}
+
+function readWorker() {
+  return load(file('data-worker')).then(function () {})
+}
+
+// Only with nothing of the app's here: a registration is replaced by another at the same scope, and
+// the worker's start clears the app's older caches (public/sw.js).
+function serviceWorker() {
+  var sw = navigator.serviceWorker
+  if (!sw || !window.isSecureContext) return SKIP + 'this browser has none here'
+  var had = function (names) { return names.indexOf('tmplayer-takeover-1') >= 0 }
+  return sw.getRegistrations().then(function (found) {
+    if (found.length) return SKIP + 'one is there already'
+    return (window.caches ? caches.keys() : Promise.resolve([])).then(function (names) {
+      if (names.length && !(names.length === 1 && had(names))) return SKIP + 'the app has files kept here'
+      return sw.register('/tv/sw.js', { scope: '/' }).then(function (reg) {
+        return activated(reg).then(function () { return reg.unregister() }, function (e) {
+          return reg.unregister().then(function () { throw e })
+        }).then(function () {
+          // The note its start leaves behind, so the next visit is as this one was.
+          if (window.caches && !had(names)) return caches['delete']('tmplayer-takeover-1')
+        }).then(function () {})
+      })
+    })
+  })
+}
+
+function activated(reg) {
+  return new Promise(function (ok, no) {
+    var w = reg.installing || reg.waiting || reg.active
+    var look = function () {
+      if (w.state === 'activated') ok()
+      else if (w.state === 'redundant') no(new Error('the service worker did not start'))
+    }
+    w.addEventListener('statechange', look)
+    look()
+  })
+}
+
+// As src/tg/rpc.ts starts it, with no call made: it never connects to Telegram.
+function telegram() {
+  var url = file('data-worker')
+  var gone = function () { return request(indexedDB.deleteDatabase(WORKER_DB)) }
+  return new Promise(function (ok, no) {
+    var w = new Worker(url, { name: WORKER_NAME })
+    var timer = setTimeout(function () { w.terminate(); ok() }, WORKER_MS)
+    w.onerror = function (ev) {
+      ev.preventDefault()
+      clearTimeout(timer)
+      w.terminate()
+      no(new Error(ev.message || 'the worker did not start'))
+    }
+  }).then(gone, function (e) { return gone().then(function () { throw e }) })
+}
+
+function keep(value) {
+  try {
+    if (value) localStorage.setItem(KEY, value)
+    else localStorage.removeItem(KEY)
+  } catch (e) {}
+}
+
+function kept() {
+  try { return localStorage.getItem(KEY) } catch (e) { return null }
+}
+
+function add(to, tag, text) {
+  var el = document.createElement(tag)
+  el.textContent = text
+  document.getElementById(to).appendChild(el)
+  return el
+}
+
+function why(e) {
+  return String((e && (e.name && e.message ? e.name + ': ' + e.message : e.message || e.name)) || e).slice(0, 160)
+}
+
+/** Two frames, so the line is on the screen before what it names starts. */
+function painted() {
+  return new Promise(function (ok) { requestAnimationFrame(function () { requestAnimationFrame(function () { ok() }) }) })
+}
+
+function wait(ms) {
+  return new Promise(function (ok) { setTimeout(ok, ms) })
+}
+
+function limited(run) {
+  return new Promise(function (ok, no) {
+    var timer = setTimeout(function () { no(new Error('no answer in ' + LIMIT_MS / 1000 + ' seconds')) }, LIMIT_MS)
+    new Promise(function (done) { done(run()) }).then(
+      function (v) { clearTimeout(timer); ok(v) },
+      function (e) { clearTimeout(timer); no(e) })
+  })
+}
+
+function runAll() {
+  document.getElementById('steps').textContent = ''
+  document.getElementById('last').textContent = ''
+  var failed = 0
+  var skipped = 0
+  var chain = Promise.resolve()
+  STEPS.forEach(function (step, i) {
+    chain = chain.then(function () {
+      var line = add('steps', 'p', 'Step ' + (i + 1) + ': ' + step.name)
+      keep(String(i + 1))
+      return painted().then(function () { return limited(step.run) }).then(function (said) {
+        if (said) skipped++
+        line.textContent += ' ... ' + (said || 'ok')
+      }, function (e) {
+        failed++
+        line.className = 'bad'
+        line.textContent += ' ... FAILED: ' + why(e)
+      }).then(function () { return wait(GAP_MS) })
+    })
+  })
+  chain.then(function () {
+    keep('')
+    var n = STEPS.length + 1
+    var line = add('steps', 'p', 'Step ' + n + ': ' + (failed ? 'finished, ' + failed + ' failed' : 'All steps passed') + (skipped ? ', ' + skipped + ' skipped' : ''))
+    if (failed) line.className = 'bad'
+  })
+}
+
+function facts() {
+  var n = navigator
+  var mb = function (bytes) { return Math.round(bytes / 1048576) + ' MB' }
+  var said = []
+  if (n.deviceMemory) said.push('deviceMemory ' + n.deviceMemory + ' GB')
+  if (n.hardwareConcurrency) said.push('cores ' + n.hardwareConcurrency)
+  var m = window.performance && performance.memory
+  if (m) said.push('JS heap ' + mb(m.usedJSHeapSize) + ' of ' + mb(m.totalJSHeapSize) + ', limit ' + mb(m.jsHeapSizeLimit))
+  said.push('screen ' + innerWidth + 'x' + innerHeight)
+  add('facts', 'p', n.userAgent)
+  add('facts', 'p', said.join(' / '))
+}
+
+function main() {
+  window.onerror = function (message) { add('steps', 'p', 'Page error: ' + message).className = 'bad' }
+  facts()
+  var last = lastLine(kept())
+  if (!last) return runAll()
+  // It does not run by itself again: a part that kills the page would do so on every reload.
+  document.getElementById('last').textContent = last
+  var button = add('steps', 'button', 'Press OK to run again')
+  button.onclick = runAll
+  button.focus()
+}
+
+if (typeof document !== 'undefined') main()
+</script>
+</body>
+</html>

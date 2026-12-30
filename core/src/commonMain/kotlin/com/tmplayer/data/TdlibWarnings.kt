@@ -24,6 +24,13 @@ object TdlibWarnings {
      */
     fun levelFor(buildType: String): Int = if (buildType == "preview") WARNING else 1
 
+    /**
+     * TDLib's parts of the log raised to a warning in an Android build of [buildType]. The test
+     * build writes when each part of a file starts and arrives and which connection each query went
+     * to; [redacted] keeps those lines out of Send logs. Every other build: none.
+     */
+    fun tagsFor(buildType: String): List<String> = if (buildType == "preview") listOf("file_loader", "net_query") else emptyList()
+
     private const val MAX_READ = 2_000
 
     /** Past this a time in the file is nonsense, and no calendar takes it. */
@@ -58,7 +65,10 @@ object TdlibWarnings {
         val first = message.take(MAX_READ).substringBefore('\n')
         val header = HEADER.find(first) ?: return null
         val (level, _, file, line) = header.destructured
-        if ((level.toIntOrNull() ?: return null) > WARNING) return null
+        val severity = level.toIntOrNull() ?: return null
+        if (severity > WARNING) return null
+        // One line per query from the test build's net_query tag: they would push the warnings out.
+        if (severity == WARNING && "[Query:" in first) return null
         if (file.substringBeforeLast('.') !in CONNECTION_FILES) return null
         val body = first.substring(header.range.last + 1).replace(CONTEXT, "")
         return "$file:$line ${clean(body)}".take(MAX_LENGTH)

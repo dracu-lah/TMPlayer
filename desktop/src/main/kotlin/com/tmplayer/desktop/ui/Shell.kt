@@ -228,6 +228,7 @@ fun DesktopShell(
                 // "Ask when the app opens" (CP57): the pad in place of the window's content
                 // until the PIN is given. Closing the window is the way out.
                 val askOnOpen = signedIn && appLock?.onOpen == true && !appUnlocked
+                androidx.compose.runtime.SideEffect { state.linkPasteHeld = askOnOpen || !signedIn }
                 // Home from the disk before Telegram is ready (UX2, EarlyHome): the shell is drawn at once
                 // under a loader that lifts, instead of the sign in screen's wait until the session is open.
                 val setupFirst by state.settings.setupPending.collectAsState(initial = true)

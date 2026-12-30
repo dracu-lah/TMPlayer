@@ -48,6 +48,9 @@ object HintIds {
     /** The first time the volume went above 100 per cent: its warning line stays up longer (4 s instead of 2.5). */
     const val VOLUME_WARNING = "volume_warning"
 
+    /** The player's offer to show subtitles after jumping back, made once. */
+    const val SUBTITLE_REPLAY = "subtitle_replay"
+
     /** Device fact, not a hint: how many times the quick tour was turned down or skipped. */
     const val TOUR_SKIPPED = "tour_skipped"
 

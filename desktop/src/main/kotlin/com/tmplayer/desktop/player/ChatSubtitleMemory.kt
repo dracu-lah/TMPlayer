@@ -25,7 +25,13 @@ class ChatSubtitleMemory(
     private val kids: suspend () -> Set<Long>? = { ChatGate.awaitReady() },
 ) {
     /** A file to lay over the video, and the track's name. */
-    class Restored(val file: File, val label: String)
+    class Restored(
+        val file: File,
+        val label: String,
+        /** Brought by a download, never picked: laid over only where the subtitle settings ask ([name]'s language). */
+        val auto: Boolean = false,
+        val name: String = "",
+    )
 
     /** Taken when the viewer picks: a sign out after it wins over what that pick still writes. */
     fun mark(): FileSubtitlePicks.Mark = picks.mark()
@@ -66,7 +72,7 @@ class ChatSubtitleMemory(
         val pick = withContext(Dispatchers.IO) { picks.recall(keys) } ?: return null
         val chat = pick.chat ?: return null
         if (!KidsLock.allows(kids(), chat.chatId)) return null
-        pick.kept?.let { return Restored(it, ChatSubtitleLoad.label(pick.name)) }
+        pick.kept?.let { return Restored(it, ChatSubtitleLoad.label(pick.name), pick.auto, pick.name) }
         val hit = ChatSubtitleLoad.again(calls, chat, kids) ?: return null
         val loaded = ChatSubtitleLoad.load(calls, chat.chatId, hit, video, caption, Locale.getDefault().language)
         if (loaded !is ChatSubtitleLoaded.Ready) return null

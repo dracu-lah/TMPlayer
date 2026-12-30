@@ -11,6 +11,7 @@
   "theme_color": "#0c0e10",
   "lang": "en",
   "categories": ["entertainment", "video"],
+  "share_target": { "action": "/open", "method": "GET", "params": { "title": "title", "text": "text", "url": "url" } },
   "shortcuts": [
     { "name": "Continue watching", "url": "/", "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
     { "name": "Search", "url": "/search", "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] },

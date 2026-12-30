@@ -16,7 +16,8 @@ promise a key the player lacks; this file is the wider map and the rules behind 
    focus again (tested for the desktop in `ShortcutsAuditTest` and for the remote in `BigScreenKeysTest`).
    The player calls `refocus()` after each of its own sheets and prompts.
 4. **The keys everyone owns are never taken.** Ctrl+C, V, X, Z, A and Y (Cmd on a Mac) do nothing in the
-   shell or the player (`ShortcutsAuditTest`, `PlayerKeysTest`). Ctrl+F is Find and focuses the page's
+   shell or the player (`ShortcutsAuditTest`, `PlayerKeysTest`), except that Ctrl+V nothing else took
+   opens a copied Telegram link (the desktop table below). Ctrl+F is Find and focuses the page's
    search, as everywhere. A text field being typed into keeps every plain key (the player's note,
    time and subtitle prompts say so through `PlayerKeyRoute.Route.typing`).
 5. **No keyboard trap.** Tab and Shift+Tab walk every control; a layer that needs the arrows (a
@@ -39,6 +40,7 @@ Command is Ctrl, or Cmd on a Mac. Read in `ShellState.onPreviewKey` (works insid
 | Command+=, Command+-, Command+0 | Interface size larger, smaller, back to Default | Huge (1.5) is a desktop-only step after Largest (WP-50); not read in the player, where Ctrl+= and Ctrl+- are the sound delay |
 | Command+Shift+A | Choose chats | Ctrl+A alone is the picker's Select all |
 | Command+, | Settings | |
+| Command+V | With no text field focused and nothing open over the page: a copied Telegram post or invite link opens the search with it, as a drop does | anything else is left alone; the clipboard is read only on the press; not behind the app lock |
 | Command+J | Downloads, again to close it | the floating bar's Downloads button; Ctrl+Shift+J is not taken |
 | Command+1, Command+2 | Home, Chats | only in the installed app (`display-mode: standalone`, Safari's Home Screen app): in a browser tab these two switch tabs and are left to the browser |
 | Command+R, F5 | Refresh the page | only where the page can refresh |

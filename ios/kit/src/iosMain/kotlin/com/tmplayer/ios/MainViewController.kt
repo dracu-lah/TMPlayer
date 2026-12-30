@@ -9,3 +9,6 @@ import platform.UIKit.UIViewController
  */
 @Suppress("FunctionName", "unused") // Called from Swift as MainViewControllerKt.MainViewController(launcher:).
 fun MainViewController(launcher: PlayerLauncher): UIViewController = ActivityShell.controller(launcher)
+
+/** An address of TMPlayer's own that iOS opened the app with (`tmplayer://open?link=...`), for Swift. */
+fun openAddress(address: String) = openAppAddress(address)

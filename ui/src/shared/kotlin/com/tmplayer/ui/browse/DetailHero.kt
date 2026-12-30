@@ -1,7 +1,5 @@
 package com.tmplayer.ui.browse
 
-import com.tmplayer.ui.components.tvPressScale
-import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.LocalIndication
@@ -30,10 +28,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import com.tmplayer.data.DetailAction
+import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.WatchPoint
 import com.tmplayer.i18n.Messages
 import com.tmplayer.online.MetaProvider
@@ -80,19 +80,24 @@ import com.tmplayer.online.ScoreSource
 import com.tmplayer.online.withProviderScore
 import com.tmplayer.ui.components.ArtBackdrop
 import com.tmplayer.ui.components.BackdropSource
+import com.tmplayer.ui.components.FocusTip
+import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.LocalSheetHost
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.SkeletonBox
 import com.tmplayer.ui.components.SwapIcon
+import com.tmplayer.ui.components.TmAlertDialog
+import com.tmplayer.ui.components.deviceForm
 import com.tmplayer.ui.components.fadingFill
-import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.rememberHaptics
 import com.tmplayer.ui.components.rememberShimmer
-import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.rememberToggleTick
+import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Danger
 import com.tmplayer.ui.theme.Floating
@@ -101,9 +106,9 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Scrims
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
+import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.floatingBorder
 import com.tmplayer.ui.theme.focusFillOver
-import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.focusRing
 import com.tmplayer.ui.theme.focusRingOnHighContrast
 import com.tmplayer.ui.theme.focusRingOnSameFill
@@ -795,7 +800,10 @@ internal fun SecondaryRoundIconButton(
      * a room read as the remote standing on it.
      */
     calmOn: Boolean = false,
+    /** Why a button that is not [enabled] cannot act; see [DetailRow.blocked]. */
+    blocked: String? = null,
 ) {
+    var explaining by remember { mutableStateOf(false) }
     val tick = rememberToggleTick()
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
@@ -839,8 +847,15 @@ internal fun SecondaryRoundIconButton(
     // With a caption the button is a stadium that wears its words (the phone Series page's
     // "Download season" was a bare icon); it grows in height for a long translation, so it wraps.
     val shape = if (caption == null) CircleShape else RoundedCornerShape(HERO_COMPACT_HEIGHT / 2)
+    val self = remember { FocusRequester() }
+    if (blocked != null) {
+        // A dialog window hands focus back by itself on some platforms only.
+        MoreFocusReturn(explaining, self)
+        if (explaining) WhyNotDialog(label, blocked) { explaining = false }
+    }
     Box(
         modifier
+            .then(if (blocked != null) Modifier.focusRequester(self) else Modifier)
             .then(if (caption == null) Modifier.size(HERO_COMPACT_HEIGHT) else Modifier.heightIn(min = HERO_COMPACT_HEIGHT))
             .pressScale(interactions)
             .downloadRing(progress)
@@ -856,16 +871,22 @@ internal fun SecondaryRoundIconButton(
                     if (enabled) {
                         if (toggles != null) tick(toggles) else playHaptics(Haptic.Tap)
                         onClick()
+                    } else if (blocked != null) {
+                        explaining = true
                     }
                 },
             )
             .semantics {
-                contentDescription = listOfNotNull(label, detail).joinToString(". ")
+                contentDescription = listOfNotNull(label, detail, blocked).joinToString(". ")
                 if (on) selected = true
                 if (!enabled) disabled()
             },
         contentAlignment = Alignment.Center,
     ) {
+        // A pointer and a keyboard are told why before pressing; a remote and a finger by the dialog.
+        if (blocked != null && deviceForm() == DeviceForm.Desktop) {
+            FocusTip(visible = (focused || hovered) && !explaining, label = blocked, maxLines = 4)
+        }
         if (caption == null) {
             mark()
         } else {
@@ -889,6 +910,20 @@ internal fun SecondaryRoundIconButton(
             }
         }
     }
+}
+
+/** Why a greyed out button does nothing, asked for by pressing it. Close, Back and Esc put it away. */
+@Composable
+private fun WhyNotDialog(title: String, why: String, onDismiss: () -> Unit) {
+    val s = LocalStrings.current
+    val close = remember { FocusRequester() }
+    LaunchedEffect(Unit) { requestFocusWhenReady(close) }
+    TmAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(why) },
+        confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.focusRequester(close)) { Text(s.commonClose) } },
+    )
 }
 
 /** Test tag of each action of the row beside Play: this and the action's key ("more-overflow" for More). */
@@ -1231,7 +1266,7 @@ internal fun roundLabel(row: DetailRow, s: Messages): String = when (row.action)
     DetailAction.AddWatchLater -> s.detailRoundWatchLater
     DetailAction.RemoveWatchLater -> s.detailRoundWatchLater
     DetailAction.AddToList -> s.detailRoundList
-    DetailAction.Download -> s.detailRoundDownload
+    DetailAction.Download, DetailAction.DownloadNotAllowed -> s.detailRoundDownload
     DetailAction.SaveToDownloads -> s.detailRoundSave
     DetailAction.InDownloads -> s.detailRoundDownloaded
     DetailAction.RemoveDownload -> s.detailRoundDelete

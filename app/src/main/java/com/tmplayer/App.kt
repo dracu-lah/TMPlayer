@@ -455,6 +455,7 @@ class App : Application() {
         // TDLib takes a moment to open its database; starting here means the login screen is
         // already showing a QR code by the time the user has finished reading the first line.
         com.tmplayer.platform.KeptLog.tdlibVerbosity = com.tmplayer.data.TdlibWarnings.levelFor(BuildConfig.BUILD_TYPE)
+        com.tmplayer.platform.KeptLog.tdlibTags = com.tmplayer.data.TdlibWarnings.tagsFor(BuildConfig.BUILD_TYPE)
         Td.start(this)
         // Which pictures this device plays smoothly (HX2): the copy chooser and the player ask it.
         com.tmplayer.player.DeviceDecode.start(this)
@@ -480,6 +481,17 @@ class App : Application() {
                 downloads = { settings.downloadsNow() },
                 delete = { LocalDownloads.deleteAnyKind(settings, it) },
             ).run()
+        }
+        // A downloaded video brings its chat subtitle along, and takes it away when it is removed.
+        if (!safe) backgroundScope.launch {
+            val settings = SettingsStore(this@App)
+            com.tmplayer.data.DownloadSubtitles(
+                picks = com.tmplayer.online.FileSubtitlePicks(java.io.File(filesDir, "online/file-picks.json")),
+                records = { settings.downloadsNow() },
+                preferences = { settings.trackPreferencesNow() },
+                uiLanguage = { com.tmplayer.i18n.Translator.messages.tag },
+                online = { keys -> com.tmplayer.online.OnlineSubtitles.current?.picks?.recall(keys) != null },
+            ).follow(settings.downloadHistory)
         }
         // Smart downloads (WP-83): the next episodes of the shows that asked, on a mark, a network
         // change or a switch; nothing by itself, and not in safe mode. Phone and tablet only for

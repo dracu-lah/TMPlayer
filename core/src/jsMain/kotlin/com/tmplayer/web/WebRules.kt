@@ -60,6 +60,7 @@ import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.SizeFilter
 import com.tmplayer.data.SplitPieces
 import com.tmplayer.data.StoredKeys
+import com.tmplayer.data.TelegramLinks
 import com.tmplayer.data.TgLink
 import com.tmplayer.data.TopicHit
 import com.tmplayer.data.TopicSearch
@@ -1518,6 +1519,52 @@ fun tgPostLink(username: String?, chatId: Double, topicId: Double, messageId: Do
     val chat = chatId.takeIf { it.isFinite() }?.toLong() ?: return null
     if (chat >= CHANNEL_ID_BASE) return null
     return TgLink.Post(null, CHANNEL_ID_BASE - chat, message, topic, start).url
+}
+
+/**
+ * A link somebody pasted, shared or put in the address ([TelegramLinks]), or null. [shared] looks
+ * for it among other words, as another app's share arrives; otherwise [text] must be the link itself.
+ */
+external interface WebTgLink {
+    /** "post", "invite" or "public". */
+    val kind: String
+
+    /** The https address Telegram itself opens. */
+    val url: String
+
+    /** The public chat's name, null for a private channel's post and an invite. */
+    val username: String?
+
+    /** The private channel's Bot API id, 0 otherwise. */
+    val chatId: Double
+
+    /** The post's message, 0 otherwise. */
+    val messageId: Double
+    val startSec: Int
+
+    /** A link to a comment under the post, which this page does not follow. */
+    val comment: Boolean
+}
+
+fun tgLink(text: String, shared: Boolean): WebTgLink? {
+    val link = (if (shared) TelegramLinks.find(text) else TelegramLinks.parse(text)) ?: return null
+    fun of(kind: String, username: String? = null, chatId: Long = 0, messageId: Long = 0, startSec: Int = 0, comment: Boolean = false): WebTgLink =
+        plain(
+            "kind" to kind, "url" to link.url, "username" to username, "chatId" to chatId.toDouble(),
+            "messageId" to messageId.toDouble(), "startSec" to startSec, "comment" to comment,
+        )
+    return when (link) {
+        is TgLink.Invite -> of("invite")
+        is TgLink.Public -> of("public", username = link.username)
+        is TgLink.Post -> {
+            // Past these a number is no Telegram id, and JavaScript could not hold it exactly.
+            if (link.messageId > Int.MAX_VALUE || (link.channelId ?: 0) >= -CHANNEL_ID_BASE) return null
+            of(
+                "post", username = link.username, chatId = link.channelId?.let { CHANNEL_ID_BASE - it } ?: 0,
+                messageId = link.messageId, startSec = link.startSec, comment = link.commentId != 0L,
+            )
+        }
+    }
 }
 
 /** A Bot API id of -100 and the channel's own number: the base to take it from. */

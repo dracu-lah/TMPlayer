@@ -153,7 +153,6 @@ fun copyDetail(
         MediaItem.Locality.Remote -> null
     },
     s.detailCopyStarted.takeIf { started },
-    s.detailCopyNoSaving.takeIf { !copy.canBeSaved },
 ).joinToString("  ·  ")
 
 /**

@@ -71,7 +71,7 @@ object AccountKeys {
         "gesture_brightness", "remember_brightness", "player_brightness", "gesture_volume", "player_haptics", "show_remaining_time", "subtitle_size",
         "subtitle_box", "subtitle_position", "subtitle_box_level", "subtitle_colour", "subtitle_size_percent",
         "subtitle_position_percent", "subtitle_colour_rgb", "subtitle_edge", "subtitle_box_percent", "subtitle_edge_percent",
-        "subtitle_face", "subtitle_bold", "video_decoder", "default_player", "external_hint_seen", "player_engine",
+        "subtitle_face", "subtitle_bold", "subtitle_replay", "video_decoder", "default_player", "external_hint_seen", "player_engine",
         "engine_switch_on_error", "suggest_vlc", "engine_history", "remedy_memory", "engine_picks", "engine_device_pick", "lag_quiet", "frame_rate_matching",
         "tunneled_playback", "picture_tone_mapping", "picture_range", "audio_passthrough", "playback_stats", "videos_open", "device_audio_delay_ms", "play_chat_order", "play_all_skip_watched", "keep_repeat",
         "preferred_audio_language", "preferred_subtitle_language", "subtitle_mode", "developer_options",

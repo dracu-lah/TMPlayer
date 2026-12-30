@@ -460,12 +460,12 @@ class PauseControlsRowTest {
         controls.chapters = chapters
         controls.loop = AbLoop(startMs = 1_900_000, endMs = 2_100_000)
         controls.show()
-        val chip = UndoSeekChip(root, overlay, tv) {}
-        chip.show(backToMs = 312_000)
+        val chip = UndoSeekChip(root, overlay).takeIf { tv }
+        chip?.show(backToMs = 312_000)
         idle()
         // Above the row, as the activity lifts it: the row's top, plus a gap.
         val cluster = root.findViewById<View>(R.id.controls_cluster)
-        chip.view.translationY = -(root.height - cluster.top - NextUpCard.bottomPx(root) + 8 * activity.resources.displayMetrics.density).coerceAtLeast(0f)
+        chip?.view?.translationY = -(root.height - cluster.top - NextUpCard.bottomPx(root) + 8 * activity.resources.displayMetrics.density).coerceAtLeast(0f)
         idle()
         val decor = activity.window.decorView
         val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)

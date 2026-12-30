@@ -110,6 +110,8 @@ import com.tmplayer.player.VideoScale
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import com.tmplayer.player.SubtitlePlan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -810,13 +812,13 @@ private class PlayerSession(
      * too. The kept file first, a download again only when it is gone and nothing forbids it (the
      * kids lock, a missing key, a spent allowance say so in one line instead).
      */
-    fun restoreRememberedSubtitle(opened: MediaItem) {
+    fun restoreRememberedSubtitle(opened: MediaItem, plan: SubtitlePlan) {
         if (!hasMessage(opened)) return
         val online = OnlineSubtitles.current?.takeIf { it.picks != null }
         scope.launch {
             try {
                 val keys = com.tmplayer.online.SubtitlePicks.keysOf(opened)
-                if (online == null) return@launch restoreChatSubtitle(opened, keys)
+                if (online == null) return@launch restoreChatSubtitle(opened, keys, plan)
                 var found = online.restorePick(keys, null, allowDownload = false)
                 if (found is OnlineSubtitles.Restored.Missing && online.inBuild && com.tmplayer.data.ChatGate.allowed.value == null) {
                     val target = SubtitleTarget(
@@ -828,7 +830,7 @@ private class PlayerSession(
                     found = online.restorePick(keys, target, allowDownload = true)
                 }
                 when (found) {
-                    OnlineSubtitles.Restored.None -> restoreChatSubtitle(opened, keys)
+                    OnlineSubtitles.Restored.None -> restoreChatSubtitle(opened, keys, plan)
                     OnlineSubtitles.Restored.Off -> engine.selectTrack(TrackType.Subtitle, null)
                     is OnlineSubtitles.Restored.Ready ->
                         if (engine.addSubtitle(found.file.absolutePath)) showFlash(Flash.Kind.Text, L.tracksFileLoaded(found.label))
@@ -843,11 +845,18 @@ private class PlayerSession(
     }
 
     /** The subtitle picked from the chat for this video before, when no online pick or Off says otherwise. */
-    private suspend fun restoreChatSubtitle(opened: MediaItem, keys: List<String>) {
+    private suspend fun restoreChatSubtitle(opened: MediaItem, keys: List<String>, plan: SubtitlePlan) {
         val memory = ChatSubtitleMemory.current ?: return
         val restored = memory.restore(keys, opened.fileName.ifBlank { opened.title }, opened.caption) ?: return
         // A fetch can outlast the video: the next one must not get this one's subtitle.
         if (current.item.id != opened.id) return
+        if (restored.auto) {
+            // The list is read a poll after the file opens.
+            val listed = withTimeoutOrNull(TRACKS_WAIT_MS) { engine.tracks.first { it.isNotEmpty() } }.orEmpty()
+            val audio = listed.firstOrNull { it.type == TrackType.Audio && it.selected }?.language
+            val texts = listed.filter { it.type == TrackType.Subtitle }.map { it.language }
+            if (!com.tmplayer.data.DownloadSubtitles.applies(plan, audio, texts, restored.name) || current.item.id != opened.id) return
+        }
         if (engine.addSubtitle(restored.file.absolutePath)) showFlash(Flash.Kind.Text, L.tracksFileLoaded(restored.label))
     }
 
@@ -3213,7 +3222,7 @@ private fun PlayerSession.Opening() {
             if (carried.status.stereo.on) engine.setStereo3d(carried.status.stereo)
             if (carried.status.pictureRotation != 0) engine.setPictureRotation(carried.status.pictureRotation)
         }
-        if (carried?.subtitle != null) engine.addSubtitle(carried.subtitle) else restoreRememberedSubtitle(item)
+        if (carried?.subtitle != null) engine.addSubtitle(carried.subtitle) else restoreRememberedSubtitle(item, prefs.subtitles)
         // A video whose pieces stop at a gap says so as it starts.
         current.notice?.let { showFlash(Flash.Kind.Text, it) }
         // A file named as 3D says how to watch it, once, unless 3D is on already: never turned
@@ -3768,6 +3777,9 @@ private val OUTSIDE_PLAYBACK = setOf(
 internal fun PlayerTheme(content: @Composable () -> Unit) = TmMaterialTheme(dark = true, content = content)
 
 private const val RESUME_TICK_MS = 10_000L
+
+/** How long a subtitle a download brought waits for the track list before it goes by an empty one. */
+private const val TRACKS_WAIT_MS = 5_000L
 
 /** How long the opening waits for the message to be read again before it picks a copy (CP80). */
 private const val POST_READ_MS = 2_500L

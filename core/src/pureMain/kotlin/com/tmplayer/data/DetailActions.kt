@@ -39,6 +39,12 @@ enum class DetailAction {
     /** Fetch the file into Downloads. */
     Download,
 
+    /**
+     * Where [Download] would stand, for a video whose chat does not allow saving: drawn greyed out,
+     * downloads nothing, and a press says why. [DetailActions.heldMenu] leaves it out.
+     */
+    DownloadNotAllowed,
+
     /** The whole file is in the watch cache already: move it into Downloads without fetching. */
     SaveToDownloads,
 
@@ -195,7 +201,7 @@ object DetailActions {
             // Said, not offered again. No Remove here: that copy's own page is where it goes.
             context.copyInDownloads -> add(DetailAction.InDownloads)
             // Restricted: streaming only, no copy of its own for the viewer.
-            !context.canBeSaved -> Unit
+            !context.canBeSaved -> add(DetailAction.DownloadNotAllowed)
             context.cached -> add(DetailAction.SaveToDownloads)
             else -> add(DetailAction.Download)
         }
@@ -237,7 +243,8 @@ object DetailActions {
      * the rest go under More. [own] counts the lines the menu adds itself (Details, a page's Remove).
      */
     fun heldMenu(actions: List<DetailAction>, own: Int): HeldMenu {
-        val sorted = actions.sortedBy(::heldRank)
+        // A held menu lists what can be done; the greyed out Download belongs to the detail sheet.
+        val sorted = actions.filter { it != DetailAction.DownloadNotAllowed }.sortedBy(::heldRank)
         val rest = sorted.filter { heldRank(it) == REST }
         // One line under More would only trade it for the word More.
         if (sorted.size + own <= HELD_MENU_LINES || rest.size < 2) return HeldMenu(sorted, emptyList())

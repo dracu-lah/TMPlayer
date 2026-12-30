@@ -1,4 +1,5 @@
 import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { takeStart } from '../ui/linkStart'
 import '@videojs/html/video/player'
 import '@videojs/html/ui/container'
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
@@ -798,7 +799,9 @@ export function Player(props: {
         isWatched(item.chatId, item.messageId).then(setWatchedNow, () => {})
         const left = (await getResume(item.chatId, item.messageId))?.position ?? 0
         savedMs = left > 0 ? left * 1000 : null
-        const at = left > 0 ? (await api.resumeStart(left * 1000, rewindMs()).catch(() => left * 1000)) / 1000 : 0
+        // A Telegram link's own time, taken as it is; else the saved place a little back, as ever.
+        const linked = takeStart(item.chatId, item.messageId)
+        const at = linked || (left > 0 ? (await api.resumeStart(left * 1000, rewindMs()).catch(() => left * 1000)) / 1000 : 0)
         if (closed) return
         if (at > 0) setResumedAt(at)
         load(source(), at, true)

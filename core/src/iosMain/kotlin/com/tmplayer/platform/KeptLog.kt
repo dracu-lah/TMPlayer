@@ -57,6 +57,10 @@ object KeptLog {
      */
     var tdlibVerbosity: Int = 1
 
+    /** TDLib's log tags raised to a warning; none on iOS, which has no test build that asks. */
+    @Volatile
+    var tdlibTags: List<String> = emptyList()
+
     /** iOS keeps its log across a sign out, as it did before. */
     fun signedOut() = Unit
 

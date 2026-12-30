@@ -19,6 +19,7 @@ import { SubmakerJobLine, SubmakerSheet } from './submaker-sheet'
 import { submakerBase, submakerSet } from '../submakerBase'
 import * as subpick from './subpick-use'
 import { openingSpeed, rememberSpeed, settings } from '../store'
+import { onGlobal } from '../ui/globalInput'
 import { blurredNow } from '../ui/sensitive'
 import { msoneOn } from '../msoneFlag'
 import { askBeforeAutoplay, AUTOPLAY_LIMIT, BOOSTS, noteInput, pickRate, pressLoop, repeats, repeatState, SeekUndo, SLEEP_CHOICES, speedScopes, TURNS, watching, wrapLoop, type Loop } from './extras'
@@ -350,6 +351,9 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
     const undo = new SeekUndo()
     const [backTo, setBackTo] = createSignal<number | null>(null)
     let backTimer = 0
+    // A finger took "Back to" by mistake after seeking, so it is drawn for a mouse, a keyboard and
+    // the TV only: hidden while the last input was a touch. Shift+Backspace takes it either way.
+    const [byTouch, setByTouch] = createSignal(false)
     function noteSeek(from: number, to: number) {
         const offer = undo.seeked(from, to, performance.now())
         clearTimeout(backTimer)
@@ -365,6 +369,12 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
         return true
     }
     onCleanup(() => clearTimeout(backTimer))
+    onMount(() => {
+        // Capture, so a seek by this very press already knows who made it.
+        const offs = (['pointerdown', 'pointermove', 'keydown'] as const).map((type) =>
+            onGlobal(document, type, (e: Event) => setByTouch((e as PointerEvent).pointerType === 'touch'), { capture: true, passive: true }))
+        onCleanup(() => offs.forEach((off) => off()))
+    })
 
     // ---- Repeat this video, and the chat's order after a video that is not an episode --------------
     // The state outlives one player (extras.repeatState): off again when another video starts, unless "Keep repeat on".
@@ -919,7 +929,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                 )}
             </Leaving>
             {/* A leaving card draws from the value it came with: the signal behind it is gone by then. */}
-            <Leaving when={c.blocked() ? null : backTo()}>
+            <Leaving when={c.blocked() || (byTouch() && !tv()) ? null : backTo()}>
                 {(to) => (
                 <button type="button" class="pc-corner back" tabIndex={tv() ? -1 : 0} onClick={takeBack}>
                     <span>{t('player.back_to', { time: clock(to()) })}</span>

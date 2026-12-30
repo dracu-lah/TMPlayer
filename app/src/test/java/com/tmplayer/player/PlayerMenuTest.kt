@@ -157,6 +157,14 @@ class PlayerMenuTest {
     }
 
     @Test
+    fun `picture in picture is offered on a phone with the feature and never on a television`() {
+        assertFalse(PictureInPictureRules.offered(tv = true, has = true, allowed = true))
+        assertTrue(PictureInPictureRules.offered(tv = false, has = true, allowed = true))
+        assertFalse(PictureInPictureRules.offered(tv = false, has = false, allowed = true))
+        assertFalse(PictureInPictureRules.offered(tv = false, has = true, allowed = false))
+    }
+
+    @Test
     fun `every entry is reachable on a device with picture in picture`() {
         assertEquals(
             PlayerMenuEntry.entries.toSet(),
