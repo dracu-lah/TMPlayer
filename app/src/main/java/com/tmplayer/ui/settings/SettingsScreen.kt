@@ -558,6 +558,7 @@ fun SettingsScreen(
     val pipAvailable = LocalContext.current.hasPictureInPicture()
     val subtitleStyle by settings.subtitleStyle.collectAsStateWithLifecycle(initialValue = SubtitleStyle())
     val trackPrefs by settings.trackPreferences.collectAsStateWithLifecycle(initialValue = TrackPreferences())
+    val subtitleReplay by settings.subtitleReplay.collectAsStateWithLifecycle(initialValue = false)
     val learntLanguages by settings.learntLanguages.collectAsStateWithLifecycle(initialValue = emptyList())
     val history by settings.continueWatching.collectAsStateWithLifecycle(initialValue = emptyList())
     val videoDecoder by settings.videoDecoder.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.VideoDecoder.Automatic)
@@ -1992,6 +1993,15 @@ fun SettingsScreen(
                             subtitle = subtitleStyle.summary(),
                             icon = ImageVector.vectorResource(R.drawable.ic_subtitles),
                             onClick = { sheets.stylingSubtitles = true },
+                        )
+                    }
+                    switchItem {
+                        ToggleRow(
+                            title = s.settingsSubtitleReplay,
+                            subtitle = s.settingsSubtitleReplayDetail,
+                            icon = ImageVector.vectorResource(R.drawable.ic_subtitles),
+                            checked = subtitleReplay,
+                            onToggle = { scope.launch { val _ = runCatchingCancellable { settings.setSubtitleReplay(!subtitleReplay) } } },
                         )
                     }
                     // Which subtitles a video opens with, when neither the file nor its series says.

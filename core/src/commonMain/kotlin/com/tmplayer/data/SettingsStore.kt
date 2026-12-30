@@ -418,6 +418,7 @@ private val SUBTITLE_COLOUR = stringPreferencesKey("subtitle_colour")
 private val SUBTITLE_EDGE = stringPreferencesKey("subtitle_edge")
 private val SUBTITLE_FACE = stringPreferencesKey("subtitle_face")
 private val SUBTITLE_BOLD = booleanPreferencesKey("subtitle_bold")
+private val SUBTITLE_REPLAY = booleanPreferencesKey("subtitle_replay")
 
 // Android's video decoder choice. See [VideoDecoder].
 private val VIDEO_DECODER = stringPreferencesKey("video_decoder")
@@ -709,6 +710,8 @@ private fun decodeCachedListOf(prefs: Preferences): List<ResumeRecord> = buildLi
 class PlayerLaunchPrefs internal constructor(
     private val snapshot: Preferences,
     val autoplayNext: Boolean,
+    /** Subtitles for a moment after a jump back, off unless switched on. */
+    val subtitleReplay: Boolean,
     val keepRepeat: Boolean,
     val downloadBeforePlaying: Boolean,
     val lowStorageMode: Boolean,
@@ -839,6 +842,7 @@ class PlayerLaunchPrefs internal constructor(
             return PlayerLaunchPrefs(
                 snapshot = prefs,
                 autoplayNext = prefs[AUTOPLAY_NEXT] ?: true,
+                subtitleReplay = prefs[SUBTITLE_REPLAY] ?: false,
                 keepRepeat = prefs[KEEP_REPEAT] ?: false,
                 downloadBeforePlaying = prefs[DOWNLOAD_FIRST] ?: false,
                 lowStorageMode = prefs[LOW_STORAGE_MODE] ?: false,
@@ -3611,6 +3615,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     // ---- subtitle look and per file sync ----------------------------------------------------
+
+    /** Show subtitles for a moment after a jump back ([com.tmplayer.player.JumpBackSubtitles]). */
+    val subtitleReplay: Flow<Boolean> = read { it[SUBTITLE_REPLAY] ?: false }
+
+    suspend fun setSubtitleReplay(value: Boolean) {
+        prefs.edit { it[SUBTITLE_REPLAY] = value }
+    }
 
     val subtitleStyle: Flow<SubtitleStyle> = read(::subtitleStyleOf)
 
