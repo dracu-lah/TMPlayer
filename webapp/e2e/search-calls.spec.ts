@@ -61,8 +61,8 @@ for (const n of [0, 5, 8, 30, 100]) {
         const back = searches(await workerCalls(page)) - before
         const background = typed.slice(opened.length).filter((c) => !/^search(Messages|Global) /.test(c))
         console.log(`CALLS chats=${n || 'all'} open=${searches(opened)} typed=${searches(typed) - searches(opened)} back=${back} other=${JSON.stringify(background.slice(0, 12))} otherN=${background.length}`)
-        // Each ticked chat is still asked (the search across the account may miss it), within a budget: 30 chats' typed words, 24 other spellings.
-        expect(searches(typed) - searches(opened)).toBeLessThanOrEqual(n ? 3 + Math.min(n, 30) * 3 + 24 + 8 : 8)
+        // The search across the account, one request for each ticked chat it showed nothing of (30 at most), and its release spellings.
+        expect(searches(typed) - searches(opened)).toBeLessThanOrEqual(n ? 3 + Math.min(n, 30) + 8 : 8)
         expect(back).toBe(0)
     })
 }

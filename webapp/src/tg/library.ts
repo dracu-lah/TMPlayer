@@ -22,6 +22,7 @@ import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
 import { forgetFolderPages } from './folderPage'
 import { firstThenSpelled } from './spelled'
+import { createFollow, unheard } from './followChats'
 import { ALBUM_READS, keptOrder, readTyped, searchFeeds, tileIds, trustedIds, type SearchFeed } from './searchKeep'
 import type { ArchiveRow, Browsed, CopyRef, ChatPage, ChatView, Found, GenreChoice, GenreRow, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
 
@@ -133,6 +134,7 @@ export function forgetAll() {
     genreOf.clear()
     genreEpoch++
     searches.clear()
+    followed.clear()
     answeredRequests.clear()
     watchKept.clear()
     groups.clear()
@@ -747,10 +749,14 @@ function answeredFor(key: string): Map<string, unknown> {
 }
 
 type Filter = typeof VIDEO_FILTER | typeof DOC_FILTER | typeof PHOTO_FILTER
+/** Telegram has no one filter for videos and video files: a chat is searched without one, and what is no video drops out. */
+const ANY_FILTER = { _: 'inputMessagesFilterEmpty' } as const
+/** What each chat answered for some words. */
+const followed = createFollow<Message>()
 
 /** A search of one chat (`chatId`) or across the account (null), through `run` where one is given. */
-function ask(tg: TelegramClient, run: SearchRun | null, chatId: number | null, query: string, filter: Filter, limit: number): Promise<Message[]> {
-    const request = async () => (chatId === null ? await tg.searchGlobal({ query, filter, limit }) : await tg.searchMessages({ chatId, query, filter, limit })) as Message[]
+function ask(tg: TelegramClient, run: SearchRun | null, chatId: number | null, query: string, filter: Filter | typeof ANY_FILTER, limit: number): Promise<Message[]> {
+    const request = async () => (chatId === null ? await tg.searchGlobal({ query, filter: filter as Filter, limit }) : await tg.searchMessages({ chatId, query, filter, limit })) as Message[]
     if (!run) return request()
     // Refused for a flood wait: what the other requests found still stands, and the run says it was cut short.
     return run.send(JSON.stringify([chatId, query, filter._, limit]), request).catch((e: unknown) => {
@@ -763,55 +769,25 @@ function ask(tg: TelegramClient, run: SearchRun | null, chatId: number | null, q
 const ADDED_AT_ONCE = 3
 /** Telegram's most in one page of its search across the account. */
 const ACROSS_LIMIT = 100
-/** Chats a search with words asks one by one (three requests each): the ones the search across the account showed nothing of first. */
+/** Chats a search with words asks by themselves (one request each), of those the search across the account showed nothing of. */
 const CHATS_ASKED = 30
-/** Requests one search may spend on other spellings, chat by chat. */
+/** Requests a search that found nothing anywhere may spend on other spellings, chat by chat. */
 const SPELLED_BUDGET = 24
 /** Messages after which a search of the added chats stops reading further chats: enough to fill the page, however many were chosen. */
 const ADDED_ENOUGH = 400
 
 /**
- * The videos and files of the viewer's added chats (HX62) that answer `query`, each chat searched on
- * its own, a few at a time: the only search sure to reach it. Telegram's search across the account
- * cannot be told "these chats only", its count may be inexact and it is not said to reach archived
- * chats or small groups, so it is shown first (across) and never stands for a chat's own search.
+ * The newest videos and files of the viewer's added chats (HX62) for Home's listing (no words), each
+ * chat read on its own, a few at a time. A chat that refuses is skipped and the rest are listed; when
+ * every chat refuses the listing fails. Words are searched across the account first ([across]).
  */
-async function inAddedChats(
-    tg: TelegramClient,
-    spellings: readonly string[],
-    chats: readonly number[],
-    answers: (messages: Message[]) => boolean,
-    progress: SearchProgress = {},
-    run: SearchRun | null = null,
-): Promise<{ messages: Message[]; slow: number }> {
-    const [typed = '', ...others] = spellings
-    const limit = typed ? 40 : 60
-    const inChat = async (chatId: number, words: string, photos = true): Promise<Message[]> => {
-        const [videos, docs, pictures] = await Promise.all([
-            ask(tg, run, chatId, words, VIDEO_FILTER, limit),
-            ask(tg, run, chatId, words, DOC_FILTER, limit),
-            // Pictures whose caption names an album; with words only, and a failure leaves the rest standing.
-            words && photos ? ask(tg, run, chatId, words, PHOTO_FILTER, ALBUM_READS).catch(() => []) : [],
-        ])
-        return [...videos, ...docs, ...pictures] as Message[]
-    }
-    // The other spellings of a chat that did not answer the typed words: so many requests a search.
-    let respellings = SPELLED_BUDGET
-    // Each chat on its own, as soon as a place is free (2026-12-06): a chat whose answer does not
-    // hold the typed words is asked the release-name spellings side by side, one round trip more
-    // for that chat, rather than every chat being read again for each spelling in turn.
+async function inAddedChats(tg: TelegramClient, chats: readonly number[], progress: SearchProgress = {}): Promise<{ messages: Message[]; slow: number }> {
     const read = await streamAddedChats(
         chats,
-        async (chatId) => {
-            const found = await inChat(chatId, typed)
-            if (!typed || !others.length || answers(found) || respellings < others.length * 2) return found
-            respellings -= others.length * 2
-            const spelled = await Promise.all(others.map((words) => inChat(chatId, words, false).catch(() => [] as Message[])))
-            return spelled.find((messages) => answers(messages)) ?? found
-        },
+        async (chatId) => (await Promise.all([ask(tg, null, chatId, '', VIDEO_FILTER, 60), ask(tg, null, chatId, '', DOC_FILTER, 60)])).flat(),
         {
             atOnce: ADDED_AT_ONCE,
-            enough: (got) => got.reduce((n, m) => n + m.filter((x) => x.media?.type !== 'photo').length, 0) >= ADDED_ENOUGH,
+            enough: (got) => got.reduce((n, m) => n + m.length, 0) >= ADDED_ENOUGH,
             onProgress: progress.onProgress,
             signal: progress.signal,
         },
@@ -889,15 +865,30 @@ export async function across(
                 return [...found, ...photoHits, ...kept]
             })
         const tries = spellings.length ? spellings : [query]
-        // The ticked chats' own searches, those `shown` has nothing of first. Blank words are Home's listing: every chat.
+        // The ticked chats `shown` has nothing of, each asked once as typed. Only when that and the
+        // search across the account found nothing at all are they asked the release spellings too.
         const chatByChat = async (shown: Message[], asked: SearchRun | null, told: SearchProgress): Promise<Message[]> => {
-            const hit = new Set(shown.map((m) => m.chat?.id))
-            const chats = [...own!].sort((a, b) => Number(hit.has(a)) - Number(hit.has(b)))
-            const got = await inAddedChats(tg, tries, query ? chats.slice(0, CHATS_ASKED) : chats, answers, told, asked)
+            const chats = unheard(own!, shown.map((m) => m.chat?.id), CHATS_ASKED)
+            const round = (words: string, of: readonly number[]) =>
+                followed.chats(of, words, (chatId) => ask(tg, asked, chatId, words, ANY_FILTER, ACROSS_LIMIT), {
+                    waiting: () => !!asked?.flooded() || searchGate.left() > 0,
+                    signal: told.signal,
+                    onProgress: told.onProgress,
+                })
+            let got = await round(tries[0], chats)
+            let spare = SPELLED_BUDGET
+            for (const words of shown.length || answers(got.messages) ? [] : tries.slice(1)) {
+                const some = chats.slice(0, spare)
+                if (!some.length) break
+                spare -= some.length
+                const more = await round(words, some)
+                got = { messages: [...got.messages, ...more.messages], slow: got.slow + more.slow }
+                if (answers(got.messages)) break
+            }
             slow = got.slow
             // An answer short of some chats is not kept.
             if (slow > 0 || asked?.flooded()) searches.delete(key)
-            return gather(got.messages)
+            return gather(got.messages.filter((m) => m.media))
         }
         // Every chat: one spelling across the account.
         const everywhere = async (spelling: string) => gather(...(await across(spelling, limit)))
@@ -918,7 +909,12 @@ export async function across(
                 // once and their own searches follow in the second call; with nothing to list they are asked now.
                 // Chats that were slow are said on the page, and such an answer is not kept.
                 if (own) {
-                    if (!query) return chatByChat([], run, progress)
+                    if (!query) {
+                        const got = await inAddedChats(tg, [...own], progress)
+                        slow = got.slow
+                        if (slow > 0) searches.delete(key)
+                        return gather(got.messages)
+                    }
                     // A failure here leaves the chats' own searches to answer, or to fail.
                     const found = await across(tries[0], ACROSS_LIMIT).catch((): Message[][] => [])
                     const shown = await gather(...found.map((list) => list.filter((m) => own.has(m.chat?.id))))

@@ -714,7 +714,7 @@ export class TelegramClient {
         const words = fold(p.query ?? '').split(/\s+/).filter(Boolean)
         if (flags.has('taggedslow') && words.some((w) => w.includes('lanterns'))) await delay(2500)
         const all = (messages.get(p.chatId) ?? [])
-            .filter((m) => filterOf(m) === p.filter!._ && (!p.threadId || m.topic === p.threadId) && words.every((w) => fold(`${m.media.fileName ?? ''} ${m.text}`).includes(w)))
+            .filter((m) => (!p.filter || p.filter._ === 'inputMessagesFilterEmpty' || filterOf(m) === p.filter._) && (!p.threadId || m.topic === p.threadId) && words.every((w) => fold(`${m.media.fileName ?? ''} ${m.text}`).includes(w)))
             .sort((a, b) => b.id - a.id)
         const from = p.offset ?? 0
         const page = Object.assign(all.slice(from, from + p.limit), { total: all.length, next: from + p.limit < all.length ? from + p.limit : undefined })
