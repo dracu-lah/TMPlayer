@@ -92,7 +92,7 @@ object Archives {
         SplitPieces.pieceOf(name)?.takeUnless { it.rarVolume }?.let { return partMark(it.number, total ?: ofTotal(name)) }
         kindOf(name)?.let { return label(it) }
         // "Name.Part 2 of 5.mkv": a film posted in parts, each a whole video with its own header.
-        OF_TOTAL.find(name)?.let { match ->
+        OF_TOTAL.find(MediaText.separated(name))?.let { match ->
             val number = match.groupValues[1].toIntOrNull()
             val of = match.groupValues[2].toIntOrNull()
             if (number != null && of != null) return partMark(number, of)
@@ -121,15 +121,21 @@ object Archives {
     /**
      * [badge] for a tile. A [poster] card does not say how many parts a whole video came in, on
      * any platform: its corner is the quality's (the versions card and the version say the parts).
-     * What stops it playing, a missing part or an archive, is still said.
+     * What stops it playing, a missing part or an archive, is still said, but a lone ZIP or RAR
+     * that plays gives the corner to its quality where one is known.
      */
     fun tileBadge(item: MediaItem, poster: Boolean): String? {
         if (poster) {
             if (item.parts.size > 1) return null
             if (item.pieces.isNotEmpty() && SplitPieces.report(item.pieces).complete) return null
+            if (item.pieces.isEmpty() && isLonePlayable(item.fileName) && FormatFacts.tileTag(item) != null) return null
         }
         return badge(item)
     }
+
+    /** A whole ZIP or RAR, which a video plays out of: no volume or part of anything. */
+    private fun isLonePlayable(fileName: String): Boolean =
+        SplitPieces.pieceOf(fileName.trim()) == null && kindOf(fileName.trim()).let { it == ArchiveKind.Zip || it == ArchiveKind.Rar }
 
     /** The word for a kind of archive. */
     fun label(kind: ArchiveKind): String = if (kind == ArchiveKind.Other) L.gridBadgeArchive else kind.label
@@ -137,7 +143,7 @@ object Archives {
     private fun partMark(number: Int, total: Int?): String =
         if (total != null && total >= number && total in 2..MAX_PARTS) L.gridBadgePartOf(number = number, total = total) else L.gridPartNumber(number)
 
-    private fun ofTotal(name: String): Int? = OF_TOTAL.find(name)?.groupValues?.get(2)?.toIntOrNull()
+    private fun ofTotal(name: String): Int? = OF_TOTAL.find(MediaText.separated(name))?.groupValues?.get(2)?.toIntOrNull()
 
     /** More parts than this in a name is a number that means something else (a year, a size). */
     private const val MAX_PARTS = 999
@@ -220,7 +226,7 @@ object Archives {
     }
 
     /** Whether a name or a caption says a password is needed. */
-    fun looksLocked(vararg texts: String?): Boolean = texts.any { it != null && PASSWORD.containsMatchIn(it) }
+    fun looksLocked(vararg texts: String?): Boolean = texts.any { it != null && PASSWORD.containsMatchIn(MediaText.separated(it)) }
 
     /**
      * What a listing shows of the archives it has gathered: every one worth a row alone, and the volumes

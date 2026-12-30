@@ -292,7 +292,7 @@ object ParseConfidence {
         val episode = parsed.episode ?: fallbackEpisode
         val season = parsed.season ?: fallbackSeason ?: if (episode != null) 1 else null
         val isSeries = parsed.isSeries || bareSeries || season != null || episode != null ||
-            SERIES_MARKER.containsMatchIn(fileName) || (firstCaption.isNotEmpty() && SERIES_MARKER.containsMatchIn(firstCaption))
+            SERIES_MARKER.containsMatchIn(MediaText.separated(fileName)) || SERIES_MARKER.containsMatchIn(MediaText.separated(firstCaption))
         val safeDur = durationSec.coerceIn(0, MAX_DURATION_SEC)
         if (year == null && !isSeries && safeDur < 60) return null
 
@@ -307,7 +307,7 @@ object ParseConfidence {
             .distinct()
             .take(MAX_HINTS)
         val anime = fallbackAnime || (parsed.season == null && episode != null &&
-            (FANSUB_GROUP.containsMatchIn(fileName) || DASH_EPISODE.containsMatchIn(fileName)) && !SXXEXX.containsMatchIn(fileName))
+            (FANSUB_GROUP.containsMatchIn(fileName) || DASH_EPISODE.containsMatchIn(fileName)) && !SXXEXX.containsMatchIn(MediaText.separated(fileName)))
 
         return ResolveAskItem(
             name = primaryName,

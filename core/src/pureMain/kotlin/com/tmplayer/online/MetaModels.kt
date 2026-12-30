@@ -252,7 +252,7 @@ data class MetaQuery(
             val title = parsed.title.trim()
             if (forced == null && !link.any && !meaningful(title, parsed.year, parsed.isSeries)) return null
             val anime = parsed.season == null && parsed.episode != null &&
-                (FANSUB_GROUP.containsMatchIn(name) || DASH_EPISODE.containsMatchIn(name)) && !SXXEXX.containsMatchIn(name)
+                (FANSUB_GROUP.containsMatchIn(name) || DASH_EPISODE.containsMatchIn(name)) && !SXXEXX.containsMatchIn(MediaText.separated(name))
             val resolvedSeason = parsed.season
                 ?: inferredSeason?.takeIf { parsed.episode != null && it > 0 }
                 ?: if (parsed.episode != null) 1 else null

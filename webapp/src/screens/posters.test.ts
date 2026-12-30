@@ -304,3 +304,10 @@ test('an answer with a missing, broken or future saved time is expired, so its g
     }
     assert.equal(fresh('/tmdb/poster?t=a', body, Date.now() - day), true)
 })
+
+test('posters.ts reads an episode mark between underscores as between dots', () => {
+    const { askOf } = loadPostersPureHelpers()
+    const ask = askOf({ chatId: -1001234567890, messageId: 4, title: 'Harbour_Notes_S02E03_.mkv', fileName: 'Harbour_Notes_S02E03_.mkv', chat: 'Harbour', duration: 2700, poster: null })
+    assert.equal(ask?.kind, 'show')
+    assert.equal(ask?.episode, 'S02E03')
+})
