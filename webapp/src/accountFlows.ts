@@ -617,10 +617,13 @@ export async function tryPin(id: string, pin: string): Promise<B.PinAnswer> {
 export async function changePin(id: string, pin: string | null): Promise<boolean> {
     if (needsPin(id)) return false
     saveBook(B.setPin(freshBook(), id, pin ? await B.makePin(pin, crypto) : null))
-    // A PIN just set on the open profile: this tab keeps it open.
-    if (pin && id === activeId) {
-        unlock(id)
-        if (sessionOpen()) void noteTwoStepNow()
+    // A PIN just set on the open profile: this tab keeps it open. One removed takes its unlock with it.
+    if (id === activeId) {
+        if (!pin) relock()
+        else {
+            unlock(id)
+            if (sessionOpen()) void noteTwoStepNow()
+        }
     }
     return true
 }

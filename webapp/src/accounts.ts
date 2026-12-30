@@ -461,7 +461,10 @@ export async function heldElsewhere(id: string, evenThisOne = false): Promise<bo
 
 /** Follows the book as stored now, which another tab may have written. */
 function followBook() {
-    const step = B.followStep(freshBook(), activeId, unlockedId())
+    const next = freshBook()
+    // No PIN any more: the unlock of the old one goes, so a PIN set later is asked here.
+    if (!B.find(next, activeId)?.pin) relock()
+    const step = B.followStep(next, activeId, unlockedId())
     if (step === 'reload') location.reload()
     else if (step === 'lock' && !pendingWork && !untrack(locked)) lockNow()
 }

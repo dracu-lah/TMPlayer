@@ -1159,8 +1159,11 @@ test('two-step verification turned off while the password is typed is saved as o
 
 /** Settings' Account page, reached inside the app (a new load would ask a PIN again). */
 async function openAccount(page: Page) {
-    await openSettings(page)
-    await page.evaluate(() => (history.pushState(null, '', '/settings/account'), dispatchEvent(new PopStateEvent('popstate'))))
+    // Already there: moving again could cross a closing pad's own step back through history.
+    if (!(await page.locator('#row-profile_pin').isVisible())) {
+        await openSettings(page)
+        await page.evaluate(() => (history.pushState(null, '', '/settings/account'), dispatchEvent(new PopStateEvent('popstate'))))
+    }
     await expect(page.locator('#row-profile_pin')).toBeVisible()
 }
 
@@ -1390,4 +1393,34 @@ test('the TV: the remote sets, changes and removes the PIN from the account pane
     await expect(row).toHaveText('Set a PIN')
     await expect(row).toBeFocused()
     expect(await pinOf(page)).toBeNull()
+})
+
+test('a PIN removed and set again is asked in a tab that had opened with the old one', async ({ page, context }) => {
+    await page.goto('/')
+    await setPinFromSettings(page, '4821')
+    const remove = async (tab: Page, digits: string) => {
+        await openAccount(tab)
+        await tab.getByRole('button', { name: 'Remove the PIN' }).click()
+        await onPad(tab, 'Enter the PIN for Dana Test', digits)
+        await expect(tab.getByText('PIN removed')).toBeVisible()
+    }
+    // Removed in the first tab, set in the second.
+    await remove(page, '4821')
+    await expect(picker(page)).toHaveCount(0)
+    const second = await context.newPage()
+    await second.goto('/')
+    await second.getByRole('button', { name: 'Use it here' }).click()
+    await expect(second.locator('main.page')).toBeVisible()
+    await setPinFromSettings(second, '7305')
+    await lockedUp(page)
+    await page.reload()
+    await lockedUp(page)
+
+    // Removed and set again in the second, while the first holds an unlock of its own.
+    await tile(page, /^Dana Test/).click()
+    await onPad(page, 'Enter the PIN for Dana Test', '7305')
+    await expect(picker(page)).toHaveCount(0)
+    await remove(second, '7305')
+    await setPinFromSettings(second, '1111')
+    await lockedUp(page)
 })
