@@ -1103,6 +1103,7 @@
     "no_room_title": "Nicht genug Platz",
     "not_checked": "Telegram hat nicht rechtzeitig geantwortet, deshalb läuft das Video hier",
     "not_handed": "{app} konnte nicht geöffnet werden. Wiedergabe in TMPlayer",
+    "other_apps": "Andere Apps",
     "play_all": "Alle abspielen und Zufallswiedergabe laufen hier, damit ein Video auf das nächste folgt",
     "play_in_tmplayer": "In TMPlayer abspielen",
     "play_in_tmplayer_detail": "Nur dieses Mal, im eingebauten Player",

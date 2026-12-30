@@ -1103,6 +1103,7 @@
     "no_room_title": "Pas assez de place",
     "not_checked": "Telegram n'a pas répondu à temps, la vidéo se lit donc ici",
     "not_handed": "Impossible d'ouvrir {app}. Lecture dans TMPlayer",
+    "other_apps": "Autres applications",
     "play_all": "Tout lire et Aléatoire se lisent ici, pour enchaîner les vidéos",
     "play_in_tmplayer": "Lire dans TMPlayer",
     "play_in_tmplayer_detail": "Cette fois, dans le lecteur intégré",

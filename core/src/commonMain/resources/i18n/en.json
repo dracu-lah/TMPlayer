@@ -1103,6 +1103,7 @@
     "no_room_title": "Not enough room",
     "not_checked": "Telegram did not answer in time, so this video plays here",
     "not_handed": "Could not open {app}. Playing in TMPlayer",
+    "other_apps": "Other apps",
     "play_all": "Play all and Shuffle play here, to go from one video to the next",
     "play_in_tmplayer": "Play in TMPlayer",
     "play_in_tmplayer_detail": "This once, in the built-in player",

@@ -1103,6 +1103,7 @@
     "no_room_title": "Nedostatek místa",
     "not_checked": "Telegram neodpověděl včas, proto se video přehraje zde",
     "not_handed": "Aplikaci {app} se nepodařilo otevřít. Přehrává se v TMPlayeru",
+    "other_apps": "Ostatní aplikace",
     "play_all": "Přehrát vše a Náhodně se přehrávají zde, aby po jednom videu následovalo další",
     "play_in_tmplayer": "Přehrát v TMPlayeru",
     "play_in_tmplayer_detail": "Jen tentokrát, ve vestavěném přehrávači",

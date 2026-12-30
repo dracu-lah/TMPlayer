@@ -1103,6 +1103,7 @@
     "no_room_title": "पर्याप्त जगह नहीं",
     "not_checked": "Telegram ने समय पर जवाब नहीं दिया, इसलिए यह वीडियो यहीं चलेगा",
     "not_handed": "{app} नहीं खुल सका। TMPlayer में चल रहा है",
+    "other_apps": "अन्य ऐप",
     "play_all": "सब चलाएँ और शफ़ल यहीं चलते हैं, ताकि एक वीडियो के बाद अगला आए",
     "play_in_tmplayer": "TMPlayer में चलाएँ",
     "play_in_tmplayer_detail": "इस बार, बिल्ट-इन प्लेयर में",

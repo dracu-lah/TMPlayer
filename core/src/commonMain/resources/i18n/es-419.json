@@ -1103,6 +1103,7 @@
     "no_room_title": "No hay espacio suficiente",
     "not_checked": "Telegram no respondió a tiempo, así que este video se reproduce aquí",
     "not_handed": "No se pudo abrir {app}. Se reproduce en TMPlayer",
+    "other_apps": "Otras apps",
     "play_all": "Reproducir todo y Aleatorio se reproducen aquí, para pasar de un video al siguiente",
     "play_in_tmplayer": "Reproducir en TMPlayer",
     "play_in_tmplayer_detail": "Solo esta vez, en el reproductor integrado",

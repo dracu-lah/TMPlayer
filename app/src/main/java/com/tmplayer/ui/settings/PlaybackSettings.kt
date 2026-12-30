@@ -36,6 +36,7 @@ import com.tmplayer.player.EngineInput
 import com.tmplayer.player.EngineOptions
 import com.tmplayer.player.ExternalPlay
 import com.tmplayer.player.InstalledPlayers
+import com.tmplayer.player.OtherAppsHeading
 import com.tmplayer.player.PlayerChoice
 import com.tmplayer.player.RangeChoice
 import com.tmplayer.player.ScreenOrientation
@@ -354,7 +355,9 @@ internal fun DefaultPlayerSheet(
                 selected = current == PlayerChoice.Ask,
                 modifier = if (goneApp != null) Modifier.focusRequester(focus) else marked(current == PlayerChoice.Ask),
             ) { pick(PlayerChoice.Ask) }
+            val firstOther = apps.indexOfFirst { !ExternalPlay.isKnownPlayer(it.app.packageName) }
             apps.forEachIndexed { i, found ->
+                if (i == firstOther) OtherAppsHeading()
                 val selected = current is PlayerChoice.App && current.packageName == found.app.packageName
                 ChoiceLine(title = names[i], selected = selected, modifier = marked(selected)) { pick(found.app.choice) }
             }
