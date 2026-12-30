@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import com.tmplayer.online.FileSubtitlePicks
 import com.tmplayer.online.SubtitleText
 import com.tmplayer.platform.JobFailures
 import com.tmplayer.player.ChatSubtitles
@@ -414,9 +415,36 @@ object ChatSubtitleLoad {
         }
     }
 
+    /**
+     * The chat file remembered for a video, ready for [load] again: its message looked up by one
+     * search of the chat. Null when it is gone, the chat cannot be asked, or the kids lock leaves
+     * the chat out: the caller then says nothing.
+     */
+    suspend fun again(
+        calls: ChatSubtitleCalls,
+        file: FileSubtitlePicks.ChatFile,
+        kids: suspend () -> Set<Long>? = { ChatGate.awaitReady() },
+    ): ChatSubtitles.Hit? {
+        if (!KidsLock.allows(kids(), file.chatId)) return null
+        val found = calls.documents(file.chatId, 0, file.messageId, -1, 2) as? ChatSubtitleDocs.Found ?: return null
+        val doc = found.docs.firstOrNull { it.messageId == file.messageId } ?: return null
+        val tags = ChatSubtitles.tagsOf(doc.fileName)
+        return ChatSubtitles.Hit(
+            doc = doc,
+            relation = ChatSubtitles.Relation.Name,
+            nameMatch = ChatSubtitles.NameMatch.None,
+            language = tags.language,
+            forced = tags.forced,
+            hearing = tags.hearing,
+            archive = ChatSubtitles.extensionOf(doc.fileName) == "zip",
+        )
+    }
+
     /** The track's name: the file's name without its extension. */
-    fun label(hit: ChatSubtitles.Hit): String =
-        hit.doc.fileName.substringBeforeLast('.', hit.doc.fileName).ifBlank { hit.doc.fileName }
+    fun label(hit: ChatSubtitles.Hit): String = label(hit.doc.fileName)
+
+    /** The same for a remembered file's name ([FileSubtitlePicks.Pick.name] of a chat file). */
+    fun label(fileName: String): String = fileName.substringBeforeLast('.', fileName).ifBlank { fileName }
 
     /**
      * Writes [loaded] under [folder] as UTF-8 and returns the file, keeping the newest [KEEP] files
