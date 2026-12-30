@@ -8,6 +8,7 @@ import com.tmplayer.i18n.L
 import com.tmplayer.ui.browse.AddChatsState
 import com.tmplayer.ui.browse.HistoryTab
 import com.tmplayer.ui.browse.ChatSort
+import com.tmplayer.ui.browse.ChatsDoor
 import com.tmplayer.ui.browse.ChatFilter
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Stable
@@ -199,29 +200,18 @@ class ShellState(
     private fun chatsOpen(): Boolean = ChatsTab.way(chatsTab, ChatsUnlock.unlocked.value) == ChatsWay.Open
 
     /** The way to the Chats page that waits for the PIN, over the page that is up. */
-    private var chatsHeld by mutableStateOf<(() -> Unit)?>(null)
+    private val chatsDoor = ChatsDoor()
 
-    val chatsAsking: Boolean get() = chatsHeld != null
+    val chatsAsking: Boolean get() = chatsDoor.asking
 
-    fun passChatsAsk() {
-        val show = chatsHeld ?: return
-        chatsHeld = null
-        ChatsUnlock.unlock()
-        show()
-    }
+    fun passChatsAsk() = chatsDoor.pass()
 
-    fun dropChatsAsk() {
-        chatsHeld = null
-    }
+    fun dropChatsAsk() = chatsDoor.drop()
 
     /** The one way to the Chats page: [show] runs at once, after the PIN, or Home takes its place. */
     private fun toChats(show: () -> Unit) {
-        chatsHeld = null
-        when (ChatsTab.way(chatsTab, ChatsUnlock.unlocked.value)) {
-            ChatsWay.Open -> show()
-            ChatsWay.Ask -> chatsHeld = show
-            ChatsWay.Away -> enter(Destination.Home)
-        }
+        chatsDoor.mode = chatsTab
+        chatsDoor.open(away = { enter(Destination.Home) }, show = show)
     }
 
     /** The launch after a crash loop. */
@@ -534,7 +524,7 @@ class ShellState(
     }
 
     private fun enter(to: Destination) {
-        chatsHeld = null
+        chatsDoor.drop()
         openChat = null
         chatToRefocus = null
         folderPage = null
