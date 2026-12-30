@@ -608,11 +608,11 @@ internal fun BoxScope.PlayerOverlay(
                 if (!fullscreen) WindowControls(onArt = true)
             }
 
-            // The download chip, top right under the bar.
-            if (downloaded != null && downloaded < 1f) {
-                val percent = s.messages.formatter.percent(downloaded.toDouble())
+            // The download chip, top right under the bar. Only for a download the viewer asked for: the
+            // play cache's share read as buffering, and the seek bar shows it anyway.
+            if (isDownload && downloaded != null && downloaded < 1f) {
                 StatusText(
-                    if (isDownload) s.playerDownloadedChip(percent) else s.playerCachedChip(percent),
+                    s.playerDownloadedChip(s.messages.formatter.percent(downloaded.toDouble())),
                     Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = 16.dp),
                 )
             }
