@@ -620,10 +620,13 @@ export async function changePin(id: string, pin: string | null): Promise<boolean
     saveBook(B.setPin(freshBook(), id, pin ? await B.makePin(pin, crypto) : null))
     // The last PIN gone: a Chats tab that asked for one is shown again.
     if (!pin && chatsTabOf(settings()[CHATS_TAB_KEY]) === 'pin' && !freshBook().profiles.some((p) => p.pin)) setSetting(CHATS_TAB_KEY, undefined)
-    // A PIN just set on the open profile: this tab keeps it open.
-    if (pin && id === activeId) {
-        unlock(id)
-        if (sessionOpen()) void noteTwoStepNow()
+    // A PIN just set on the open profile: this tab keeps it open. One removed takes its unlock with it.
+    if (id === activeId) {
+        if (!pin) relock()
+        else {
+            unlock(id)
+            if (sessionOpen()) void noteTwoStepNow()
+        }
     }
     return true
 }

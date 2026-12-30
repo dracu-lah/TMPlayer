@@ -165,6 +165,7 @@ export function unlock(id: string) {
 }
 /** Locks again: a switch away, a sign out, a remove, an add, a minute hidden. */
 export function relock() {
+    lockChats()
     token = null
     releaseHold?.()
     releaseHold = null
@@ -248,7 +249,6 @@ export function stopMediaForLock() {
 /** Locks the open profile again (a minute away, or this page found to be a copy): its place kept, its media stopped, the picker over all. */
 function lockNow() {
     relock()
-    lockChats()
     runBeforeSwitch()
     stopMediaForLock()
     closeTopLayer()
@@ -463,7 +463,10 @@ export async function heldElsewhere(id: string, evenThisOne = false): Promise<bo
 
 /** Follows the book as stored now, which another tab may have written. */
 function followBook() {
-    const step = B.followStep(freshBook(), activeId, unlockedId())
+    const next = freshBook()
+    // No PIN any more: the unlock of the old one goes, so a PIN set later is asked here.
+    if (!B.find(next, activeId)?.pin) relock()
+    const step = B.followStep(next, activeId, unlockedId())
     if (step === 'reload') location.reload()
     else if (step === 'lock' && !pendingWork && !untrack(locked)) lockNow()
 }
