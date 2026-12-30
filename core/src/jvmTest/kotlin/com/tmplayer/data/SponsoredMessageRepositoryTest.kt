@@ -68,6 +68,31 @@ class SponsoredMessageRepositoryTest {
         )
     }
 
+    private fun shape(feed: List<MediaFeedEntry<String>>) =
+        feed.joinToString("") { if (it is MediaFeedEntry.Media) it.item else "*" }
+
+    @Test
+    fun `in a grid a sponsored card waits for its row to fill`() {
+        val batch = SponsoredBatch(listOf(sponsored(10), sponsored(11)), 3)
+        val media = "abcdefghij".map { it.toString() }
+
+        assertEquals("abcde*fghij*", shape(placeSponsored(media, batch, columns = 5)))
+        assertEquals("abcd*efgh*ij", shape(placeSponsored(media, batch, columns = 2)))
+        // Fewer videos than the spacing: no card, as in a list.
+        assertEquals("ab", shape(placeSponsored(media.take(2), batch, columns = 5)))
+        // The list ending inside a row is the end of that row.
+        assertEquals("abcd*", shape(placeSponsored(media.take(4), batch, columns = 5)))
+    }
+
+    @Test
+    fun `posters and wide cards end a row where the next one does not fit`() {
+        // Six columns: a lower case video is a poster of two, an upper case one a wide card of three.
+        val batch = SponsoredBatch(listOf(sponsored(10)), 2)
+        val feed = placeSponsored(listOf("a", "b", "C", "D"), batch, columns = 6) { if (it == it.lowercase()) 2 else 3 }
+
+        assertEquals("ab*CD", shape(feed))
+    }
+
     @Test
     fun `view is recorded only when the complete text block is in the viewport`() {
         assertTrue(isSponsoredTextFullyVisible(20f, 180f, 200f))

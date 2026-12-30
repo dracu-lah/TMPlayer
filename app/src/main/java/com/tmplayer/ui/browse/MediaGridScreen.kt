@@ -132,6 +132,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
@@ -213,6 +217,7 @@ import com.tmplayer.data.WatchedRecord
 import com.tmplayer.data.cancel
 import com.tmplayer.data.isSponsoredBlockShown
 import com.tmplayer.data.placeSponsored
+import com.tmplayer.ui.components.CardNameRoom
 import com.tmplayer.data.start
 import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceList
@@ -900,8 +905,11 @@ fun MediaGridScreen(
                 MediaGridSkeleton()
                 return@Box
             }
-            val feed = remember(shelf, list.sponsored) {
-                placeSponsored(shelf, list.sponsored)
+            // A sponsored card takes the whole row, so it waits for the row it falls in to fill.
+            val feed = remember(shelf, list.sponsored, columns, posterColumns, wideColumns, posterKeys) {
+                placeSponsored(shelf, list.sponsored, columns) {
+                    if (it.key in posterKeys) columns / posterColumns else columns / wideColumns
+                }
             }
             // A chat or a topic that is one course of lessons says how far through it the viewer
             // is, over the listing; not while searching or ticking, when the listing is a pick.
@@ -2035,7 +2043,12 @@ internal fun TouchMediaScaffold(
                 }
                 when {
                     selectionBar != null -> selectionBar()
-                    searching -> StickyActionBar(compact = compact, fill = true) {
+                    searching -> StickyActionBar(
+                        // With the keyboard up the field floated over the grid, a line squeezed under it.
+                        modifier = if (WindowInsets.ime.getBottom(density) > 0) Modifier.findGround(Tone.background, if (compact) FloatingChrome.CompactBar else FloatingChrome.Bar) else Modifier,
+                        compact = compact,
+                        fill = true,
+                    ) {
                         FloatingBarIcon(TmIcons.ArrowBack, s.browseCloseSearch, closeSearch)
                         MediaSearchField(
                             query = query,
@@ -2089,6 +2102,22 @@ internal fun TouchMediaScaffold(
         withFrameNanos { }
         val _ = runCatching { field.requestFocus() }
     }
+}
+
+/**
+ * Solid [ground] from the middle of the find field down to the keyboard, faded in from 16 dp above
+ * it: no name or facts line shows between the two.
+ */
+internal fun Modifier.findGround(ground: Color, field: Dp): Modifier = drawBehind {
+    // The bar's box starts at the field's top and runs on under the keyboard.
+    val top = -16.dp.toPx()
+    val middle = field.toPx() / 2f
+    drawRect(
+        Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground), startY = top, endY = middle),
+        topLeft = Offset(0f, top),
+        size = Size(size.width, middle - top),
+    )
+    drawRect(ground, topLeft = Offset(0f, middle), size = Size(size.width, size.height - middle))
 }
 
 @Composable
@@ -3248,12 +3277,15 @@ internal fun VideoTile(
         // Two lines, and always two where a row of tiles sits under this one, so the pictures
         // beneath a short name stay in a straight line with the rest.
         val lines = if (poster || dense || !touch) 2 else 1
+        val nameRoom = remember { CardNameRoom() }
+        val named = with(nameRoom) { Modifier.nameBox() }
         if (!showTitle || onArt) {
             // The name is on the art; the facts under it are the whole caption.
         } else if (touch) {
             val name: @Composable (Modifier) -> Unit = { at -> M3Text(
                 title,
-                modifier = at,
+                modifier = at.then(named),
+                onTextLayout = nameRoom::read,
                 style = if (poster) M3MaterialTheme.typography.bodyMedium else M3MaterialTheme.typography.titleSmall,
                 color = Tone.text,
                 maxLines = lines,
@@ -3276,12 +3308,13 @@ internal fun VideoTile(
                 maxLines = lines,
                 minLines = lines,
                 overflow = TextOverflow.Ellipsis,
-                onTextLayout = { nameCut = it.hasVisualOverflow || it.isLineEllipsized(it.lineCount - 1) },
+                modifier = named,
+                onTextLayout = { nameRoom.read(it); nameCut = it.hasVisualOverflow || it.isLineEllipsized(it.lineCount - 1) },
             )
         }
         if (meta != null) {
             Spacer(Modifier.height(2.dp))
-            meta(ink)
+            if (!showTitle || onArt) meta(ink) else Column(with(nameRoom) { Modifier.underName() }) { meta(ink) }
         }
     }
 }

@@ -110,10 +110,15 @@ private fun mapReportResult(result: ReportSponsoredResult): SponsoredReportOutco
  *
  * A spacing of zero means Telegram wants one card after all ordinary items. Positive spacing is
  * the minimum number of ordinary items between cards; unused sponsor messages are not repeated.
+ *
+ * A card takes a grid's whole row, so in a grid of [columns], each item taking [span] of them, a
+ * card that falls inside a row is held back to the row's end. The default is a list.
  */
 fun <T> placeSponsored(
     media: List<T>,
     sponsored: SponsoredBatch?,
+    columns: Int = 1,
+    span: (T) -> Int = { 1 },
 ): List<MediaFeedEntry<T>> {
     val ads = sponsored?.messages.orEmpty()
     if (ads.isEmpty()) return media.map { MediaFeedEntry.Media(it) }
@@ -122,12 +127,23 @@ fun <T> placeSponsored(
         return media.map { MediaFeedEntry.Media(it) } + MediaFeedEntry.Sponsored(ads.first())
     }
 
+    val row = columns.coerceAtLeast(1)
     val output = ArrayList<MediaFeedEntry<T>>(media.size + ads.size)
     var adIndex = 0
+    var since = 0
+    var used = 0
     media.forEachIndexed { index, item ->
+        val width = span(item).coerceIn(1, row)
+        // An item with no room left starts the next row, as the grid lays it.
+        used = if (used + width > row) width else used + width
         output += MediaFeedEntry.Media(item)
-        if ((index + 1) % spacing == 0 && adIndex < ads.size) {
+        since++
+        val next = media.getOrNull(index + 1)
+        val rowEnds = next == null || used + span(next).coerceIn(1, row) > row
+        if (since >= spacing && rowEnds && adIndex < ads.size) {
             output += MediaFeedEntry.Sponsored(ads[adIndex++])
+            since = 0
+            used = 0
         }
     }
     return output

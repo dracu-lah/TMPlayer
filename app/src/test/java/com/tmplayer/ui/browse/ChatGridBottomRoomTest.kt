@@ -1,5 +1,17 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.Tone
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.ViewCompat
+import androidx.core.graphics.Insets
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -90,6 +102,43 @@ class ChatGridBottomRoomTest {
         assertTrue("last tile bottom ${last.bottom} must clear the bar top ${bar.top}", last.bottom <= bar.top + 0.5f)
         val first = rule.onNodeWithTag("tile-48").fetchSemanticsNode().boundsInRoot
         assertEquals("equal tile heights", first.height, last.height, 0.5f)
+    }
+
+    @Test @Config(sdk = [35], qualifiers = "w360dp-h640dp-xhdpi")
+    fun `nothing of the grid shows between the find field and the keyboard`() {
+        FormFactor.override(false)
+        val words = Color(0xFFFF0000)
+        var ground = Color.Unspecified
+        rule.setContent {
+            TMPlayerTheme {
+                ground = Tone.background
+                TouchMediaScaffold(
+                    chatTitle = "Videos", chatPhotoFileId = 0, chatMiniThumbnail = null, isFavorite = false,
+                    query = "harbour", onQuery = {}, onSubmit = {}, onBack = {}, onToggleFavorite = {}, onRefresh = {}, onSort = {},
+                ) { Box(Modifier.fillMaxSize().background(words)) }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("Search").performClick()
+        rule.waitForIdle()
+        val keyboard = 600
+        rule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build()
+            val content = rule.activity.findViewById<ViewGroup>(android.R.id.content)
+            ViewCompat.dispatchApplyWindowInsets(content.getChildAt(0), insets)
+        }
+        rule.waitForIdle()
+        val bar = rule.onNodeWithTag("sticky-action-bar").fetchSemanticsNode().boundsInRoot
+        assertTrue("the keyboard did not come up: ${bar.bottom}", bar.bottom < 640 * 2 - keyboard + 1)
+        val shot = rule.onRoot().captureToImage().toPixelMap()
+        // Beside the field: its lower half, and the margin between it and the keyboard.
+        assertEquals(ground, shot[4, (bar.bottom - bar.height / 4).toInt()])
+        assertEquals(ground, shot[4, (bar.bottom + 4).toInt()])
+        // Well above the field the grid is as it was.
+        assertEquals(words, shot[4, (bar.top - 100).toInt()])
     }
 
     @Test @Config(sdk = [35], qualifiers = "w360dp-h640dp-xhdpi")
