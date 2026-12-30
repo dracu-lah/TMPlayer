@@ -86,8 +86,18 @@ class FakeVideo extends EventTarget {
     at = 0
     /** Holds the data and plays none of it, as a browser stuck after a seek does. */
     jammed = false
+    /** Says `seeking` only once it holds data for the second, as WebKit does on a source it has just been given. */
+    saysLate = false
+    /** Every second the element was asked for. */
+    asked: number[] = []
+    private unsaid = false
     timer = setInterval(() => {
         if (!this.has()) return
+        if (this.unsaid) {
+            this.unsaid = false
+            this.dispatchEvent(new Event('seeking'))
+            return
+        }
         if (this.seeking) this.seeking = false
         if (this.paused || this.jammed) return
         this.at += 0.02
@@ -104,11 +114,14 @@ class FakeVideo extends EventTarget {
     }
     set currentTime(v: number) {
         this.at = v
+        this.asked.push(v)
         this.seeking = true
-        this.dispatchEvent(new Event('seeking'))
+        if (this.saysLate) this.unsaid = true
+        else this.dispatchEvent(new Event('seeking'))
     }
     removeAttribute() {}
     load() {}
+    async play() {}
 }
 
 Object.assign(globalThis, {
@@ -269,6 +282,39 @@ test('another sound track is asked for at the same second once it is in the buff
     // The seek it asked for itself is not taken for the viewer's: nothing is read again.
     await sleep(600)
     assert.equal(f.runs.length, 2)
+    f.end()
+})
+
+// No `changeType` (WebKit on Linux, old TVs): the other track goes into a fresh Media Source, which holds nothing old.
+test('a fresh Media Source for another sound track is read once and asked for its second once', async () => {
+    const proto = FakeSourceBuffer.prototype as { changeType?: () => void }
+    const { changeType } = proto
+    delete proto.changeType
+    const f = feed(5)
+    try {
+        assert.ok(await reaches(f.video, 0.5, 3000))
+        f.video.saysLate = true
+        const at = f.video.at
+        f.engine.swap()
+        assert.ok(await reaches(f.video, at + 0.5, 3000), 'the video never plays on')
+        await sleep(600)
+        assert.equal(f.video.asked.length, 1)
+        assert.equal(f.runs.length, 2)
+    } finally {
+        proto.changeType = changeType
+        f.end()
+    }
+})
+
+// A page open for a while, a video that opens within a second: the clock for "stands still" starts with the video.
+test('the first data in the buffer is not taken for a playhead long stuck', async () => {
+    await sleep(1600)
+    const f = feed(5)
+    f.video.jammed = true
+    await sleep(200)
+    source.sb!.dispatchEvent(new Event('bufferedchange'))
+    await sleep(200)
+    assert.equal(f.runs.length, 1)
     f.end()
 })
 

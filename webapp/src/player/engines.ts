@@ -587,6 +587,8 @@ export abstract class FeedEngine implements Engine {
     private clearing = false
     /** Safari still holds sound queued from before `again()`: a seek to the same second is owed. */
     private staleSound = false
+    /** The second `reopen` seeks to itself: its own run already reads from there. */
+    private reopenedAt: number | null = null
     private health: ReturnType<typeof setInterval> | undefined
     private lostSince = 0
     protected stuckMs = STUCK_MS
@@ -677,6 +679,8 @@ export abstract class FeedEngine implements Engine {
     /** Starts feeding at `start` seconds; called once by the subclass when it is ready. */
     protected begin(start: number) {
         this.startAt = start
+        // Or the first look at the buffer finds a playhead at 0 that has stood since the page loaded.
+        this.stillSince = performance.now()
         this.video.addEventListener('error', this.onElementError)
         this.video.addEventListener('seeking', this.onSeeking)
         this.video.addEventListener('timeupdate', this.onTick)
@@ -730,7 +734,10 @@ export abstract class FeedEngine implements Engine {
         this.ms.addEventListener(
             'sourceopen',
             () => {
-                if (t > 0) this.video.currentTime = t
+                if (t > 0) {
+                    this.reopenedAt = t
+                    this.video.currentTime = t
+                }
                 if (playing) this.video.play().catch(() => {})
             },
             { once: true },
@@ -739,8 +746,10 @@ export abstract class FeedEngine implements Engine {
 
     /** Plays on from where the element is, with whatever changed (another sound track). */
     protected again() {
-        this.staleSound = this.managed && !!this.sb
-        if (this.sb && !('changeType' in SourceBuffer.prototype)) this.reopen(this.video.currentTime)
+        const afresh = !!this.sb && !('changeType' in SourceBuffer.prototype)
+        // A fresh Media Source holds nothing old.
+        this.staleSound = this.managed && !!this.sb && !afresh
+        if (afresh) this.reopen(this.video.currentTime)
         else this.restart(this.video.currentTime)
     }
 
@@ -766,6 +775,9 @@ export abstract class FeedEngine implements Engine {
     }
 
     private seekTo(t: number) {
+        const own = this.reopenedAt
+        this.reopenedAt = null
+        if (own !== null && Math.abs(t - own) < 0.1) return
         if (!this.clearing && this.isBuffered(t)) return
         // A real seek empties what Safari queued.
         this.staleSound = false
@@ -779,6 +791,8 @@ export abstract class FeedEngine implements Engine {
      */
     private dropStaleSound() {
         const t = this.video.currentTime
+        // A seek under way empties the queue itself; a second one on top can leave WebKit seeking for good.
+        if (this.video.seeking) this.staleSound = false
         if (!this.staleSound || !this.isBuffered(t, 0.5)) return
         this.staleSound = false
         this.video.currentTime = t
