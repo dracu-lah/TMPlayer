@@ -406,6 +406,8 @@ internal suspend fun signOut(
     // The online subtitles picked for this account's videos, and their kept copies (HX25).
     val _ = runCatching { com.tmplayer.online.OnlineSubtitles.current?.picks?.clear() }
     com.tmplayer.online.SubtitlePicks.wipe(subtitlePicks())
+    // The subtitle files remembered from chats, kept beside them.
+    com.tmplayer.online.FileSubtitlePicks.wipe(subtitlePicks().resolveSibling("file-subtitle-picks.json"))
 }
 
 /** How long signing out waits for the video cache to be cleared before logging out regardless. */

@@ -16,8 +16,12 @@ import com.tmplayer.desktop.os.KeepAwake
 import com.tmplayer.desktop.os.MediaKeyEcho
 import com.tmplayer.desktop.os.MediaSession
 import com.tmplayer.desktop.os.MediaSessionCallbacks
+import com.tmplayer.desktop.os.SleepWatch
+import com.tmplayer.desktop.os.pauseWhenAway
 import com.tmplayer.desktop.os.WindowsTimer
+import com.tmplayer.desktop.player.EpisodeControls
 import com.tmplayer.desktop.player.PlaybackEngine
+import com.tmplayer.desktop.player.PlayerAction
 import com.tmplayer.desktop.player.PlayerScreen
 import com.tmplayer.desktop.player.TelegramPlayerMedia
 import com.tmplayer.desktop.ui.PlayRequest
@@ -26,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.awt.LocalAwtWindow
 import com.tmplayer.desktop.os.MiniPlayerWindow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import javax.swing.SwingUtilities
 
@@ -34,6 +39,31 @@ private const val MINI_AFTER_FULLSCREEN_MS = 500L
 /** How long a switch waits for a closed player to let go of its files. */
 private const val PLAYER_LET_GO_MS = 5_000L
 
+/**
+ * The media controls' Next and Previous. [press] comes in on the OS integration's thread and the
+ * player is asked on the Swing one; nothing moves while [locked] or while a PIN profile is [hidden].
+ */
+internal class SessionSkips(
+    private val locked: () -> Boolean,
+    private val hidden: () -> Boolean,
+    private val later: (() -> Unit) -> Unit = { SwingUtilities.invokeLater(it) },
+) {
+    /** What the player last said about the episodes either side. */
+    val controls = MutableStateFlow(EpisodeControls())
+
+    fun canGoNext(profileHidden: Boolean) = !profileHidden && controls.value.next
+
+    fun canGoPrevious(profileHidden: Boolean) = !profileHidden && controls.value.previous
+
+    fun press(next: Boolean) {
+        val now = controls.value
+        if (locked() || hidden() || !(if (next) now.next else now.previous)) return
+        val press = if (next) MediaKeyEcho.Press.Next else MediaKeyEcho.Press.Previous
+        if (!MediaKeyEcho.claim(MediaKeyEcho.Source.Session, press)) return
+        val action = if (next) PlayerAction.NextEpisode else PlayerAction.PreviousEpisode
+        later { if (!locked()) controls.value.skip(action) }
+    }
+}
 
 /**
  * The player as the shell shows it, tied to the OS: the screen stays awake while a video plays,
@@ -64,6 +94,7 @@ fun PlayerHost(
     // Lock the screen holds off the OS media controls too: a keyboard's media keys arrive this
     // way as often as they arrive as keys, and the lock ignores those. Raise still works.
     val locked = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val skips = remember { SessionSkips(locked::get, com.tmplayer.data.ProfileUnlock::hiddenNow) }
     val session = remember {
         // Called on a D-Bus or SMTC thread; the engine wants the Swing one.
         fun onEdt(action: (PlaybackEngine) -> Unit) = SwingUtilities.invokeLater {
@@ -78,6 +109,8 @@ fun PlayerHost(
             override fun onPause() = playPause { it.pause() }
             override fun onPlayPause() = playPause { it.togglePlay() }
             override fun onStop() = SwingUtilities.invokeLater { if (!locked.get()) onClose() }
+            override fun onNext() = skips.press(next = true)
+            override fun onPrevious() = skips.press(next = false)
             override fun onSeekBy(offsetMs: Long) = onEdt { it.seekBy(offsetMs) }
             override fun onSeekTo(positionMs: Long) = onEdt { it.seekTo(positionMs) }
             override fun onRaise() = SwingUtilities.invokeLater(onRaise)
@@ -89,6 +122,12 @@ fun PlayerHost(
             timer.close()
             session.release()
         }
+    }
+
+    // Sleep and the screen locking pause the video; nothing starts it again on the way back.
+    DisposableEffect(Unit) {
+        val watch = SleepWatch.start { event -> SwingUtilities.invokeLater { engine?.let { pauseWhenAway(event, it) } } }
+        onDispose { watch.close() }
     }
 
     // Before a profile switch, a sign out or Remove all accounts (HX88): the player closes, which
@@ -143,6 +182,7 @@ fun PlayerHost(
         onPlayingItemChanged = { playing = it },
         onEngine = { engine = it },
         onLockedChanged = locked::set,
+        onEpisodeControls = { skips.controls.value = it },
         downloads = DesktopServices.downloads,
         onFreeUpSpace = onFreeUpSpace,
         onOpenElsewhere = onOpenElsewhere,
@@ -164,12 +204,13 @@ fun PlayerHost(
         // Through a cast too: the OS media controls follow the TV while it plays. A PIN profile
         // hidden (the window minimised, or locked) shows the app's name only there (HX88), and the
         // title comes back the moment it shows again.
-        kotlinx.coroutines.flow.combine(e.stateUpdates(), com.tmplayer.data.ProfileUnlock.hidden()) { s, hidden -> s to hidden }.collect { (s, hidden) ->
+        // The episodes either side are in it too: they are answered while a video may be paused.
+        kotlinx.coroutines.flow.combine(e.stateUpdates(), com.tmplayer.data.ProfileUnlock.hidden(), skips.controls) { s, hidden, _ -> s to hidden }.collect { (s, hidden) ->
             val running = s.playing && s.opened && !s.ended
             if (running) keepAwake.acquire() else keepAwake.release()
             // Not while minimised, where no picture is drawn; positions keep the state coming.
             timer.hold(running && ((awtWindow?.extendedState ?: 0) and java.awt.Frame.ICONIFIED) == 0)
-            session.update(com.tmplayer.desktop.os.ProfileOutside.mediaTitle(title, hidden, owner = openedFor), s.durationMs, s.positionMs, s.playing && !s.ended, rate = s.speed)
+            session.update(com.tmplayer.desktop.os.ProfileOutside.mediaTitle(title, hidden, owner = openedFor), s.durationMs, s.positionMs, s.playing && !s.ended, canGoNext = skips.canGoNext(hidden), canGoPrevious = skips.canGoPrevious(hidden), rate = s.speed)
         }
     }
 }
