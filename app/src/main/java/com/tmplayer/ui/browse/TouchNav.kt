@@ -418,8 +418,10 @@ internal fun TouchNavHost(
         val rail = maxWidth >= RAIL_FROM
         // A rail stays beside the search page too: it was gone for as long as the search stood, its
         // room left empty (phone round of build 17).
-        val closeSearch = spec?.closeSearch.takeIf { rail }
-        val barShown = closeSearch != null || spec != null && !spec.hidden && (rail || !keyboard)
+        // A short window has no height for the rail and the keyboard together.
+        val typingShort = keyboard && maxHeight < RAIL_KEYBOARD_MIN
+        val closeSearch = spec?.closeSearch.takeIf { rail && !typingShort }
+        val barShown = !typingShort && (closeSearch != null || spec != null && !spec.hidden && (rail || !keyboard))
         // What the bar keeps, measured from the bottom of the window, with the pill of the page's
         // own buttons over it when there is one. A rail keeps nothing at the foot but that pill.
         val room = if (spec == null) 0.dp else navigationBar + touchShellClearance(withActions = spec.actions != null, rail = rail)
@@ -430,7 +432,7 @@ internal fun TouchNavHost(
             (if (direction == LayoutDirection.Ltr) safe.getLeft(this, direction) else safe.getRight(this, direction)).toDp()
         }
         val railRoom by animateDpAsState(
-            targetValue = if (rail && spec != null) railInset + RAIL_MARGIN + RAIL_WIDTH else 0.dp,
+            targetValue = if (rail && !typingShort && spec != null) railInset + RAIL_MARGIN + RAIL_WIDTH else 0.dp,
             animationSpec = Motion.standard(if (reduced) 0 else Motion.Normal),
             label = "railRoom",
         )
@@ -889,6 +891,9 @@ private fun barLabels(chats: Boolean): List<String> {
     val s = LocalStrings.current
     return listOfNotNull(s.browseTabHome, s.browseTabChats.takeIf { chats }, s.commonSearch, s.navDownloads)
 }
+
+/** Under this window height the rail leaves while the keyboard is up. */
+private val RAIL_KEYBOARD_MIN = 480.dp
 
 /** How far over the bar's room [BarFade] starts. */
 private val BAR_FADE_ABOVE = Space.X6

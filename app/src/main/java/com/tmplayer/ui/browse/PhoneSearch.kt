@@ -124,6 +124,9 @@ import kotlinx.coroutines.withContext
 import com.tmplayer.ui.components.SlowAnswerNotice
 import com.tmplayer.ui.components.PressIconButton
 
+/** Under this height the idle search shows nothing over the field. */
+private val IDLE_LIST_MIN = 120.dp
+
 /**
  * The phone's search across every chat (CP73): a page of its own over the browser, its field
  * docked at the bottom above the keyboard where the bar's magnifier was. It has no close button of
@@ -311,8 +314,9 @@ internal fun PhoneSearchScreen(
         // On its side the stacked card ran off the screen: its picture alone is taller than the room.
         val bestBeside = if (maxWidth > maxHeight) maxHeight * 0.4f else androidx.compose.ui.unit.Dp.Unspecified
         Column(Modifier.fillMaxSize().imePadding()) {
-            Box(Modifier.weight(1f).fillMaxWidth().bottomFade({ activeList.canScrollForward }, 20.dp, Tone.background)) {
-            if (query.isBlank()) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().bottomFade({ activeList.canScrollForward }, 20.dp, Tone.background)) {
+            // With the keyboard up on a phone on its side only a cut heading fits over the field.
+            if (query.isBlank() && maxHeight >= IDLE_LIST_MIN) {
                 LazyColumn(
                     state = emptyListState,
                     modifier = Modifier.fillMaxSize().testTag("phone-search-empty"),
@@ -350,7 +354,7 @@ internal fun PhoneSearchScreen(
                     )
                     libraryResultItems(library, if (tabletGrid) 3 else 2, onPlayVideo)
                 }
-            } else {
+            } else if (query.isNotBlank()) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().movesList(idle).testTag("phone-search-results"),

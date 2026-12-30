@@ -167,6 +167,15 @@ class PhoneSearchTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xxhdpi")
+    fun `on its side with the keyboard up no half of the idle list stands over the field`() {
+        open("")
+        rule.onNodeWithTag("phone-search-empty").assertExists()
+        rule.keyboardUp(250)
+        rule.onNodeWithTag("phone-search-empty").assertDoesNotExist()
+    }
+
+    @Test
     fun `Back clears the words first, with the sort, keeps the filters (remembered per device), and closes on an empty field`() {
         open("harbour")
         rule.onNodeWithContentDescription("Clear search").assertIsDisplayed()
