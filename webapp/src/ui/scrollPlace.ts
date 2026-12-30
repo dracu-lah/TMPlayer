@@ -99,6 +99,10 @@ function here(): Place {
 let drawing = false
 export const routing = (on: boolean) => (drawing = on)
 
+/** A PIN pad stands where the page will be (ChatsGate.tsx): the place waits for it, its keys and taps included. */
+let held = false
+export const holdPlace = (on: boolean) => (held = on)
+
 /** Browser wiring. Call once, after installModalHistory (a Back that only closes a window never gets here) and before the router. */
 export function installScrollPlace() {
     if (typeof window === 'undefined') return
@@ -118,6 +122,7 @@ export function installScrollPlace() {
         cancelAnimationFrame(frame)
         waiting = false
     }
+    const tookOver = () => !held && stop()
     const keep = () => {
         if (at !== null && !waiting && !onTv()) places.save(at, { ...here(), path })
     }
@@ -132,11 +137,16 @@ export function installScrollPlace() {
     const restore = (place: Place) => {
         stop()
         waiting = true
-        const start = performance.now()
+        let start = performance.now()
         const rows = new Map(Object.entries(place.rows))
         let scrolled = false
         let anchorIn = 2
         const step = () => {
+            // The wait is counted from when the page is let through.
+            if (held) {
+                start = performance.now()
+                return void (frame = requestAnimationFrame(step))
+            }
             const waited = performance.now() - start
             // Nothing is put on the page being left, however tall it is.
             if (drawing && waited < WAIT_MS) return void (frame = requestAnimationFrame(step))
@@ -187,7 +197,7 @@ export function installScrollPlace() {
     // The page's scroll and, caught on the way down, a row's.
     window.addEventListener('scroll', keep, { capture: true, passive: true })
     // The person took over: the wait ends where they are.
-    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const) window.addEventListener(type, stop, { capture: true, passive: true })
+    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const) window.addEventListener(type, tookOver, { capture: true, passive: true })
     window.addEventListener('pagehide', () => {
         try {
             sessionStorage.setItem(STORE_KEY, places.text())

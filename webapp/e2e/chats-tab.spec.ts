@@ -184,6 +184,25 @@ function modes(layout?: 'tv') {
         await onHome(page)
     })
 
+    test('asks for the PIN: Back to a scrolled Chats page returns to the place once the PIN is in', async ({ page, context }) => {
+        // A TV keeps its own place (tv/focus.ts).
+        test.skip(layout === 'tv')
+        await fakeCase(context, 'huge')
+        await setUp(page, 'pin', layout)
+        await typed(page, '/chats')
+        await enter(page, PIN)
+        await expect(chatLinks(page).first()).toBeVisible()
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeGreaterThan(1500)
+        await page.evaluate(() => window.scrollTo(0, 1500))
+        await page.waitForTimeout(150)
+        await page.locator('#main-nav a[href="/"]').click()
+        await onHome(page)
+        await page.goBack()
+        await gated(page)
+        await enter(page, PIN)
+        await expect.poll(() => page.evaluate(() => Math.round(window.scrollY)), { timeout: 8000 }).toBe(1500)
+    })
+
     test('asks for the PIN: a lock while unlocked asks again', async ({ page }) => {
         await setUp(page, 'pin', layout)
         await page.clock.install()

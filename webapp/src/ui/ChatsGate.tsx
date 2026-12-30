@@ -6,6 +6,7 @@ import { useNavigate } from '@solidjs/router'
 import { locked, picker } from '../accounts'
 import { addedMode, chatsGated } from '../store'
 import { chatsHidden, chatsWay, passChatsPin } from './chatsMode'
+import { holdPlace } from './scrollPlace'
 
 export function ChatsGate(props: { page: Component; choosing?: boolean }) {
     const navigate = useNavigate()
@@ -22,7 +23,9 @@ export function ChatsGate(props: { page: Component; choosing?: boolean }) {
     createEffect(() => {
         if (!ask()) return
         const abort = new AbortController()
-        onCleanup(() => abort.abort())
+        // A Back to here keeps the page's place until the PIN is in.
+        holdPlace(true)
+        onCleanup(() => (holdPlace(false), abort.abort()))
         const leave = () => !abort.signal.aborted && !untrack(locked) && navigate('/', { replace: true })
         passChatsPin(abort.signal).then((ok) => ok || leave(), leave)
     })
