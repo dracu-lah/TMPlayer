@@ -552,7 +552,7 @@ export function Player(props: {
         if (engine?.name !== 'native' || !probed) return
         const p = probed
         const at = video.currentTime
-        console.warn(`[player] Dolby Vision file played by the browser gave ${why}: repacking it from ${at.toFixed(1)}s`)
+        console.warn(`[player] Dolby Vision file played by the browser gave ${why}: repacking it from ${Math.round(at)}s`)
         rememberDolby({ nativeOff: true })
         await repackNative(p, at, `the browser showed no picture, ${why}`)
     }
