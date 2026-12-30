@@ -349,6 +349,16 @@ class ChatsTabDoorTest {
     }
 
     @Test
+    fun `a sleeping or locked computer locks Settings again`() = runComposeUiTest {
+        window()
+        for (event in listOf(com.tmplayer.desktop.os.PowerEvent.Sleep, com.tmplayer.desktop.os.PowerEvent.Lock)) {
+            shell.settingsUnlocked = true
+            com.tmplayer.desktop.os.lockWhenAway(event)
+            assertFalse("$event", shell.settingsUnlocked)
+        }
+    }
+
+    @Test
     fun `on a television Cancel leaves the remote on Chats`() = runComposeUiTest {
         BigScreen.override = com.tmplayer.desktop.DesktopLayout.Tv
         asked(ChatsTab.Pin)

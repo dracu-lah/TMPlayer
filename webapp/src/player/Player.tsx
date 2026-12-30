@@ -17,7 +17,7 @@ import { Chrome, variant } from './Chrome'
 import { OpeningLoader } from './loader'
 import { copyDetails, formatLine, type FormatFacts } from './formatline'
 import { readChapters, type Chapter } from './chapters'
-import { rememberDolby } from './dolbywatch'
+import { keepNativeOff } from './dolbywatch'
 import { inTvPackage } from '../tv/facts'
 import { decodesDolbyVision, dolbyNoteDue, readDolbyVision, type DolbyVision } from './dolbyvision'
 import { toastDurationMs } from '../ui/toastTiming'
@@ -218,7 +218,10 @@ export function Player(props: {
     }
 
     const playVideo = () => void video.play().catch(() => {})
+    /** Stops the wait for a repack's picture ([keepNativeOff]): another engine's picture says nothing of it. */
+    let unwatchRepack: (() => void) | undefined
     const unload = () => {
+        unwatchRepack?.()
         dropSubs()
         engine?.destroy()
         engine = null
@@ -522,6 +525,7 @@ export function Player(props: {
         const play = !video.paused
         console.warn('[player] repack failed, trying movi', err)
         dropSubs()
+        unwatchRepack?.()
         engine.destroy()
         engine = null
         const p = probed
@@ -553,12 +557,11 @@ export function Player(props: {
         const p = probed
         const at = video.currentTime
         console.warn(`[player] Dolby Vision file played by the browser gave ${why}: repacking it from ${Math.round(at)}s`)
-        rememberDolby({ nativeOff: true })
-        await repackNative(p, at, `the browser showed no picture, ${why}`)
+        await repackNative(p, at, `the browser showed no picture, ${why}`, () => (unwatchRepack = keepNativeOff(video)))
     }
 
     /** The native element is given up for the repack (or what comes after it) at `at`. */
-    const repackNative = async (p: Probe, at: number, why: string) => {
+    const repackNative = async (p: Probe, at: number, why: string, repacked?: () => void) => {
         if (!engine) return
         engine.destroy()
         engine = null
@@ -570,7 +573,9 @@ export function Player(props: {
                 throw new Unplayable({ kind: 'picture', codec: p.videoCodec })
             }
             setConverting(p.transcode)
+            const made = generation
             engine = await remux(p, at)
+            if (made === generation) repacked?.()
             setSwitchable(true)
             setDetails(`${p.container}. ${engine.detail} (${why})`)
             playVideo()

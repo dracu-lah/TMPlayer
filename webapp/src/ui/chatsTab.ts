@@ -44,6 +44,10 @@ export function keepChatsTab(value: string | undefined) {
         // Not kept: it holds for this page.
     }
 }
+/** With no account's PIN left there is nothing to ask for: the tab is shown again. A hidden one stays hidden. */
+export function dropAskWithoutPin(book: { profiles: { pin?: unknown }[] }) {
+    if (chatsTabOf(stored()) === 'pin' && !book.profiles.some((p) => p.pin)) keepChatsTab(undefined)
+}
 if (typeof window !== 'undefined')
     window.addEventListener('storage', (e) => {
         if (e.key === STORE_KEY || e.key === null) setStored(read())

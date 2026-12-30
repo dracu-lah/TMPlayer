@@ -24,7 +24,8 @@ import com.tmplayer.ui.theme.Tone
 
 /**
  * The shell's side of the Chats tab setting: reads it, ends the visit on a search, takes a Chats
- * page that may no longer be open off the screen and draws the pad a press waits on.
+ * page that may no longer be open off the screen and draws the pad a press waits on. Leaving the
+ * app, as a sleeping or locked computer does, ends the shell's Settings unlock here too.
  */
 @Composable
 internal fun ChatsTabWatch(state: ShellState) {
@@ -37,7 +38,10 @@ internal fun ChatsTabWatch(state: ShellState) {
     LaunchedEffect(state.paletteOpen) { if (state.paletteOpen) ChatsUnlock.lock() }
     LaunchedEffect(state.chatsTabRead, unlocked, state.destination, state.underlay) { state.leaveClosedChats() }
     DisposableEffect(state) {
-        val stop = SettingsUnlock.onAppLeft(state::dropChatsAsk)
+        val stop = SettingsUnlock.onAppLeft {
+            state.dropChatsAsk()
+            state.settingsUnlocked = false
+        }
         onDispose {
             stop()
             state.dropChatsAsk()

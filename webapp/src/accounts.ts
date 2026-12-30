@@ -6,7 +6,7 @@
 // caches) can outlive it. The rules are ui/accountBook.ts; what the buttons do is accountFlows.ts.
 import { createSignal, untrack } from 'solid-js'
 import * as B from './ui/accountBook'
-import { lockChats } from './ui/chatsTab'
+import { dropAskWithoutPin, lockChats } from './ui/chatsTab'
 
 const BOOK_KEY = 'tmplayer-accounts'
 /** sessionStorage: the profile this tab chose (or switched to). */
@@ -107,6 +107,8 @@ export function saveBook(next: B.Book) {
     try {
         localStorage.setItem(BOOK_KEY, B.writeBook(next))
     } catch {}
+    // Every way the last PIN goes is written here: removed, or its account signed out or removed.
+    dropAskWithoutPin(next)
 }
 /** The book as stored now (another tab may have changed it). */
 export function freshBook(): B.Book {

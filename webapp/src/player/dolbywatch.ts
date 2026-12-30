@@ -69,6 +69,23 @@ export function watchPicture(video: HTMLVideoElement, on: { none: (why: string, 
     return stop
 }
 
+/**
+ * A file the browser played without a picture is being repacked: the browser is remembered for it
+ * only once the repack shows one, so a broken file does not change how later ones play.
+ */
+export function keepNativeOff(video: HTMLVideoElement, s: Store | null = store(), ua = agent(), every?: number): Watch {
+    return watchPicture(
+        video,
+        {
+            picture: () => rememberDolby({ nativeOff: true }, s, ua),
+            // A size and no frames from the repack too: this browser does not count them.
+            none: (_, width) => void (width && rememberDolby({ blind: true }, s, ua)),
+        },
+        dolbyMemory(s, ua).blind,
+        every,
+    )
+}
+
 const KEY = 'tmplayer-dolby'
 
 export interface Memory {

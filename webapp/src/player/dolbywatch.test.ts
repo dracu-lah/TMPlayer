@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dolbyMemory, rememberDolby, watchPicture } from './dolbywatch.ts'
+import { readFileSync } from 'node:fs'
+import { dolbyMemory, keepNativeOff, rememberDolby, watchPicture } from './dolbywatch.ts'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -58,4 +59,21 @@ test('the memory is for one browser, and garbage in it is nothing', () => {
     const broken = { getItem: () => assert.fail('no'), setItem: () => assert.fail('no') }
     assert.deepEqual(dolbyMemory(broken, 'one'), {})
     rememberDolby({ off: true }, broken, 'one')
+})
+
+test('the browser\'s own player is given up only once the repack shows a picture', async () => {
+    const after = async (v: HTMLVideoElement) => {
+        const kept = new Map<string, string>()
+        const s = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, x: string) => void kept.set(k, x) }
+        const stop = keepNativeOff(v, s, 'one', 5)
+        assert.equal(dolbyMemory(s, 'one').nativeOff, undefined)
+        await sleep(80)
+        stop()
+        return dolbyMemory(s, 'one').nativeOff === true
+    }
+    assert.equal(await after(video(0, 0)), false)
+    assert.equal(await after(video(1920, 30)), true)
+    const player = readFileSync(new URL('./Player.tsx', import.meta.url), 'utf8')
+    assert.doesNotMatch(player, /rememberDolby\(\{ nativeOff/)
+    assert.match(player, /keepNativeOff\(video\)/)
 })
