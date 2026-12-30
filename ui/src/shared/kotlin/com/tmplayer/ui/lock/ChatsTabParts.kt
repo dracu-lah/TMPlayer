@@ -1,5 +1,6 @@
 package com.tmplayer.ui.lock
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.selectableGroup
@@ -10,6 +11,7 @@ import androidx.compose.ui.focus.focusRequester
 import com.tmplayer.data.ChatsTab
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.components.ChoiceRow
+import com.tmplayer.ui.theme.Space
 
 /** The "Chats tab" words, the same for the phone, the television and the desktop. */
 object ChatsTabWords {
@@ -38,7 +40,9 @@ object ChatsTabWords {
  */
 @Composable
 fun ChatsTabRow(chosen: ChatsTab, onPick: (ChatsTab) -> Unit, modifier: Modifier = Modifier, chosenFocus: FocusRequester? = null) {
-    Column(modifier.fillMaxWidth().selectableGroup()) {
+    // The lines under the names wrap to two or three on a phone, filling a row to its edges: without
+    // a gap the next name sat on the text above it.
+    Column(modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(Space.X2)) {
         ChatsTab.entries.forEach { tab ->
             val on = tab == chosen
             ChoiceRow(
