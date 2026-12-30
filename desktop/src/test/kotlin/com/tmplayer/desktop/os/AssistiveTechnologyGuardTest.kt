@@ -1,10 +1,13 @@
 package com.tmplayer.desktop.os
 
 import java.io.File
+import java.net.URLClassLoader
 import java.nio.file.Files
+import javax.accessibility.AccessibilityProvider
 import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 
 /** A screen reader bridge this runtime lacks must not stop the toolkit starting (Sentry 4M). */
@@ -95,5 +98,26 @@ class AssistiveTechnologyGuardTest {
     @Test
     fun `the real defaults run without throwing on this machine`() {
         AssistiveTechnologyGuard.apply()
+    }
+
+    @Test
+    fun `a bridge is found by its provider's name, which is no class`() {
+        val dir = Files.createTempDirectory("a11y").toFile()
+        try {
+            File(dir, "META-INF/services").apply { mkdirs() }
+                .resolve(AccessibilityProvider::class.java.name).writeText(NamedBridge::class.java.name)
+            URLClassLoader(arrayOf(dir.toURI().toURL()), javaClass.classLoader).use { loader ->
+                AssistiveTechnologyGuard.find("no.such.Bridge", loader)
+                assertThrows(ClassNotFoundException::class.java) { AssistiveTechnologyGuard.find("other.Bridge", loader) }
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+        AssistiveTechnologyGuard.find(javaClass.name, javaClass.classLoader)
+    }
+
+    class NamedBridge : AccessibilityProvider() {
+        override fun getName() = "no.such.Bridge"
+        override fun activate() = Unit
     }
 }

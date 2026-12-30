@@ -56,7 +56,7 @@ object SelfTest {
         if (OsInfo.isWindows) step("msvc runtime") { WindowsRuntime.preload() }
         if (OsInfo.isMac) step("openssl") { MacOpenSsl.preload() }
         if (OsInfo.isWindows) step("access bridge") {
-            Class.forName(AssistiveTechnologyGuard.WINDOWS_BRIDGE, false, ClassLoader.getSystemClassLoader())
+            AssistiveTechnologyGuard.find(AssistiveTechnologyGuard.WINDOWS_BRIDGE)
             AssistiveTechnologyGuard.loadBridgeLibrary()
             "in the runtime"
         }
