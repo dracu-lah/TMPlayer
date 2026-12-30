@@ -296,6 +296,8 @@ fun playerTitle(video: Video, showName: String?, renamed: String?, matchTitle: S
 fun posterAsk(video: Video): PosterAsk? {
     val item = toItem(video)
     val query = item.metaQuery ?: return null
+    // A caption standing in for the name, with no year and no length to back it: not asked.
+    if (query.fallbackOnly && query.year == null && !query.usesDuration) return null
     return plain(
         "title" to query.title,
         "year" to query.year,
@@ -306,6 +308,7 @@ fun posterAsk(video: Video): PosterAsk? {
         "anime" to query.anime,
         "languages" to query.languages.toTypedArray(),
         "hints" to query.hints.toTypedArray(),
+        "others" to query.others.map { plain<PosterOther>("title" to it.title, "year" to it.year) }.toTypedArray(),
         "episode" to SeriesShelf.episodeOf(item).takeIf { it.isEpisode && it.extra == null && it.title.isNotBlank() }?.let { name ->
             name.episode?.let { "S${(name.season ?: 1).toString().padStart(2, '0')}E${it.toString().padStart(2, '0')}" }
         },

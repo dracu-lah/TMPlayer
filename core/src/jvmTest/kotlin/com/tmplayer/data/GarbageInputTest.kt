@@ -951,6 +951,10 @@ class GarbageInputTest {
             survive("MediaName.languageHints", text) { MediaName.languageHints(text); com.tmplayer.online.ChatLanguageHints.note(1L, text) }
             survive("MediaName.pack", text) { MediaName.parse(text).let { it.pack; it.packSeason } }
             survive("MetaLinks.read", text) { com.tmplayer.online.MetaLinks.read(text, text, null) }
+            survive("OtherTitles", text) {
+                com.tmplayer.online.MetaQuery.of("01 - $text.mkv", "$text\n🎬 Título: $text")
+                com.tmplayer.online.MetaQuery.of("$text.mkv", text)
+            }
             survive("MetaQuery.of link", text) {
                 com.tmplayer.online.MetaQuery.of(text, "imdb.com/title/tt0111161 $text")
                 com.tmplayer.online.MetaQuery.of("x.mkv", "tt$text themoviedb.org/tv/$text")

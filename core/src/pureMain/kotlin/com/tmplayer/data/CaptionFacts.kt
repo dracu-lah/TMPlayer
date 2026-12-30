@@ -10,6 +10,8 @@ internal object CaptionFacts {
     class Read(
         /** The line, or a title label's value, that names the video. Null where no line does. */
         val titleLine: String?,
+        /** Whether [titleLine] is what a title label gave. */
+        val labelled: Boolean,
         /** The year a year label gives. */
         val year: Int?,
         /** The other lines, for a season, an episode or a year of their own. */
@@ -18,7 +20,7 @@ internal object CaptionFacts {
 
     const val LINES = 8
 
-    private val TITLE_KEYS = NameWords.words("key.title").keys + setOf("file name", "filename", "name", "title", "movie name", "video name")
+    private val TITLE_KEYS = NameWords.words("key.title").keys + setOf("file name", "filename", "name", "title", "movie name", "video name", "titulo", "título original", "titulo original", "original title")
     private val YEAR_KEYS = NameWords.words("key.year").keys + setOf("year", "release year")
 
     /** Labels of facts about the file, which a detail page shows from the file itself. */
@@ -44,7 +46,8 @@ internal object CaptionFacts {
             while (start < line.length && !line[start].isLetterOrDigit() && !line[start].isSurrogate() && line[start] !in "[(#@") start++
             val colon = line.indexOf(':', start)
             if (colon - start in 1..MAX_KEY) {
-                val key = line.substring(start, colon).trim().lowercase()
+                // "🎬 Título:": the sign in front is no part of the label.
+                val key = line.substring(start, colon).trimStart { !it.isLetter() }.trim().lowercase()
                 val value = line.substring(colon + 1).trim()
                 if (key in TITLE_KEYS) {
                     if (labelled == null && value.isNotEmpty()) labelled = value
@@ -64,8 +67,8 @@ internal object CaptionFacts {
         val title = labelled
         if (title != null) {
             plain?.let { rest.add(0, it) }
-            return Read(title, year, rest)
+            return Read(title, true, year, rest)
         }
-        return Read(plain, year, rest)
+        return Read(plain, false, year, rest)
     }
 }

@@ -80,6 +80,19 @@ data class MetaQuery(
      * [cacheKey]: it is the same video, only another way to find it.
      */
     val altTitle: String? = null,
+    /**
+     * What else the same video is asked by, in order, when [title] finds nothing: the caption's
+     * title, then the file name without a collection's number ([OtherTitles]). Each is a question of
+     * its own ([otherQueries]), with its own kept answer, so none of them is part of [cacheKey].
+     */
+    val others: List<OtherTitle> = emptyList(),
+    /**
+     * A question from [others], or a caption's title standing in for a name that says nothing: one
+     * search of TMDB's films in the viewer's language, and nothing else.
+     */
+    val fallbackOnly: Boolean = false,
+    /** The video's length for [others] alone, so [title] is asked and kept as it was ([withLength]). */
+    val lengthSec: Int = 0,
 ) {
     internal data class ResolveContext(
         val fileName: String,
@@ -136,6 +149,29 @@ data class MetaQuery(
     /** True when an episode's own name and words are wanted, not only the show's. */
     val wantsEpisode: Boolean get() = kind == MetaKind.Show && episode != null
 
+    /** [others] as the questions they are. */
+    fun otherQueries(): List<MetaQuery> = others.map {
+        MetaQuery(
+            title = it.title,
+            year = it.year,
+            kind = MetaKind.Film,
+            languages = languages,
+            hints = hints,
+            durationSec = maxOf(durationSec, lengthSec),
+            fallbackOnly = true,
+        )
+    }
+
+    /**
+     * This question knowing the video is [seconds] long, which only its other names use: one with no
+     * year is asked, and taken, where the length fits the provider's runtime and not otherwise.
+     */
+    fun withLength(seconds: Int): MetaQuery = when {
+        fallbackOnly -> copy(durationSec = seconds).carrying()
+        others.isNotEmpty() -> copy(lengthSec = seconds).carrying()
+        else -> this
+    }
+
     /** The same question for the show alone, which is all a tile needs. */
     fun showOnly(): MetaQuery = copy(season = null, episode = null).carrying()
 
@@ -175,6 +211,7 @@ data class MetaQuery(
         hints.takeIf { it.isNotEmpty() }?.sorted()?.joinToString("-", prefix = "hint:"),
         guests.takeIf { it.isNotEmpty() }?.map { MetaMatch.squash(it) }?.sorted()?.joinToString("-", prefix = "guests:"),
         if (usesDuration) "dur:${(durationSec + 30) / 60}" else null,
+        if (fallbackOnly) "alt" else null,
         POSTER_RULE,
     ).joinToString("|")
 
@@ -207,6 +244,8 @@ data class MetaQuery(
 
         /** Ten words and no year: a sentence somebody wrote under a video, not a title. */
         private const val SENTENCE_WORDS = 10
+
+        private fun OtherTitle.askable(): Boolean = meaningful(title, year)
 
         private fun looksLikeAnId(word: String) = MediaText.looksLikeAnId(word)
 
@@ -249,8 +288,29 @@ data class MetaQuery(
             val read = if (forced == null) MetaLinks.read(fileName, caption) else MetaLinks.Found()
             // A film's link on a file that names an episode is somebody else's title: not taken.
             val link = if (read.tmdbId != null && !read.show && parsed.isSeries) MetaLinks.Found() else read
-            val title = parsed.title.trim()
-            if (forced == null && !link.any && !meaningful(title, parsed.year, parsed.isSeries)) return null
+            var title = parsed.title.trim()
+            var year = parsed.year
+            var others = emptyList<OtherTitle>()
+            var fallbackOnly = false
+            if (forced == null && !link.any) {
+                // Only a film is asked a second way: a show's title and numbering stay as they are.
+                val film = !parsed.isSeries && parsed.extra == null
+                val fromCaption = if (film) OtherTitles.ofCaption(caption)?.takeIf { it.askable() } else null
+                val fromName = if (film) OtherTitles.withoutNumber(name)?.takeIf { it.askable() } else null
+                others = listOfNotNull(fromCaption, fromName).distinctBy { MetaMatch.normalise(it.title) to it.year }
+                // A camera's or a counter's name says nothing where the caption names the video.
+                val usable = meaningful(title, year, parsed.isSeries) &&
+                    !(fromCaption != null && MediaText.isGenericName(name))
+                if (!usable) {
+                    val first = others.firstOrNull() ?: return null
+                    title = first.title
+                    year = first.year
+                    others = others.drop(1)
+                    fallbackOnly = true
+                } else {
+                    others = others.filterNot { MetaMatch.normalise(it.title) == MetaMatch.normalise(title) && it.year == year }
+                }
+            }
             val anime = parsed.season == null && parsed.episode != null &&
                 (FANSUB_GROUP.containsMatchIn(name) || DASH_EPISODE.containsMatchIn(name)) && !SXXEXX.containsMatchIn(MediaText.separated(name))
             val resolvedSeason = parsed.season
@@ -258,7 +318,7 @@ data class MetaQuery(
                 ?: if (parsed.episode != null) 1 else null
             return MetaQuery(
                 title = title,
-                year = parsed.year,
+                year = year,
                 season = resolvedSeason,
                 episode = parsed.episode,
                 anime = anime,
@@ -271,7 +331,9 @@ data class MetaQuery(
                 fromLink = forced == null && link.any,
                 guests = if (parsed.episode != null) MediaName.guests(name) else emptyList(),
                 seasonExplicit = parsed.season != null || (inferredSeason != null && inferredSeason > 0),
-                altTitle = parsed.altTitle,
+                altTitle = parsed.altTitle.takeUnless { fallbackOnly },
+                others = others,
+                fallbackOnly = fallbackOnly,
             ).apply {
                 resolveContext = ResolveContext(fileName = fileName, caption = caption.orEmpty())
             }
