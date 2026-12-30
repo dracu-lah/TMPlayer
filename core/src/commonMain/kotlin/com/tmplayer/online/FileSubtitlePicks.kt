@@ -25,6 +25,10 @@ import java.security.MessageDigest
  *
  * Every instance of one state file, and [wipe], share one lock and one count of wipes, so a live
  * instance drops what it holds after a wipe, and a write asked for before it ([mark]) is refused.
+ *
+ * A download keeps its video's subtitle here too ([rememberDownload], [settle]): such a pick is held
+ * by the download, is not pushed out by newer ones, and one the download made itself goes with it
+ * ([release]). Which downloads are dealt with is kept in the same file ([since], [settled]).
  */
 class FileSubtitlePicks(
     private val file: File,
@@ -40,7 +44,7 @@ class FileSubtitlePicks(
      * What is remembered for a video: the file's [name] as shown (as posted, for a [chat] file), and
      * its [kept] copy. A device file always has its copy; a chat file without one is fetched again.
      */
-    class Pick(val name: String, val kept: File?, val at: Long, val chat: ChatFile? = null)
+    class Pick(val name: String, val kept: File?, val at: Long, val chat: ChatFile? = null, val auto: Boolean = false)
 
     /** When a pick was asked for and by which profile, for a write that lands later. */
     class Mark internal constructor(internal val wipes: Long, internal val owner: String)
@@ -53,10 +57,17 @@ class FileSubtitlePicks(
         val chat: ChatFile? = null,
         /** Null only for a device file kept before picks had an owner. */
         val owner: String? = "",
+        /** Kept for a download, never picked by the viewer. */
+        val auto: Boolean = false,
+        /** The downloads ("chat:message") that keep it. */
+        var holders: Set<String> = emptySet(),
     )
 
     private var entries: LinkedHashMap<Pair<String?, String>, Entry>? = null
     private var loadedAt = 0L
+    private var loadedWrites = 0L
+    private var firstSeen = 0L
+    private var done = LinkedHashSet<String>()
     private val path = file.absolutePath
 
     fun mark(): Mark = synchronized(lock) { Mark(wipesOf(path), owner()) }
@@ -79,7 +90,7 @@ class FileSubtitlePicks(
             all.remove(id)
             entry.at = now()
             all[id] = entry
-            return Pick(entry.name, kept, entry.at, entry.chat)
+            return Pick(entry.name, kept, entry.at, entry.chat, entry.auto)
         }
         null
     }
@@ -107,16 +118,112 @@ class FileSubtitlePicks(
         true
     } == true
 
-    private fun put(keys: List<String>, name: String, kept: String?, chat: ChatFile?, mine: String) {
+    private fun put(keys: List<String>, name: String, kept: String?, chat: ChatFile?, mine: String, auto: Boolean = false, holder: String? = null) {
         val all = load()
         for (key in keys) {
             if (key.isBlank() || key.length > MAX_KEY) continue
-            all.remove(null to key)
-            all.remove(mine to key)
-            all[mine to key] = Entry(key, now(), name, kept, chat, mine)
-            while (all.size > maxEntries) all.remove(all.keys.firstOrNull() ?: break)
+            val before = listOfNotNull(all.remove(null to key), all.remove(mine to key))
+            // A new pick for a downloaded video is the one its download keeps from now on.
+            val held = before.flatMapTo(HashSet()) { it.holders }.also { set -> holder?.let(set::add) }
+            all[mine to key] = Entry(key, now(), name, kept, chat, mine, auto, held)
         }
+        trim(all)
         save(all)
+    }
+
+    /** The oldest picks go past [maxEntries]; what a download holds is counted apart, up to [MAX_HELD]. */
+    private fun trim(all: LinkedHashMap<Pair<String?, String>, Entry>) {
+        var loose = all.values.count { it.holders.isEmpty() }
+        var held = all.size - loose
+        if (loose <= maxEntries && held <= MAX_HELD) return
+        val each = all.values.iterator()
+        while (each.hasNext()) {
+            if (each.next().holders.isEmpty()) {
+                if (loose > maxEntries) {
+                    each.remove()
+                    loose--
+                }
+            } else if (held > MAX_HELD) {
+                each.remove()
+                held--
+            }
+        }
+    }
+
+    /** When this device first kept downloads' subtitles: an older download was never owed one. */
+    fun since(mark: Mark = mark()): Long = unlessWiped(mark) {
+        val all = load()
+        if (firstSeen == 0L) {
+            firstSeen = now()
+            save(all)
+        }
+        firstSeen
+    } ?: Long.MAX_VALUE
+
+    /** The downloads of the profile of [mark] whose subtitle is dealt with. */
+    fun settled(mark: Mark = mark()): Set<String> = synchronized(lock) {
+        val _ = load()
+        val prefix = mark.owner + "|"
+        done.filter { it.startsWith(prefix) }.mapTo(HashSet()) { it.removePrefix(prefix) }
+    }
+
+    /**
+     * The download [id] is dealt with: whatever is remembered under [keys] is held by it, and no
+     * subtitle is looked for again.
+     */
+    fun settle(id: String, keys: List<String>, mark: Mark = mark()) {
+        val _ = unlessWiped(mark) {
+            val all = load()
+            for (key in keys) {
+                val entry = all[mark.owner to key] ?: all[null to key] ?: continue
+                entry.holders = entry.holders + id
+            }
+            done.add(mark.owner + "|" + id)
+            save(all)
+        }
+    }
+
+    /**
+     * Keeps [text], the chat file [name], with the download [id] under [keys]. A pick of the
+     * viewer's own under a key stands. False when no copy could be written, to be tried again.
+     */
+    fun rememberDownload(id: String, keys: List<String>, name: String, chat: ChatFile, extension: String, text: String, mark: Mark = mark()): Boolean =
+        unlessWiped(mark) {
+            val shown = name.trim().takeLast(MAX_NAME)
+            if (shown.isEmpty() || chat.chatId == 0L || chat.messageId == 0L) return@unlessWiped false
+            val copy = keep(text.toByteArray(), extension) ?: return@unlessWiped false
+            val all = load()
+            val free = keys.filter { key -> (all[mark.owner to key] ?: all[null to key])?.auto != false }
+            done.add(mark.owner + "|" + id)
+            put(free, shown, copy, chat, mark.owner, auto = true, holder = id)
+            true
+        } == true
+
+    /**
+     * The downloads of the profile of [mark] that are still there are [present]: the others let go
+     * of their subtitles, and one only a download wanted is deleted with its copy.
+     */
+    fun release(present: Set<String>, mark: Mark = mark()) {
+        val _ = unlessWiped(mark) {
+            val all = load()
+            var changed = false
+            val each = all.values.iterator()
+            while (each.hasNext()) {
+                val entry = each.next()
+                if (entry.owner != null && entry.owner != mark.owner) continue
+                val still = entry.holders.filterTo(HashSet()) { it in present }
+                if (still.size == entry.holders.size) continue
+                changed = true
+                entry.holders = still
+                if (still.isEmpty() && entry.auto) each.remove()
+            }
+            val prefix = mark.owner + "|"
+            if (done.removeAll { it.startsWith(prefix) && it.removePrefix(prefix) !in present }) changed = true
+            if (changed) {
+                trim(all)
+                save(all)
+            }
+        }
     }
 
     /** Forgets whatever the open profile has remembered for [keys]. */
@@ -136,6 +243,7 @@ class FileSubtitlePicks(
         val all = load()
         loadedAt = wiped(path)
         all.values.removeAll { it.owner == gone }
+        done.removeAll { it.startsWith("$gone|") }
         save(all)
     }
 
@@ -143,6 +251,8 @@ class FileSubtitlePicks(
     fun clear(): Unit = synchronized(lock) {
         loadedAt = wiped(path)
         entries = LinkedHashMap()
+        done = LinkedHashSet()
+        firstSeen = 0L
         val _ = runCatching { file.delete() }
         val _ = runCatching { File("$path.tmp").delete() }
         val _ = runCatching { keptDir.deleteRecursively() }
@@ -154,8 +264,12 @@ class FileSubtitlePicks(
     /** A copy of [source] in [keptDir] named by its content; null when it cannot be kept. */
     private fun keep(source: File): String? = runCatching {
         if (!source.isFile || source.length() !in 1..MAX_FILE_BYTES) return@runCatching null
-        val bytes = source.readBytes()
-        val extension = source.extension.lowercase().takeIf { it in EXTENSIONS } ?: "srt"
+        keep(source.readBytes(), source.extension)
+    }.getOrNull()
+
+    private fun keep(bytes: ByteArray, type: String): String? = runCatching {
+        if (bytes.size.toLong() !in 1..MAX_FILE_BYTES) return@runCatching null
+        val extension = type.lowercase().takeIf { it in EXTENSIONS } ?: "srt"
         val name = sha(bytes).take(24) + "." + extension
         keptDir.mkdirs()
         val target = File(keptDir, name)
@@ -172,13 +286,24 @@ class FileSubtitlePicks(
 
     private fun load(): LinkedHashMap<Pair<String?, String>, Entry> {
         val wipes = wipesOf(path)
-        entries?.let { if (loadedAt == wipes) return it }
+        val writes = writeCounts[path] ?: 0L
+        entries?.let { if (loadedAt == wipes && loadedWrites == writes) return it }
         loadedAt = wipes
+        loadedWrites = writes
+        done = LinkedHashSet()
+        firstSeen = 0L
         val read = LinkedHashMap<Pair<String?, String>, Entry>()
         val _ = runCatching {
             if (file.isFile && file.length() <= MAX_STATE_BYTES) {
-                val array = JSONObject(file.readText()).optJSONArray("picks") ?: JSONArray()
-                for (i in 0 until minOf(array.length(), maxEntries * 2)) {
+                val state = JSONObject(file.readText())
+                firstSeen = state.optLong("since")
+                state.optJSONArray("done")?.let { list ->
+                    for (i in 0 until minOf(list.length(), MAX_DONE)) {
+                        list.optString(i).takeIf { it.isNotEmpty() && it.length <= MAX_KEY }?.let { done.add(it) }
+                    }
+                }
+                val array = state.optJSONArray("picks") ?: JSONArray()
+                for (i in 0 until minOf(array.length(), maxEntries * 2 + MAX_HELD)) {
                     val o = array.optJSONObject(i) ?: continue
                     val key = o.optString("key").takeIf { it.isNotBlank() && it.length <= MAX_KEY } ?: continue
                     val kept = o.optString("kept").takeIf { it.isNotBlank() && '/' !in it && '\\' !in it && ".." !in it }
@@ -188,11 +313,14 @@ class FileSubtitlePicks(
                     if (kept == null && chat == null) continue
                     val name = o.optString("name").take(MAX_NAME).ifBlank { kept ?: continue }
                     val by = if (o.has("owner") || chat != null) o.optString("owner") else null
-                    read[by to key] = Entry(key, o.optLong("at"), name, kept, chat, by)
+                    val holders = o.optJSONArray("holders")?.let { list ->
+                        (0 until minOf(list.length(), MAX_HOLDERS)).map { list.optString(it) }.filterTo(HashSet()) { it.isNotEmpty() }
+                    }.orEmpty()
+                    read[by to key] = Entry(key, o.optLong("at"), name, kept, chat, by, o.optBoolean("auto"), holders)
                 }
             }
         }
-        while (read.size > maxEntries) read.remove(read.keys.firstOrNull() ?: break)
+        trim(read)
         entries = read
         return read
     }
@@ -204,18 +332,26 @@ class FileSubtitlePicks(
             entry.kept?.let { o.put("kept", it) }
             entry.chat?.let { o.put("chat", it.chatId).put("message", it.messageId) }
             entry.owner?.let { o.put("owner", it) }
+            if (entry.auto) o.put("auto", true)
+            if (entry.holders.isNotEmpty()) o.put("holders", JSONArray().also { list -> entry.holders.forEach { list.put(it) } })
             array.put(o)
         }
         // A state file not written (a full disk) only means the file is picked again (HX10).
         runCatching {
             file.absoluteFile.parentFile?.mkdirs()
             val temp = File(file.absolutePath + ".tmp")
-            temp.writeText(JSONObject().put("v", 1).put("picks", array).toString())
+            val state = JSONObject().put("v", 1).put("picks", array)
+            if (firstSeen != 0L) state.put("since", firstSeen)
+            if (done.isNotEmpty()) state.put("done", JSONArray().also { list -> done.toList().takeLast(MAX_DONE).forEach { list.put(it) } })
+            temp.writeText(state.toString())
             if (!temp.renameTo(file)) {
                 file.delete()
                 temp.renameTo(file)
             }
         }.onFailure { com.tmplayer.platform.Logger.w("FileSubtitlePicks", "picks not saved: ${it.message}") }
+        // Another instance of this state file reads it again; this one is up to date.
+        loadedWrites = (writeCounts[path] ?: 0L) + 1
+        writeCounts[path] = loadedWrites
         // Copies nothing points to any more go.
         val _ = runCatching {
             val used = all.values.mapNotNullTo(HashSet()) { it.kept }
@@ -238,6 +374,7 @@ class FileSubtitlePicks(
         /** One lock and one count of wipes per state file, for every instance of it. */
         private val lock = Any()
         private val wipeCounts = HashMap<String, Long>()
+        private val writeCounts = HashMap<String, Long>()
 
         private fun wipesOf(path: String): Long = wipeCounts[path] ?: 0L
 
@@ -245,7 +382,10 @@ class FileSubtitlePicks(
 
         const val MAX_ENTRIES = 200
         const val MAX_FILE_BYTES = 4L * 1024 * 1024
-        private const val MAX_STATE_BYTES = 1L * 1024 * 1024
+        private const val MAX_STATE_BYTES = 2L * 1024 * 1024
+        private const val MAX_HELD = 1000
+        private const val MAX_HOLDERS = 64
+        private const val MAX_DONE = 4000
         private const val MAX_KEY = SubtitlePickKeys.MAX_KEY
         private const val MAX_NAME = 160
         // `sub` is MicroDVD only (VobSub pictures are refused before they get here), kept by its own name.
