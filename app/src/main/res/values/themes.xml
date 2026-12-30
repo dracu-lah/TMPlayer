@@ -2,6 +2,14 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- A window background in the theme's own colour, so nothing flashes before Compose draws -->
     <style name="Theme.TMPlayer" parent="android:Theme.Material.NoActionBar">
+        <!--
+          No recolouring by the phone. Some makers' dark mode repaints apps on its own, words and
+          fills apart, so a button can lose its label. forceDarkAllowed is a View attribute too, so
+          each view group built on this theme carries it (Compose only sets it on its own root).
+          isLightTheme is what Android 16's expanded dark theme reads. Every theme below repeats both.
+        -->
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+        <item name="android:isLightTheme" tools:targetApi="q">false</item>
         <item name="android:windowBackground">@color/window_background</item>
         <item name="android:colorBackground">@color/window_background</item>
     </style>
@@ -14,6 +22,8 @@
       way the platform's own splash does. After it the activity runs on Theme.TMPlayer.
     -->
     <style name="Theme.TMPlayer.Starting" parent="Theme.SplashScreen">
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+        <item name="android:isLightTheme" tools:targetApi="q">false</item>
         <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
         <item name="postSplashScreenTheme">@style/Theme.TMPlayer</item>
@@ -34,6 +44,8 @@
       window that knows nothing about a cutout.
     -->
     <style name="Theme.TMPlayer.Player" parent="android:Theme.Material.NoActionBar">
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+        <item name="android:isLightTheme" tools:targetApi="q">false</item>
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="o_mr1">shortEdges</item>
     </style>

@@ -186,7 +186,9 @@ html[data-form="tv"] {
     --line-hc: #6a7479;
     --field-line-hc: #4d575c;
     --shadow: 0 6px 20px rgba(0, 0, 0, .14);
+    /* Chosen light stays light: "only" keeps a browser's own dark mode from repainting it. The plain line is for engines without "only". */
     color-scheme: light;
+    color-scheme: only light;
   }
 }
 :root[data-theme="light"] {
@@ -220,6 +222,7 @@ html[data-form="tv"] {
   --field-line-hc: #4d575c;
   --shadow: 0 6px 20px rgba(0, 0, 0, .14);
   color-scheme: light;
+  color-scheme: only light;
 }
 /* TmSchemes.Black: Dark with the ground at true black and the surfaces stepped up from it. */
 :root[data-theme="black"] {

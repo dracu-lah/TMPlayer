@@ -4,12 +4,15 @@
   its shapes, so the preview carries no text to translate and nothing of anybody's.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:forceDarkAllowed="false"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_card"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="10dp">
+    android:padding="10dp"
+    tools:targetApi="q">
 
     <ImageView
         android:layout_width="64dp"

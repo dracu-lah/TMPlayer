@@ -130,7 +130,9 @@
 
 :root,
 :root[data-theme="light"] {
+  /* Chosen light stays light: "only" keeps a browser's own dark mode from repainting it. The plain line is for engines without "only". */
   color-scheme: light;
+  color-scheme: only light;
 
   --primary: #00677f;
   --on-primary: #ffffff;
