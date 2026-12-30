@@ -13,7 +13,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBar
@@ -46,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.withFrameNanos
@@ -529,6 +529,9 @@ internal fun swipeSection(page: Int, chats: BrowseSection): BrowseSection =
 internal fun chatsPageOf(lastChats: String): BrowseSection =
     BrowseSection.decode(lastChats)?.takeIf { it.isChats } ?: BrowseSection.of(BrowseTab.Chats)
 
+/** The pager between pages. */
+private const val MOVING = -1
+
 /**
  * Home and Chats side by side: a swipe from Home towards the end goes to Chats, and back the other
  * way. Settings is not a page of it: it opens from the picture's popover as a screen of its own,
@@ -552,16 +555,27 @@ internal fun HomeChatsPager(
 ) {
     val reduced = rememberReducedMotion() || Motion.reduced
     val shownMotion = com.tmplayer.ui.theme.rememberMotion()
-    val pager = rememberPagerState(initialPage = swipePage(tab) ?: HOME_PAGE) { if (chatsOpen) SWIPE_PAGE_COUNT else 1 }
+    // Not saved: the tab says which page. A kept page came back after Downloads with the bar already
+    // on another tab, and the Chats page, taken for the one on screen, held the pager there.
+    val pages by rememberUpdatedState(if (chatsOpen) SWIPE_PAGE_COUNT else 1)
+    val pager = remember { PagerState(currentPage = swipePage(tab) ?: HOME_PAGE) { pages } }
     DisposableEffect(pager) {
         onState(pager)
         onDispose { onState(null) }
     }
     val target = swipePage(tab)
+    // True while the pager is on its way where the tab says, or the tab is not one of its pages.
+    var turning by remember { mutableStateOf(false) }
     LaunchedEffect(target) {
-        if (target == null || target == pager.currentPage && pager.currentPageOffsetFraction == 0f) return@LaunchedEffect
-        // The page and the bar's pill go on one spring ([Motion.highlight]).
-        if (reduced || shownMotion != com.tmplayer.data.Effects.Full) pager.scrollToPage(target) else pager.animateScrollToPage(target, animationSpec = Motion.highlight(shownMotion))
+        turning = target == null || target != pager.currentPage || pager.currentPageOffsetFraction != 0f
+        if (target == null || !turning) return@LaunchedEffect
+        try {
+            // The page and the bar's pill go on one spring ([Motion.highlight]).
+            if (reduced || shownMotion != com.tmplayer.data.Effects.Full) pager.scrollToPage(target) else pager.animateScrollToPage(target, animationSpec = Motion.highlight(shownMotion))
+        } finally {
+            // A finger taking the pager ends the turn; another tab starting the next one does not.
+            if (isActive) turning = false
+        }
     }
     // The page beside the one on screen is composed once the way in has ended, a frame later when
     // there is none: coming back from Settings or a chat the browser is built again, and building
@@ -577,8 +591,11 @@ internal fun HomeChatsPager(
     val currentChats by rememberUpdatedState(chats)
     val settle by rememberUpdatedState(onSettle)
     LaunchedEffect(pager) {
-        // Not the page it starts on, which is the tab already.
-        snapshotFlow { pager.settledPage }.drop(1).collect { settled -> settle(swipeSection(settled, currentChats)) }
+        // Where it comes to rest, not the page it starts on, which is the tab already. A turn cut
+        // short by the next tab rests nowhere: read then, it put the bar back on the page left.
+        snapshotFlow { if (turning || pager.isScrollInProgress) MOVING else pager.currentPage }
+            .drop(1)
+            .collect { page -> if (page != MOVING) settle(swipeSection(page, currentChats)) }
     }
     HorizontalPager(
         state = pager,
@@ -588,7 +605,8 @@ internal fun HomeChatsPager(
     ) { index ->
         // Only the page on screen may scroll something into view: the Chats page beside Home
         // bringing its chosen chip into view would turn the pager to it on launch.
-        val onScreen by remember(index) { derivedStateOf { pager.settledPage == index } }
+        // Nor a page being scrolled away from: it would pull the pager back.
+        val onScreen by remember(index) { derivedStateOf { pager.settledPage == index && pager.targetPage == index } }
         CompositionLocalProvider(LocalPageOnScreen provides onScreen) {
             page(swipeSection(index, chats))
         }
