@@ -133,6 +133,9 @@ fun main(args: Array<String>) {
         }
     }
     if (!SingleInstance.acquire(args.toList(), handedOver)) return
+    // On this thread and before any other is started: the window is named after whoever is first
+    // to make the toolkit, and the launcher matches that name (see WindowClass).
+    com.tmplayer.desktop.os.WindowClass.claim()
     // Windows only: the installer changes the jars' times (see ClassArchive).
     if (com.tmplayer.desktop.os.OsInfo.isWindows) {
         Thread({ com.tmplayer.desktop.os.ClassArchive.fixJarTimes() }, "jar-times").start()
@@ -455,6 +458,7 @@ fun main(args: Array<String>) {
                     // The second frame: the first one is on the screen by then.
                     repeat(2) { withFrameNanos { } }
                     reveal.show()
+                    com.tmplayer.desktop.os.WindowClass.log()
                 }
                 // Before the window is first shown, so one that opens maximized stops at the taskbar.
                 if (undecorated) UndecoratedFrame.holdToWorkArea(window)
