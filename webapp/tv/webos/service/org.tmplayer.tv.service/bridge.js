@@ -19,6 +19,8 @@ var url = require('url')
 var crypto = require('crypto')
 
 var MAX_ANSWER = 2 * 1024 * 1024
+// The same list and results as public/sw.js.
+var MEDIA_TYPE = /^(?:(?:video|audio)\/[a-z0-9._-]+|application\/(?:mp4|ogg|x-matroska))$/i
 var DEFAULTS = {
     maxAnswer: MAX_ANSWER,
     readTimeout: 30000, // a read the page never answers
@@ -39,7 +41,8 @@ function same(a, b) {
 }
 
 function safeMime(m) {
-    return typeof m === 'string' && /^[\w.+\-]+\/[\w.+\-]+(;\s*codecs="[\w.,+\- ]{0,200}")?$/.test(m) ? m : 'video/mp4'
+    if (typeof m !== 'string' || !m) return 'video/mp4'
+    return MEDIA_TYPE.test(m) ? m : 'application/octet-stream'
 }
 
 function createBridge(options) {
@@ -193,7 +196,10 @@ function createBridge(options) {
         end = Math.min(end, size - 1, start + cfg.maxAnswer - 1)
 
         if (req.method === 'HEAD') {
-            return send(res, 200, { 'Content-Type': mime, 'Content-Length': size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' })
+            return send(res, 200, {
+                'Content-Type': mime, 'Content-Length': size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store',
+                'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'",
+            })
         }
         if (!connected) return send(res, 503, { 'Retry-After': '1' })
         if (inflight >= cfg.maxInflight) return send(res, 503, { 'Retry-After': '1' })
@@ -293,6 +299,8 @@ function createBridge(options) {
         } else {
             tv.writeHead(206, {
                 'Content-Type': job.mime,
+                'X-Content-Type-Options': 'nosniff',
+                'Content-Security-Policy': "sandbox; default-src 'none'",
                 'Content-Length': expected,
                 'Content-Range': 'bytes ' + job.start + '-' + job.end + '/' + job.size,
                 'Accept-Ranges': 'bytes',

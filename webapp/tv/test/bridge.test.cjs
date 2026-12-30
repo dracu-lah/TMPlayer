@@ -158,9 +158,21 @@ test('range forms: none, closed, suffix, past the end, HEAD, a mime with codecs'
         assert.equal(r.headers['content-length'], String(file.length))
         assert.equal(r.body.length, 0)
         r = await tvGet(bridge, 'k', file.length, 'bytes=0-9', { mime: 'video/mp4; codecs="hvc1.1.6.L153.90, mp4a.40.2"' })
-        assert.equal(r.headers['content-type'], 'video/mp4; codecs="hvc1.1.6.L153.90, mp4a.40.2"')
+        assert.equal(r.headers['content-type'], 'application/octet-stream')
+        for (const mime of ['video/x-matroska', 'application/x-matroska']) {
+            r = await tvGet(bridge, 'k', file.length, 'bytes=0-9', { mime })
+            assert.equal(r.headers['content-type'], mime)
+        }
         r = await tvGet(bridge, 'k', file.length, 'bytes=0-9', { mime: 'text/html\r\nX-Evil: 1' })
-        assert.equal(r.headers['content-type'], 'video/mp4')
+        assert.equal(r.headers['content-type'], 'application/octet-stream')
+        for (const mime of ['text/html', 'image/svg+xml', 'video/x+xml']) {
+            for (const method of ['GET', 'HEAD']) {
+                r = await tvGet(bridge, 'k', file.length, 'bytes=0-9', { mime, method })
+                assert.equal(r.headers['content-type'], 'application/octet-stream')
+                assert.equal(r.headers['x-content-type-options'], 'nosniff')
+                assert.equal(r.headers['content-security-policy'], "sandbox; default-src 'none'")
+            }
+        }
         r = await tvGet(bridge, 'k', 'abc', null)
         assert.equal(r.status, 400)
         r = await tvGet(bridge, 'k', 0, null)

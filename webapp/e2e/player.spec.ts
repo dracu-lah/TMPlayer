@@ -123,3 +123,19 @@ test.describe('without a service worker', () => {
         await playsPast(page, 1)
     })
 })
+
+test('a stream address answers the player, not a page', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'the service worker is blocked in the WebKit projects (playwright.config.ts)')
+    await openCard(page, 'Native Clip')
+    await playsPast(page, 1)
+    const src = await page.locator('video').first().evaluate((v: HTMLVideoElement) => v.currentSrc)
+    expect(src).toContain('/stream/')
+    const second = await context.newPage()
+    const answer = await second.goto(src.replace(/mime=[^&]*/, 'mime=text%2Fhtml'))
+    expect(answer?.status()).toBe(403)
+    const got = await page.evaluate(async (url) => {
+        const res = await fetch(url, { headers: { range: 'bytes=0-9' } })
+        return [res.status, res.headers.get('content-type'), res.headers.get('x-content-type-options')]
+    }, src.replace(/mime=[^&]*/, 'mime=text%2Fhtml'))
+    expect(got).toEqual([206, 'application/octet-stream', 'nosniff'])
+})

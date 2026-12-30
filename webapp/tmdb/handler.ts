@@ -149,6 +149,8 @@ const COMMONS_PREFIXES = [
     'http://commons.wikimedia.org/wiki/File:',
 ]
 const COMMONS_EXT = /\.(svg|png|webp)$/i
+/** What the picture route passes on. */
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
 /** Allowed upstream picture hosts (OnlineMetadata.IMAGE_HOSTS subset served by the worker). */
 export const IMAGE_HOSTS = new Set(['image.tmdb.org', 's4.anilist.co', 'commons.wikimedia.org', 'upload.wikimedia.org', FANART_ASSETS_HOST])
@@ -1885,10 +1887,12 @@ export function createHandler(deps: Deps) {
         }
         if (upstream.status === 404) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'public, max-age=3600', [ROUTE_HEADER]: '1' } })
         if (!upstream.ok) return unavailable('unavailable')
+        const type = (upstream.headers.get('content-type') ?? 'image/jpeg').split(';')[0].trim().toLowerCase()
+        if (!IMAGE_TYPES.has(type)) return unavailable('unavailable')
         // A poster file never changes under its name: the browser and the edge keep it for TMDB's six months.
         const response = new Response(upstream.body, {
             headers: {
-                'Content-Type': upstream.headers.get('content-type') ?? 'image/jpeg',
+                'Content-Type': type,
                 'Cache-Control': 'public, max-age=15552000, immutable',
                 'X-Content-Type-Options': 'nosniff',
                 [ROUTE_HEADER]: '1',
