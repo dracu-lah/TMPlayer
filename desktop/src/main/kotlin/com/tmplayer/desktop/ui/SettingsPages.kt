@@ -219,6 +219,7 @@ internal fun AppearanceRows(state: ShellState) {
     }
     // Open at sign in (WP-52): off until asked, read from the OS rather than stored.
     LaunchAtLoginRow()
+    AppMenuRow()
 
     // Back to the defaults, with Undo in its place for a few seconds after: one row, so the
     // keyboard stays on it through both presses.
