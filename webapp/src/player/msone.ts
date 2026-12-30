@@ -8,7 +8,7 @@
 // does: a kept file loads again with no download (one MSone count per file per device), and while
 // MSone is paused the sheet can still list what is kept. `stopped` deletes all of it.
 import { createStore, delMany, get, keys as storeKeys, set, type UseStore } from 'idb-keyval'
-import { wipeAllPicks } from './subpicks-db.ts'
+import { wipeMsonePicks } from './subpicks-db.ts'
 
 export const GATEWAY = 'https://subs.tmplayer.org'
 
@@ -618,7 +618,7 @@ export async function keptHits(ask: Ask, where: { season: number | null; episode
 export function forgetKept(): Promise<void> {
     // Whoever calls this (the health check, Settings), the picks' own copies of MSone's files go with it: subpicks-db.ts is the
     // small module the page already holds, so the wipe never waits for the player's chunk.
-    void wipeAllPicks()
+    void wipeMsonePicks()
     return write(async () => {
         index = { files: {}, searches: {} }
         const all = await store.keys()

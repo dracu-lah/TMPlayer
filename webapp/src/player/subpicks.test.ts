@@ -279,6 +279,20 @@ test('MSone stopped: nothing of it is laid, not from the copy and not from the c
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+test('MSone stopping leaves a chat file pick, its copy and an Off', async () => {
+    setKeepStore(mapStore().store)
+    await rememberPick(['msg:1:1'], hit('1'), srt())
+    await rememberChatPick(['msg:2:2'], { chatId: 2, messageId: 2, fileName: 'a.mkv', key: 'k', name: 'a.srt', language: 'en' }, srt())
+    await rememberOff(['msg:3:3'])
+    await forgetKept()
+    await sleep(30)
+    assert.equal(await recallPick(['msg:1:1']), null)
+    const chat = await recallPick(['msg:2:2'])
+    assert.ok(chat && chat.off === 'chat' && chat.file)
+    assert.deepEqual(await recallPick(['msg:3:3']), { off: true })
+    assert.deepEqual([...fake.map.keys()].filter((k) => k.startsWith('copy|')), ['copy|chat:k:2:2'])
+})
+
 test('MSone stopping wipes the picks through the small module alone (no player chunk needed)', async () => {
     setKeepStore(mapStore().store)
     await rememberPick(KEYS, hit('1'), srt())

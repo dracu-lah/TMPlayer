@@ -113,3 +113,29 @@ export function wipeAllPicks(): Promise<void> {
         undefined,
     )
 }
+
+/**
+ * MSone's picks and their copies only (MSone stopped at its request): a file picked from a chat and
+ * a remembered "Off" are not MSone's and stay. Bumps the generation as a full wipe does. Never throws.
+ */
+export function wipeMsonePicks(): Promise<void> {
+    generation++
+    for (const fn of wiped) {
+        try {
+            fn()
+        } catch {}
+    }
+    return exclusiveFor(
+        WIPE_MS,
+        async () => {
+            const state = (await current.get(STATE)) as { picks?: unknown } | null | undefined
+            const all: unknown[] = Array.isArray(state?.picks) ? state.picks : []
+            const kept = all.filter((p): p is { hit?: unknown; copy?: unknown } => typeof p === 'object' && p !== null && !(p as { hit?: unknown }).hit)
+            const used = new Set(kept.flatMap((p) => (typeof p.copy === 'string' ? [COPY + p.copy] : [])))
+            if (kept.length) await current.set(STATE, { v: 1, picks: kept })
+            const gone = (await current.keys()).filter((k) => (k === STATE && !kept.length) || (k.startsWith(COPY) && !used.has(k)))
+            if (gone.length) await current.del(gone)
+        },
+        undefined,
+    )
+}
