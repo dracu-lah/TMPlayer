@@ -133,6 +133,7 @@ export function forgetAll() {
     genreOf.clear()
     genreEpoch++
     searches.clear()
+    answeredRequests.clear()
     watchKept.clear()
     groups.clear()
     // The files kept apart and the copies chosen were the account's: the next one starts with none (the device stays).
