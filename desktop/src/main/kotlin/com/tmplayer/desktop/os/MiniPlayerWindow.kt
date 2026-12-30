@@ -196,6 +196,11 @@ class MiniPlayerWindow(
         private var aspect = MiniGeometry.WIDE
         private var grabbed: Pair<Point, Point>? = null
 
+        /** Back to full size for what does not fit the small window, a question above all. */
+        fun expand() {
+            current?.leave()
+        }
+
         /** The video's size, as it is known or changes; the mini player takes its shape. */
         fun shape(width: Int, height: Int) {
             val next = MiniGeometry.shape(width, height)
