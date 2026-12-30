@@ -507,8 +507,10 @@ class App : Application() {
     /** Locks [AppLockSession] when no activity of this app is started any more. */
     private class LockOnLeave : ActivityLifecycleCallbacks {
         private var started = 0
+        private val players = mutableSetOf<android.app.Activity>()
 
         override fun onActivityStarted(activity: android.app.Activity) {
+            if (activity is com.tmplayer.player.PlayerActivity) players += activity
             // Back after more than a minute away: the open profile's PIN is asked again (HX88).
             if (started == 0) com.tmplayer.data.ProfileUnlock.onForeground()
             // Back after more than two minutes away: the Chats page is on All chats and All again.
@@ -529,8 +531,14 @@ class App : Application() {
         }
 
         override fun onActivityStopped(activity: android.app.Activity) {
+            players -= activity
             started = (started - 1).coerceAtLeast(0)
             inFront = started > 0
+            // The Chats visit ends with the main window, though the small window keeps the app started.
+            val playerOver = players.any { android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N || !it.isInPictureInPictureMode }
+            if (chatsVisitEndsOnStop(activity is MainActivity, activity.isChangingConfigurations, playerOver)) {
+                com.tmplayer.data.ChatsUnlock.lock()
+            }
             // A rotation stops and starts the same activity; it is not the app being left.
             if (started == 0 && !activity.isChangingConfigurations) {
                 com.tmplayer.data.ProfileUnlock.onBackground()
