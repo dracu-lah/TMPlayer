@@ -19,7 +19,7 @@ import { LanguageBlock } from './Language'
 import { Rewind, TvMsone, TvPreviewPictures } from './Playback'
 import { SignOut } from './SignOut'
 import { VersionFooter } from '../../ui/VersionFooter'
-import { ProfileMenuButton, RemoveAllButton } from '../../ui/Profiles'
+import { PinRows, ProfileMenuButton, RemoveAllButton } from '../../ui/Profiles'
 import { Install, StorageBlock } from './Storage'
 import { chosenDetail, FastChoices, LayoutChoices, LICENCES, ThemeChoices } from './shared'
 import { Icon } from '../../ui/Icon'
@@ -133,6 +133,7 @@ export function TvSettings() {
                             <p class="muted small">{t('auth.unofficial')}</p>
                             <a class="link" href="https://tmplayer.org/legal" target="_blank" rel="noopener">{t('login.legal')}</a>
                             <ProfileMenuButton />
+                            <PinRows />
                             <SignOut />
                             <RemoveAllButton />
                         </div>

@@ -7,17 +7,18 @@
 // out); Manage profiles does the same for a touch screen that has no long press. A PIN profile asks
 // its PIN every time it is opened here, and before its options; 'lock' (a minute hidden) cannot be
 // closed without choosing.
-import { createEffect, createSignal, For, onCleanup, onMount, Show, on } from 'solid-js'
+import { createEffect, createSignal, For, onCleanup, onMount, Show, on, type JSX } from 'solid-js'
 import { shake } from './motion'
 import { render } from 'solid-js/web'
 import { Add01Icon, Cancel01Icon, LockKeyholeIcon, Logout05Icon, UserGroupIcon, UserSwitchIcon } from '@hugeicons/core-free-icons'
 import * as B from './accountBook'
-import { activeId, book, closePicker, closeTopLayer, many, openPicker, photoOf, photosVersion, picker } from '../accounts'
+import { activeId, book, closePicker, closeTopLayer, freshBook, locked, many, openPicker, photoOf, photosVersion, picker } from '../accounts'
 import { addAccount, askPinReset, cancelPinReset, changePin, dropPass, forgetVerified, forgotPin, pinOpened, pinsWork, pinVerified, proveForPinReset, removeAll, removeAllNeeds, removeProfile, renameProfile, resetPin, signInAgain, signOutProfile, switchingId, switchTo, tryPin, type ResetNo } from '../accountFlows'
 import { me } from '../session'
 import { t } from '../i18n'
 import { form } from '../form'
-import { ActionRow } from './SettingsParts'
+import { ActionRow, RowBody } from './SettingsParts'
+import { rowDomId } from '../screens/SettingsFind'
 import { askConfirm } from './Confirm'
 import { closeModal, holdClose, openModal } from './confirmCore'
 import { showToast } from './Toast'
@@ -680,43 +681,112 @@ export function ProfileMenuButton() {
     )
 }
 
-/** Asks one profile's PIN on a pad of its own over the page; true once it was right, false for Cancel. */
-function askPin(p: B.Profile, name: string): Promise<boolean> {
+/** A pad of its own over the page, until it answers. */
+function onItsOwn<T>(pad: (done: (answer: T) => void) => JSX.Element): Promise<T> {
     return new Promise((resolve) => {
         let dispose = () => {}
         let answered = false
         // A host of its own: disposing a root empties the element it was drawn into.
         const host = document.body.appendChild(document.createElement('div'))
-        const done = (yes: boolean) => {
+        const done = (answer: T) => {
             if (answered) return
             answered = true
             queueMicrotask(() => (dispose(), host.remove()))
-            resolve(yes)
+            resolve(answer)
         }
-        dispose = render(
-            () => (
-                <PinDialog
-                    title={t('accounts.pin_enter', { name })}
-                    entering
-                    lockedUntil={B.lockLeft(p, Date.now()) > 0 ? Date.now() + B.lockLeft(p, Date.now()) : 0}
-                    onClose={() => done(false)}
-                    onForgot={() => {
-                        done(false)
-                        void forgotPin(p.id)
-                    }}
-                    onPin={async (pin) => {
-                        const answer = await tryPin(p.id, pin)
-                        if ('locked' in answer) return { locked: answer.locked }
-                        if (!answer.ok) return { error: t('accounts.pin_wrong', { left: answer.left }) }
-                        pinVerified(p.id)
-                        done(true)
-                        return null
-                    }}
-                />
-            ),
-            host,
-        )
+        dispose = render(() => pad(done), host)
     })
+}
+
+/** Asks one profile's PIN on a pad of its own over the page; true once it was right, false for Cancel. */
+function askPin(p: B.Profile, name: string): Promise<boolean> {
+    return onItsOwn<boolean>((done) => (
+        <PinDialog
+            title={t('accounts.pin_enter', { name })}
+            entering
+            lockedUntil={B.lockLeft(p, Date.now()) > 0 ? Date.now() + B.lockLeft(p, Date.now()) : 0}
+            onClose={() => done(false)}
+            onForgot={() => {
+                done(false)
+                void forgotPin(p.id)
+            }}
+            onPin={async (pin) => {
+                const answer = await tryPin(p.id, pin)
+                if ('locked' in answer) return { locked: answer.locked }
+                if (!answer.ok) return { error: t('accounts.pin_wrong', { left: answer.left }) }
+                pinVerified(p.id)
+                done(true)
+                return null
+            }}
+        />
+    ))
+}
+
+/** A new PIN, chosen twice on a pad of its own; null for Cancel. */
+const askNewPin = (name: string) => onItsOwn<string | null>((done) => <NewPinDialog name={name} onClose={() => done(null)} onPin={done} />)
+
+/** Sets, changes or removes the open account's PIN from Settings. A PIN there is asks first, however this tab got here. */
+async function editPin(remove: boolean) {
+    const p = B.find(freshBook(), activeId)
+    if (!p || p.state !== 'ok') return
+    const name = nameOf(p)
+    try {
+        if (p.pin && !(await askPin(p, name))) return
+        const pin = remove ? null : await askNewPin(name)
+        // Cancelled, or the page locked meanwhile.
+        if ((!remove && pin === null) || locked()) return
+        if (await changePin(p.id, pin)) showToast({ kind: 'success', text: t(remove ? 'accounts.pin_removed_toast' : 'accounts.pin_set_toast') })
+    } finally {
+        forgetVerified()
+    }
+}
+
+/** Settings' Account page: the open account's PIN, with what it does and does not do. */
+export function PinRows() {
+    const account = () => {
+        const p = B.find(book(), activeId)
+        return p?.state === 'ok' && pinsWork() ? p : null
+    }
+    let main: HTMLButtonElement | undefined
+    const first = () => t(account()?.pin ? 'accounts.pin_change' : 'accounts.pin_set')
+    // Remove takes its own button away: the focus goes to the one that stays (the TV's remote needs it).
+    const remove = () => void editPin(true).then(() => !account()?.pin && !locked() && main?.focus())
+    const words = () => (
+        <>
+            <p class="muted small">{t('accounts.pin_honest')}</p>
+            <p class="muted small">{t('accounts.pin_limits')}</p>
+        </>
+    )
+    return (
+        <Show when={account()}>
+            <Show
+                when={form() !== 'tv'}
+                fallback={
+                    <>
+                        <button class="outline-button" style={{ 'align-self': 'start' }} type="button" id={rowDomId('profile_pin')} ref={main} onClick={() => void editPin(false)}>
+                            {first()}
+                        </button>
+                        <Show when={account()?.pin}>
+                            <button class="outline-button" style={{ 'align-self': 'start' }} type="button" onClick={remove}>
+                                {t('accounts.pin_remove')}
+                            </button>
+                        </Show>
+                        {words()}
+                    </>
+                }
+            >
+                <div class="set-card">
+                    <button type="button" class="set-row" id={rowDomId('profile_pin')} ref={main} onClick={() => void editPin(false)}>
+                        <RowBody icon={LockKeyholeIcon} title={first()} subtitle={t('accounts.pin_row_detail')} />
+                    </button>
+                    <Show when={account()?.pin}>
+                        <ActionRow icon={LockKeyholeIcon} destructive title={t('accounts.pin_remove')} onClick={remove} />
+                    </Show>
+                </div>
+                {words()}
+            </Show>
+        </Show>
+    )
 }
 
 /** Remove all accounts: only where there is more than one. Every locked profile's PIN first: one left out and nothing is wiped. */
