@@ -1,16 +1,17 @@
 // The player's side of the remembered online subtitle (HX25): the keys a video is filed under (core's
 // rule, answered by the Telegram worker), what opening a video finds, and the four things a viewer
-// does that the memory follows (an online subtitle picked, Off, an online track chosen again, any other
-// subtitle chosen). Everything here is best effort: a failure means the pick is asked for again, never
+// does that the memory follows (an online subtitle or one from the chat picked, Off, that track chosen
+// again, any other subtitle chosen). Everything here is best effort: a failure means the pick is asked for again, never
 // an error card. subpicks.ts holds the store and is plain; this file is page code.
 import { call } from '../tg/rpc'
 import { msoneOn } from '../msoneFlag'
-import { download, fileKey, keptFile, knownHealth, type Hit } from './msone'
-import { clearOff, forgetPick, rememberOff, rememberPick, restorePick, type Restored } from './subpicks'
+import { download, episodeOf, fileKey, keptFile, knownHealth, type Hit } from './msone'
+import { readChatSubtitle } from './chatsubs-read'
+import { clearOff, forgetPick, rememberChatPick, rememberOff, rememberPick, restorePick, type ChatPickRef, type Restored } from './subpicks'
 import { onPicksWiped } from './subpicks-db'
-import type { VideoItem } from '../tg/types'
+import type { ChatSubtitle, VideoItem } from '../tg/types'
 
-type Ref = Pick<VideoItem, 'chatId' | 'messageId' | 'title' | 'fileName'>
+type Ref = Pick<VideoItem, 'chatId' | 'messageId' | 'title' | 'fileName' | 'canBeSaved'>
 
 const id = (item: Ref) => `${item.chatId}:${item.messageId}`
 const keys = new Map<string, Promise<string[]>>()
@@ -70,6 +71,14 @@ const chose = (item: Ref) => {
     choices.set(at, (choices.get(at) ?? 0) + 1)
 }
 
+/** The chat's file read again: the chat is listed around the video it was picked for, and the same file taken from the list. */
+async function fromChat(ref: ChatPickRef): Promise<File | null> {
+    const wanted = [navigator.language.slice(0, 2).toLowerCase(), 'en']
+    const list = await call('chatSubtitles', [ref.chatId, ref.messageId, ref.fileName, '', wanted])
+    const sub = list.find((s) => s.key === ref.key)
+    return sub ? readChatSubtitle(sub, episodeOf(ref.fileName)) : null
+}
+
 /**
  * Starts looking for the video's remembered subtitle, so the answer is there when the controls
  * mount; asked twice for the same video it is one lookup. Never rejects.
@@ -88,6 +97,7 @@ function warm(item: Ref): Started {
                     const r = await download(hit, { season: null, episode: null })
                     return r.ok ? r.file : null
                 },
+                fromChat,
             }),
         )
         .catch((): Restored => ({ kind: 'none' }))
@@ -136,19 +146,34 @@ export function keepRestored(item: Ref, hit: Hit, file: File) {
     quietly(afterKeys(item, (k) => rememberPick(k, hit, file)))
 }
 
+/** A subtitle file from the video's chat was picked: kept with a copy, unless the chat or the video restricts saving. */
+export function pickedChat(item: Ref, sub: ChatSubtitle, file: File) {
+    chose(item)
+    const ref: ChatPickRef = {
+        chatId: item.chatId,
+        messageId: item.messageId,
+        fileName: (item.fileName || item.title || '').slice(0, 300),
+        key: sub.key,
+        name: sub.name.slice(0, 300),
+        language: sub.language ?? '',
+    }
+    const keep = sub.canBeSaved && item.canBeSaved !== false
+    quietly(afterKeys(item, (k) => rememberChatPick(k, ref, keep ? file : null)))
+}
+
 /** The viewer turned subtitles off. */
 export function choseOff(item: Ref) {
     chose(item)
     quietly(afterKeys(item, rememberOff))
 }
 
-/** The viewer chose the online track again: an Off kept for the video no longer stands. */
+/** The viewer chose the remembered track (online or from the chat) again: an Off kept for the video no longer stands. */
 export function choseOnline(item: Ref) {
     chose(item)
     quietly(afterKeys(item, clearOff))
 }
 
-/** Any other explicit choice (an embedded track, a file of their own, one from the chat): the pick no longer stands. */
+/** Any other explicit choice (an embedded track, a file of their own): the pick no longer stands. */
 export function choseOther(item: Ref) {
     chose(item)
     quietly(afterKeys(item, forgetPick))
