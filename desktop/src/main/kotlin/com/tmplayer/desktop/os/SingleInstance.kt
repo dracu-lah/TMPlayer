@@ -16,6 +16,8 @@ import java.nio.channels.OverlappingFileLockException
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
 import java.nio.file.Files
+import java.time.Duration
+import java.time.Instant
 
 /**
  * One TMPlayer per user. Call first thing in `main`:
@@ -69,6 +71,8 @@ class InstanceLock(
     private val dir: File,
     private val name: String = "instance",
     private val stuckAfterMs: Long = STUCK_AFTER_MS,
+    /** What the system says of a process; a test stands in another answer. */
+    private val facts: (ProcessHandle) -> ProcessFacts = ProcessFacts::of,
 ) : AutoCloseable {
 
     private var channel: FileChannel? = null
@@ -89,7 +93,12 @@ class InstanceLock(
     /** True if this is the first instance; false after the arguments reached the first one. */
     fun acquire(args: List<String>, onMessage: (List<String>) -> Unit): Boolean {
         dir.mkdirs()
-        if (tryLock() || forward(args) != Answer.Shown && takeOver()) {
+        var first = tryLock()
+        if (!first) {
+            val answer = forward(args)
+            first = answer != Answer.Shown && takeOver(saidStarting = answer == Answer.Starting)
+        }
+        if (first) {
             val _ = runCatching { pidFile.writeText(ProcessHandle.current().pid().toString()) }
             listen(onMessage)
             return true
@@ -98,19 +107,19 @@ class InstanceLock(
     }
 
     /**
-     * Ends the holder if it never got its window up in [stuckAfterMs], then takes the lock. Only a
-     * process running the same program as this one, and never this process itself.
+     * Ends the holder if it never got its window up in [stuckAfterMs], then takes the lock. Never
+     * this process itself, and only one [mayEnd] allows.
      */
-    private fun takeOver(): Boolean {
+    private fun takeOver(saidStarting: Boolean): Boolean {
         val pid = runCatching { pidFile.readText().trim().toLong() }.getOrNull() ?: return false
         val self = ProcessHandle.current()
         if (pid == self.pid()) return false
         val holder = ProcessHandle.of(pid).orElse(null) ?: return false
-        val info = holder.info()
-        if (info.command().orElse(null) != self.info().command().orElse(null)) return false
-        val started = info.startInstant().orElse(null) ?: return false
-        val age = java.time.Duration.between(started, java.time.Instant.now()).toMillis()
-        if (age < stuckAfterMs) return false
+        val theirs = facts(holder)
+        val now = Instant.now()
+        val written = Instant.ofEpochMilli(pidFile.lastModified())
+        if (!mayEnd(theirs, facts(self), saidStarting, written, now, stuckAfterMs)) return false
+        val age = Duration.between(theirs.started, now).toMillis()
         Logger.w(TAG, "TMPlayer $pid has held the lock for ${age / 1000} s without a window, ending it")
         holder.destroyForcibly()
         val _ = runCatching { holder.onExit().get(KILL_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
@@ -212,6 +221,16 @@ class InstanceLock(
         return Answer.Silent
     }
 
+    /** A process as far as ending it goes; null is what the system would not say. */
+    data class ProcessFacts(val command: String?, val user: String?, val started: Instant?) {
+        companion object {
+            fun of(process: ProcessHandle): ProcessFacts {
+                val info = process.info()
+                return ProcessFacts(info.command().orElse(null), info.user().orElse(null), info.startInstant().orElse(null))
+            }
+        }
+    }
+
     internal companion object {
         private const val TAG = "SingleInstance"
         private const val MAGIC = 0x544D5031 // "TMP1"
@@ -224,6 +243,40 @@ class InstanceLock(
         /** A first launch with no window after this long is stuck, not slow. */
         const val STUCK_AFTER_MS = 60_000L
         private const val KILL_WAIT_MS = 5_000L
+
+        /** A process start time is only good to about a second on Linux. */
+        private const val START_SLACK_MS = 2_000L
+
+        /** The launcher inside an AppImage's mount, or inside the folder it was extracted to to run. */
+        private val APPIMAGE_LAUNCHER = Regex("""/(\.mount_|appimage_extracted_)[^/]+/usr/lib/tmplayer/bin/TMPlayer$""")
+
+        /**
+         * Whether the process in the pid file may be ended as a copy stuck at start. It has to run
+         * the same program as this one. An AppImage is mounted at a new path on every start, so
+         * there the two launchers need only have the same place inside their mounts, and then the
+         * holder must be the same user's and must itself have said it is still [saidStarting]: a
+         * copy that says nothing is left alone. A process that started after the pid file was
+         * written only has a dead copy's number. Anything unknown means no.
+         */
+        fun mayEnd(
+            holder: ProcessFacts,
+            self: ProcessFacts,
+            saidStarting: Boolean,
+            pidWritten: Instant,
+            now: Instant,
+            stuckAfterMs: Long,
+        ): Boolean {
+            val command = holder.command ?: return false
+            if (command != self.command) {
+                val own = self.command ?: return false
+                if (!APPIMAGE_LAUNCHER.containsMatchIn(command) || !APPIMAGE_LAUNCHER.containsMatchIn(own)) return false
+                if (holder.user == null || holder.user != self.user) return false
+                if (!saidStarting) return false
+            }
+            val started = holder.started ?: return false
+            if (started.isAfter(pidWritten.plusMillis(START_SLACK_MS))) return false
+            return Duration.between(started, now).toMillis() >= stuckAfterMs
+        }
 
         /** Unix socket paths stop at about 104 bytes on macOS and 108 on Linux. */
         private const val MAX_SOCKET_PATH = 100
