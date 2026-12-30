@@ -139,6 +139,7 @@ import com.tmplayer.data.ChatPicking
 import com.tmplayer.data.ChatSuggestions
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.ChatsGate
+import com.tmplayer.data.ChatsUnlock
 import com.tmplayer.data.CountAnswer
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.KidsLock
@@ -2105,6 +2106,8 @@ fun AddChatsFed(
     onAdded: (Int) -> Unit = {},
     /** The PIN was given for Settings this visit, so the picker opened from there asks no second time. */
     settingsUnlocked: Boolean = SettingsUnlock.unlocked.collectAsState().value,
+    /** The PIN was given for this visit to Chats, so the picker opened from there asks no second time. */
+    chatsUnlocked: Boolean = ChatsUnlock.unlocked.collectAsState().value,
 ) {
     // Choosing chats changes what the whole app shows: with a PIN set it asks for it, as Settings does.
     var pinGiven by remember { mutableStateOf(false) }
@@ -2112,7 +2115,7 @@ fun AddChatsFed(
         val stop = SettingsUnlock.onAppLeft { pinGiven = false }
         onDispose { stop() }
     }
-    if (!settingsUnlocked && !pinGiven) {
+    if (!settingsUnlocked && !chatsUnlocked && !pinGiven) {
         // Nothing until the lock is read: the chats are not listed past a PIN not yet known of.
         val lock = remember(settings) { settings.appLock }.collectAsState(initial = null).value
         if (lock == null || lock.pinSet) {
