@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -14,6 +16,10 @@ class AppMenuEntryTest {
 
     @get:Rule
     val tmp = TemporaryFolder()
+
+    /** The entry is the AppImage's, so its paths are Linux's; on Windows the app never makes one. */
+    @Before
+    fun notOnWindows() = assumeFalse(OsInfo.isWindows)
 
     private val dataHome by lazy { tmp.newFolder("share") }
     private val applications get() = File(dataHome, "applications")

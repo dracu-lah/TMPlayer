@@ -43,14 +43,19 @@ class ChildEnvironmentTest {
         val image = Files.createTempDirectory("tm-image").toFile()
         try {
             File(image, "lib/app").mkdirs()
+            // Real folders, so in this computer's own separators: Windows runs the rule as Windows does.
+            val lib = File(image, "lib/app").path
+            val other = File("${image.path}-other", "bin").path
+            val mine = File("/opt/mine").path
+            val sep = File.pathSeparator
             val env = mutableMapOf(
                 "_JPACKAGE_LAUNCHER" to "0",
-                "LD_LIBRARY_PATH" to "${image.path}/lib/app::/opt/mine",
+                "LD_LIBRARY_PATH" to "$lib$sep$sep$mine",
                 // A folder that only starts with the same letters is another one.
-                "PATH" to "${image.path}-other/bin:/usr/bin",
+                "PATH" to "$other$sep$mine",
             )
-            ChildEnvironment.clean(env, launcher = File(image, "bin/TMPlayer"), separator = ':')
-            assertEquals(mapOf("LD_LIBRARY_PATH" to "/opt/mine", "PATH" to "${image.path}-other/bin:/usr/bin"), env)
+            ChildEnvironment.clean(env, launcher = File(image, "bin/TMPlayer"), separator = File.pathSeparatorChar)
+            assertEquals(mapOf("LD_LIBRARY_PATH" to mine, "PATH" to "$other$sep$mine"), env)
         } finally {
             image.deleteRecursively()
         }

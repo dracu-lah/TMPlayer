@@ -87,8 +87,12 @@ class DesktopPlayersTest {
         assertTrue(ExternalSystem.sandboxed({ null }, true))
         assertFalse(ExternalSystem.sandboxed({ null }, false))
         val env = mutableMapOf("APPDIR" to "/tmp/.mount_x", "LD_LIBRARY_PATH" to "/tmp/.mount_x/usr/lib", "PATH" to "/tmp/.mount_x/usr/bin:/usr/bin")
-        ExternalSystem.cleanEnvironment(env)
+        // An AppImage is Linux's, so its rule is asked with Linux's separator on every computer.
+        com.tmplayer.desktop.os.ChildEnvironment.clean(env, launcher = null, separator = ':')
         assertEquals(null, env["LD_LIBRARY_PATH"])
         assertEquals("/usr/bin", env["PATH"])
+        val started = mutableMapOf("APPDIR" to "/tmp/.mount_x")
+        ExternalSystem.cleanEnvironment(started)
+        assertEquals(emptyMap<String, String>(), started)
     }
 }
