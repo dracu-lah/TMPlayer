@@ -311,3 +311,23 @@ test('posters.ts reads an episode mark between underscores as between dots', () 
     assert.equal(ask?.kind, 'show')
     assert.equal(ask?.episode, 'S02E03')
 })
+
+test("an ask's other names are part of what the session keys it by, and are asked as films", () => {
+    const src = readFileSync(new URL('./posters.ts', import.meta.url), 'utf8')
+    const cut = src
+        .slice(0, src.indexOf('export interface Choice'))
+        .replace(/^import .*$/gm, '')
+        .replace(/^export /gm, '')
+    const js = `${stripTypeScriptTypes(cut)}\nreturn { query, posterKey, otherAsks };`
+    const { query, posterKey, otherAsks } = new Function(js)() as {
+        query: (ask: any) => string
+        posterKey: (ask: any) => string
+        otherAsks: (ask: any) => any[]
+    }
+    const ask = { title: '01 A Saga Nome', year: null, kind: 'film', tmdbId: null, imdbId: null, series: false, anime: false, languages: [], hints: [], episode: null }
+    const captioned = { ...ask, others: [{ title: 'Nome Longo', year: 2009 }] }
+    assert.equal(posterKey({ ...ask, others: [] }), query(ask))
+    assert.notEqual(posterKey(captioned), query(ask))
+    assert.deepEqual(otherAsks(captioned).map(query), ['k=film&t=Nome+Longo&y=2009'])
+    assert.deepEqual(otherAsks({ ...captioned, picked: true }), [])
+})

@@ -197,6 +197,12 @@ interface Parsed {
     val code: String?
 }
 
+/** A second name a video is asked by ([PosterAsk.others]), always as a film. */
+interface PosterOther {
+    val title: String
+    val year: Int?
+}
+
 /**
  * What the poster lookup asks about a video (MetaQuery.of, the question every app puts to TMDB):
  * the cleaned title, the year, whether it is a film or a show, a `{tmdb-123}` the name forces, and
@@ -221,6 +227,8 @@ interface PosterAsk {
      * than [languages], for the same case, never a reason to accept a title. Empty for most chats.
      */
     val hints: Array<String>
+    /** What else to ask, in order, when [title] finds nothing: the caption's title, the name without its list number (MetaQuery.others). */
+    val others: Array<PosterOther>
     /**
      * "S01E02" when the video is one episode of a show (not an extra), else null: a lone episode
      * on Home's carousel stands for its show and its Play names the episode (HomeFeatured.loneEpisode).

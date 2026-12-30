@@ -298,16 +298,41 @@ class OnlineMetadata(
     /** What is already known for [query] in memory, for the first frame. Never touches the disk or the network. */
     fun peek(query: MetaQuery): MetaResult? {
         if (!store.now.enabled) return MetaResult.Off
-        val key = keyOf(query, tmdbLanguage(), memoryOnly = true)
-        return memory[key]
+        val lang = tmdbLanguage()
+        return withOthers(query) { memory[keyOf(it, lang, memoryOnly = true)] }
+    }
+
+    /**
+     * [read] of [query], and where that is "nothing matched", of its other names in turn: the first
+     * found wins, and one not yet asked leaves the whole question unanswered (null).
+     */
+    private inline fun withOthers(query: MetaQuery, read: (MetaQuery) -> MetaResult?): MetaResult? {
+        var result = read(query)
+        if (result !is MetaResult.NoMatch) return result
+        for (other in query.otherQueries()) {
+            result = read(other)
+            if (result !is MetaResult.NoMatch) break
+        }
+        return result
     }
 
     /**
      * The poster and overview for [query]: from memory, then the disk cache, then the providers
      * (falling back to per-chat batch-8 `POST /tmdb/resolve` on `NoMatch` or low [ParseConfidence]).
-     * Two callers asking for the same title wait for one lookup.
+     * Two callers asking for the same title wait for one lookup. Where [query] finds nothing, its
+     * [MetaQuery.others] are asked in turn.
      */
     suspend fun lookup(query: MetaQuery): MetaResult {
+        var result = lookupOne(query)
+        if (result !is MetaResult.NoMatch) return result
+        for (other in query.otherQueries()) {
+            result = lookupOne(other)
+            if (result !is MetaResult.NoMatch) break
+        }
+        return result
+    }
+
+    private suspend fun lookupOne(query: MetaQuery): MetaResult {
         if (!store.now.enabled) return MetaResult.Off
         val lang = tmdbLanguage()
         val key = keyOf(query, lang)
@@ -562,6 +587,7 @@ class OnlineMetadata(
         var networkBlocked = false
         var noLocalTmdbKey = false
         val order = when {
+            query.fallbackOnly -> listOf(MetaProvider.Tmdb)
             query.kind == MetaKind.Film && query.anime -> listOf(MetaProvider.Tmdb, MetaProvider.AniList)
             query.kind == MetaKind.Film -> listOf(MetaProvider.Tmdb)
             query.anime -> listOf(MetaProvider.AniList, MetaProvider.Tmdb, MetaProvider.TvMaze)
@@ -596,7 +622,7 @@ class OnlineMetadata(
         val hasChannelContext = query.resolveContext?.let { ctx ->
             ParseConfidence.scrubChatTitle(ctx.chatId, ctx.chatTitle, ctx.chatKind, ctx.topicTitle) != null
         } == true
-        val eligibleForEdge = isLowConfidence || hasChannelContext || noLocalTmdbKey
+        val eligibleForEdge = !query.fallbackOnly && (isLowConfidence || hasChannelContext || noLocalTmdbKey)
         if (!networkBlocked && eligibleForEdge && query.tmdbId == null && !query.fromLink && resolveApi.configured) {
             val (edgeResult, edgeKeep) = resolveEdgeFallback(
                 query = query,
@@ -940,8 +966,12 @@ class OnlineMetadata(
             // language is asked once more in English.
             var found: MetaCandidate? = null
             val altBudget = AltBudget()
-            val kinds = if (film) listOf(true, false) else listOf(false)
-            val searchLangs = listOf(lang, ENGLISH).distinct()
+            val kinds = when {
+                query.fallbackOnly -> listOf(true)
+                film -> listOf(true, false)
+                else -> listOf(false)
+            }
+            val searchLangs = if (query.fallbackOnly) listOf(lang) else listOf(lang, ENGLISH).distinct()
             // A name with no episode code is asked as a film first; a series posted whole or by
             // season with no S01E01 in its name ("Scam 1992 Complete Hindi") is found as a show
             // once no film matches. The year or the file's length still has to back it
@@ -949,7 +979,7 @@ class OnlineMetadata(
             for (asFilm in kinds) {
                 val lastLang = searchLangs.last()
                 for (searchLang in searchLangs) {
-                    val budget = if (searchLang == lastLang) altBudget else null
+                    val budget = if (searchLang == lastLang && !query.fallbackOnly) altBudget else null
                     when (val outcome = tmdbSearch(key, query, searchLang, asFilm, budget)) {
                         is SearchOutcome.Found -> {
                             found = outcome.candidate
@@ -965,6 +995,8 @@ class OnlineMetadata(
                     break
                 }
             }
+            // A fallback name is one search: none of the retries below.
+            if (found == null && query.fallbackOnly) return Outcome.Nothing
             // Dotted initialisms ("A.R.M", "S.W.A.T") that TMDB indexes closed ("ARM", "SWAT"), tried once on a miss (T1.3).
             if (found == null) {
                 val undotted = MetaMatch.undottedAcronym(query.title)
@@ -1210,7 +1242,7 @@ class OnlineMetadata(
         // so ask once more without it and let the match allow the difference. So is a show's
         // later season, whose file names carry the season's year rather than the premiere's.
         var secondList: List<MetaCandidate> = emptyList()
-        if (outcome is SearchOutcome.None && query.year != null) {
+        if (outcome is SearchOutcome.None && query.year != null && !query.fallbackOnly) {
             val again = searchTitle(query.title, null)
             trouble(MetaProvider.Tmdb, again, key)?.let { return SearchOutcome.Stopped(it) }
             secondList = (again as MetaReply.Ok).value
@@ -2473,7 +2505,7 @@ class OnlineMetadata(
      */
     fun cachedMatch(query: MetaQuery): MetaInfo? {
         if (!store.now.enabled) return null
-        return (remembered(keyOf(query, tmdbLanguage())) as? MetaResult.Found)?.info
+        return (cachedAnswer(query) as? MetaResult.Found)?.info
     }
 
     /**
@@ -2483,7 +2515,8 @@ class OnlineMetadata(
      */
     fun cachedAnswer(query: MetaQuery): MetaResult? {
         if (!store.now.enabled) return MetaResult.Off
-        return remembered(keyOf(query, tmdbLanguage()))
+        val lang = tmdbLanguage()
+        return withOthers(query) { remembered(keyOf(it, lang)) }
     }
 
     /**

@@ -306,6 +306,7 @@ fun posterAsk(video: Video): PosterAsk? {
         "anime" to query.anime,
         "languages" to query.languages.toTypedArray(),
         "hints" to query.hints.toTypedArray(),
+        "others" to query.others.map { plain<PosterOther>("title" to it.title, "year" to it.year) }.toTypedArray(),
         "episode" to SeriesShelf.episodeOf(item).takeIf { it.isEpisode && it.extra == null && it.title.isNotBlank() }?.let { name ->
             name.episode?.let { "S${(name.season ?: 1).toString().padStart(2, '0')}E${it.toString().padStart(2, '0')}" }
         },

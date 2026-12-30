@@ -342,6 +342,7 @@ function buildFallbackAsk(item: AskableItem): DatedAsk | null {
         anime: /^\s*\[[^\]]{2,40}\]/.test(rawFile) || /\s-\s\d{1,4}(?:v\d)?(?:\s|\(|\[|$)/.test(rawFile),
         languages: [],
         hints: [],
+        others: [],
         episode: series && episode !== null ? `S${String(season ?? 1).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : null,
         ...(durationMin && year === null && !series ? { durationMin } : {}),
         resolveSig: sig,
@@ -434,9 +435,37 @@ function query(a: DatedAsk): string {
     return q.toString()
 }
 
+/**
+ * What this session keeps an ask's picture under: its question, and its other names when it has some, so two
+ * videos of one file name and different captions are not drawn with one answer.
+ */
+function sharedKey(a: DatedAsk): string {
+    const q = query(a)
+    return a.others?.length ? `${q}|${JSON.stringify(a.others)}` : q
+}
+
+/** The ask's other names (MetaQuery.others) as asks of their own: a film each, asked only after a miss. */
+function otherAsks(a: DatedAsk): DatedAsk[] {
+    if (a.picked || a.tmdbId || a.resolveSig) return []
+    return (a.others ?? []).map((o) => ({
+        title: o.title,
+        year: o.year ?? null,
+        kind: 'film',
+        tmdbId: null,
+        imdbId: null,
+        series: false,
+        anime: false,
+        languages: a.languages,
+        hints: a.hints,
+        others: [],
+        episode: null,
+        ...(a.durationMin && !o.year ? { durationMin: a.durationMin } : {}),
+    }))
+}
+
 /** Stable string key for a poster ask, empty when there is none. */
 export function posterKey(a: PosterAsk | null | undefined): string {
-    return a ? query(a as DatedAsk) : ''
+    return a ? sharedKey(a as DatedAsk) : ''
 }
 
 export type BatchResolveOutcome<T> = { status: 'ok'; answer: T } | { status: 'unavailable' }
@@ -779,15 +808,28 @@ export function answer(a: PosterAsk): Promise<Answer> {
     if (!settings().posters) return Promise.resolve({ match: false })
     const dated = a as DatedAsk
     const url = `/tmdb/poster?${query(dated)}`
-    let p = inflight.get(url) as Promise<Answer> | undefined
+    const key = `/tmdb/poster?${sharedKey(dated)}`
+    let p = inflight.get(key) as Promise<Answer> | undefined
     if (!p) {
-        p = fetchPosterAnswer(dated, url).finally(() => inflight.delete(url))
-        inflight.set(url, p)
+        p = firstMatch(dated, url).finally(() => inflight.delete(key))
+        inflight.set(key, p)
     }
     return p
 }
 
-async function fetchPosterAnswer(a: DatedAsk, url: string): Promise<Answer> {
+/** The answer for `a`, and where that is "nothing matched", for its other names in turn. */
+async function firstMatch(a: DatedAsk, url: string): Promise<Answer> {
+    const first = await fetchPosterAnswer(a, url)
+    if (first.match || unsettledPosterUrls.has(url)) return first
+    for (const other of otherAsks(a)) {
+        const found = await fetchPosterAnswer(other, `/tmdb/poster?${query(other)}`, true)
+        if (found.match) return found
+    }
+    return first
+}
+
+/** `plain`: another name of a video, asked of the worker's poster search only, never of `/tmdb/resolve`. */
+async function fetchPosterAnswer(a: DatedAsk, url: string, plain = false): Promise<Answer> {
     unsettledPosterUrls.delete(url)
     const cache = await open()
     const hit = await cache?.match(url).catch(() => undefined)
@@ -798,7 +840,7 @@ async function fetchPosterAnswer(a: DatedAsk, url: string): Promise<Answer> {
         if (body && fresh(url, body, saved)) return body
     }
 
-    const meta = resolveMetaByAsk.get(a) ?? fallbackMetaFromAsk(a)
+    const meta = plain ? null : (resolveMetaByAsk.get(a) ?? fallbackMetaFromAsk(a))
     if (meta?.resolveOnly) {
         const outcome = await resolveBatcher.enqueue(meta.chatKey, meta.payload)
         if (outcome.status === 'unavailable') {
@@ -917,7 +959,7 @@ export function loadPoster(a: PosterAsk, size: PosterSize = 'w342', want: Want =
     if (!settings().posters) return Promise.resolve(null)
     if (fastNow()) size = 'w185'
     const q = query(a)
-    const key = `${size}:${q}`
+    const key = `${size}:${sharedKey(a as DatedAsk)}`
     return once(key, known, async () => {
         const found = await answer(a)
         const url = !found.match || !found.poster ? null : URL.createObjectURL(await picture(found.poster, size))
@@ -933,7 +975,7 @@ export function loadPoster(a: PosterAsk, size: PosterSize = 'w342', want: Want =
 /** Synchronous hit for a poster already resolved this session; undefined when not yet resolved. */
 export function peekPoster(a: PosterAsk | null | undefined, size?: PosterSize): string | null | undefined {
     if (!a) return undefined
-    const q = query(a)
+    const q = sharedKey(a)
     if (size) return resolvedPosters.get(`${fastNow() ? 'w185' : size}:${q}`)
     return resolvedPosters.get(`w342:${q}`) ?? resolvedPosters.get(`w185:${q}`)
 }
@@ -951,7 +993,7 @@ export function loadBackdrop(a: PosterAsk, size: BackdropSize = 'w780', want: Wa
     if (!settings().posters) return Promise.resolve(null)
     if (fastNow()) size = 'w300'
     const q = query(a)
-    const key = `${size}:${q}`
+    const key = `${size}:${sharedKey(a as DatedAsk)}`
     return once(key, wide, async () => {
         const found = await answer(a)
         const url = !found.match || !found.backdrop ? null : URL.createObjectURL(await picture(found.backdrop, size))
@@ -967,7 +1009,7 @@ export function loadBackdrop(a: PosterAsk, size: BackdropSize = 'w780', want: Wa
 /** Synchronous hit for a backdrop already resolved this session; undefined when not yet resolved. */
 export function peekBackdrop(a: PosterAsk | null | undefined, size: BackdropSize = 'w780'): string | null | undefined {
     if (!a) return undefined
-    return resolvedBackdrops.get(`${fastNow() ? 'w300' : size}:${query(a)}`)
+    return resolvedBackdrops.get(`${fastNow() ? 'w300' : size}:${sharedKey(a)}`)
 }
 
 /**
@@ -1031,7 +1073,16 @@ export async function keptExtras(found: Answer, episode: { season: number; episo
 }
 
 /** The poster answer for `a` only if this browser already keeps it: never the network. */
-export const keptAnswer = (a: PosterAsk): Promise<Answer | null> => kept<Answer>(`/tmdb/poster?${query(a)}`)
+export async function keptAnswer(a: PosterAsk): Promise<Answer | null> {
+    const first = await kept<Answer>(`/tmdb/poster?${query(a)}`)
+    if (!first || first.match) return first
+    for (const other of otherAsks(a as DatedAsk)) {
+        const found = await kept<Answer>(`/tmdb/poster?${query(other)}`)
+        if (!found) return null
+        if (found.match) return found
+    }
+    return first
+}
 
 /**
  * A card's one score (the apps' card score): TMDB's rating, the only site's the web is told, and
@@ -1039,7 +1090,7 @@ export const keptAnswer = (a: PosterAsk): Promise<Answer | null> => kept<Answer>
  * thousands of videos asks nobody for its cards; null for none, and the card shows nothing.
  */
 export async function keptRating(a: PosterAsk): Promise<number | null> {
-    const found = await kept<Answer>(`/tmdb/poster?${query(a)}`)
+    const found = await keptAnswer(a)
     // A card's mark is TMDB's: an AniList score is shown on the title's page, with its own name.
     if (!found?.match || found.source === 'anilist' || isTvmazeAnswer(found)) return null
     const rating = (await keptExtras(found, null))?.rating
@@ -1062,7 +1113,7 @@ export interface KeptDetails {
  * the network, so a list of thousands of videos asks nobody for its rows. Null when nothing is kept.
  */
 export async function keptDetails(a: PickedAsk): Promise<KeptDetails | null> {
-    const found = await kept<Answer>(`/tmdb/poster?${query(a)}`)
+    const found = await keptAnswer(a)
     if (!found?.match) return null
     const extras = await keptExtras(found, null)
     // An AniList score is shown on the title's page with its own name, not as a TMDB mark.
