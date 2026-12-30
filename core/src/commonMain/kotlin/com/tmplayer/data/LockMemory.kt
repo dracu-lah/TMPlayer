@@ -24,6 +24,9 @@ internal class LockMemory(
 ) {
     private var written: Int? = null
 
+    /** A failure is logged once: an unwritable folder would fill the log, asked on every read. */
+    private var warned = false
+
     /** The settings as far as the locks go, while the file that holds them cannot be read. */
     @Synchronized
     fun standIn(): Preferences {
@@ -69,13 +72,18 @@ internal class LockMemory(
     private fun write(held: Int) {
         if (held == written) return
         written = runCatching {
-            if (read() != held) file.writeBytes(byteArrayOf(held.toByte()))
+            if (read() != held) {
+                // Missing on the very first start: the settings file has not been written yet.
+                file.parentFile?.mkdirs()
+                file.writeBytes(byteArrayOf(held.toByte()))
+            }
             held
         }.onFailure {
             // A byte left saying a PIN that is gone would ask for it; one saying too little stays
             // better than none.
             if (held == 0) { val _ = file.delete() }
-            Logger.w(TAG, "the locks could not be remembered", it)
+            if (!warned) Logger.w(TAG, "the locks could not be remembered: ${it.javaClass.simpleName}")
+            warned = true
         }.getOrNull()
     }
 

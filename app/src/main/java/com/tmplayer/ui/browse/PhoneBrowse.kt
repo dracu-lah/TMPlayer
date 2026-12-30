@@ -440,7 +440,9 @@ internal fun PhoneBrowse(
                 }
             }
             if (swipePage(page) != null) {
+                val slides = !reduced && moves
                 HomeChatsPager(
+                    entered = { !slides || wayInEnded() },
                     tab = tab,
                     chats = chatsSection,
                     chatsOpen = chatsOpen,
@@ -536,15 +538,16 @@ internal fun chatsPageOf(lastChats: String): BrowseSection =
  *
  * The bar's buttons turn the pager too ([tab] changing); a swipe that settles on the other page
  * makes it the browser's tab ([onSettle]). [onState] hands the pager up for the bar's highlight
- * to follow the swipe.
+ * to follow the swipe. [entered] is false while the pager's own way in still runs.
  */
 @Composable
-private fun HomeChatsPager(
+internal fun HomeChatsPager(
     tab: BrowseSection,
     chats: BrowseSection,
     chatsOpen: Boolean,
     onSettle: (BrowseSection) -> Unit,
     onState: (PagerState?) -> Unit,
+    entered: () -> Boolean = { true },
     page: @Composable (BrowseSection) -> Unit,
 ) {
     val reduced = rememberReducedMotion() || Motion.reduced
@@ -560,12 +563,15 @@ private fun HomeChatsPager(
         // The page and the bar's pill go on one spring ([Motion.highlight]).
         if (reduced || shownMotion != com.tmplayer.data.Effects.Full) pager.scrollToPage(target) else pager.animateScrollToPage(target, animationSpec = Motion.highlight(shownMotion))
     }
-    // The page beside the one on screen is composed a frame later, not in the same frame: coming
-    // back from Settings or a chat, the browser is built again, and building Home and Chats at
-    // once was most of the wait between the press and the first frame.
+    // The page beside the one on screen is composed once the way in has ended, a frame later when
+    // there is none: coming back from Settings or a chat the browser is built again, and building
+    // Home and Chats at once, or one of them during the slide, stopped the motion. A swipe towards
+    // it before then builds it at once.
     var beside by remember { mutableIntStateOf(0) }
+    val wayIn by rememberUpdatedState(entered)
     LaunchedEffect(Unit) {
         withFrameNanos { }
+        snapshotFlow { wayIn() || pager.isScrollInProgress }.first { it }
         beside = 1
     }
     val currentChats by rememberUpdatedState(chats)
@@ -588,6 +594,11 @@ private fun HomeChatsPager(
         }
     }
 }
+
+/** Whether an [AnimatedContent] page has finished coming in. */
+internal fun androidx.compose.animation.AnimatedContentScope.wayInEnded(): Boolean =
+    transition.currentState == androidx.compose.animation.EnterExitState.Visible &&
+        transition.targetState == androidx.compose.animation.EnterExitState.Visible
 
 /**
  * Whether the page this is composed in is the one on screen. False for a page of the Home and

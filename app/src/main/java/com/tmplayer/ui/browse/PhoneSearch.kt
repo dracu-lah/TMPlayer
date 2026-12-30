@@ -272,13 +272,25 @@ internal fun PhoneSearchScreen(
     val kidsLocked = com.tmplayer.data.ChatGate.allowed.collectAsState().value != null
     // Read again as Home and the chats list more videos: a search opened before they loaded fills in.
     val knownVersion by com.tmplayer.online.KnownMedia.version.collectAsState()
-    val knownSnapshot = remember(allowedChats, knownVersion) { com.tmplayer.online.KnownMedia.all() }
-    val browse = remember(knownSnapshot, allowedChats) {
-        com.tmplayer.data.SearchSuggestions.browseRows(knownSnapshot, allowedChats)
+    // The idle page's rows are read off the main thread: thousands of names, read while the page
+    // was built, stood the app still on every opening. The last answer is up at once meanwhile.
+    val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
+    val idleKey = IdleRowsKey(
+        known = knownVersion,
+        chats = allowedChats,
+        kids = com.tmplayer.data.ChatGate.allowed.collectAsState().value,
+        account = com.tmplayer.data.Accounts.stamp,
+        corrections = corrections,
+    )
+    var idleRows by remember { mutableStateOf(IdleRows.shownFor(idleKey)) }
+    LaunchedEffect(idleKey) {
+        idleRows = IdleRows.shownFor(idleKey)
+        idleRows = IdleRows.read(idleKey)
     }
-    val matchedPlaceholderTitles = remember(knownSnapshot, allowedChats) {
-        matchedPlaceholderTitles(knownSnapshot, allowedChats)
-    }
+    // Asked again here, so an answer of another lock or profile is not drawn even for one frame.
+    val idleShown = idleRows?.takeIf { it.key.sameViewer(idleKey) }
+    val browse = idleShown?.rows ?: com.tmplayer.data.SearchSuggestions.BrowseRows()
+    val matchedPlaceholderTitles = idleShown?.titles.orEmpty()
     val context = androidx.compose.ui.platform.LocalContext.current
     val talkBackOn = remember(context) {
         val am = context.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager
@@ -465,6 +477,72 @@ internal fun PhoneSearchScreen(
         onLoadMore = onLoadMore,
     )
 
+}
+
+/** What the idle page's rows were read from: another of any of these is another answer. */
+internal data class IdleRowsKey(
+    val known: Int,
+    val chats: Set<Long>?,
+    val kids: Set<Long>?,
+    val account: com.tmplayer.data.AccountStamp,
+    val corrections: Map<String, com.tmplayer.data.VideoCorrection>,
+) {
+    /** Whether an answer for [other] may be drawn here: only the list of known videos moved. */
+    fun sameViewer(other: IdleRowsKey): Boolean =
+        chats == other.chats && kids == other.kids && account == other.account && corrections == other.corrections
+}
+
+internal class IdleRowsAnswer(
+    val key: IdleRowsKey,
+    val rows: com.tmplayer.data.SearchSuggestions.BrowseRows,
+    val titles: List<String>,
+)
+
+/**
+ * The idle search page's rows and the placeholder's titles, kept between openings. The rows are
+ * read once for one [IdleRowsKey]. A change of the kids lock, the allowed chats or the profile
+ * drops the kept answer as soon as it is asked for.
+ */
+internal object IdleRows {
+    @androidx.annotation.VisibleForTesting
+    var dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default
+
+    /** How many times the rows were read, for the tests. */
+    @androidx.annotation.VisibleForTesting
+    @Volatile
+    var reads = 0
+
+    @Volatile
+    private var last: IdleRowsAnswer? = null
+
+    fun shownFor(key: IdleRowsKey): IdleRowsAnswer? {
+        if (last?.key?.sameViewer(key) == false) last = null
+        return last
+    }
+
+    suspend fun read(key: IdleRowsKey): IdleRowsAnswer {
+        val kept = last
+        val answer = withContext(dispatcher) {
+            val known = com.tmplayer.online.KnownMedia.all()
+            val rows = if (kept != null && kept.key == key) {
+                kept.rows
+            } else {
+                reads++
+                com.tmplayer.data.SearchSuggestions.browseRows(known, key.chats)
+            }
+            // The titles are looked up again each time: posters found since the last opening count.
+            IdleRowsAnswer(key, rows, matchedPlaceholderTitles(known, key.chats))
+        }
+        last = answer
+        return answer
+    }
+
+    @androidx.annotation.VisibleForTesting
+    fun forget() {
+        last = null
+        reads = 0
+        dispatcher = Dispatchers.Default
+    }
 }
 
 /** Results scroll up under the status bar, and this keeps its words readable over them. */
