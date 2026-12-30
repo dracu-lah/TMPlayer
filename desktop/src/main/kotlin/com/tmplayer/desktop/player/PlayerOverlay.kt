@@ -608,11 +608,11 @@ internal fun BoxScope.PlayerOverlay(
                 if (!fullscreen) WindowControls(onArt = true)
             }
 
-            // The download chip, top right under the bar.
-            if (downloaded != null && downloaded < 1f) {
-                val percent = s.messages.formatter.percent(downloaded.toDouble())
+            // The download chip, top right under the bar. Only for a download the viewer asked for: the
+            // play cache's share read as buffering, and the seek bar shows it anyway.
+            if (isDownload && downloaded != null && downloaded < 1f) {
                 StatusText(
-                    if (isDownload) s.playerDownloadedChip(percent) else s.playerCachedChip(percent),
+                    s.playerDownloadedChip(s.messages.formatter.percent(downloaded.toDouble())),
                     Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = 16.dp),
                 )
             }
@@ -1862,26 +1862,6 @@ private fun Chipped(visible: Boolean, modifier: Modifier, from: TransformOrigin,
 
 /** How long a flash over the picture is read before it fades. */
 private const val FLASH_HOLD_MS = 650L
-
-/** "Resuming from 1:02:14" with Start over beside it (A4.8), for eight seconds. */
-@Composable
-internal fun BoxScope.ResumeNotice(from: Long, lifted: Boolean, onStartOver: () -> Unit, onTimeout: () -> Unit, visible: Boolean = true) {
-    val s = LocalStrings.current
-    LaunchedEffect(from) {
-        delay(8_000)
-        onTimeout()
-    }
-    Chipped(visible, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = if (lifted) 120.dp else 24.dp), BottomStartOrigin) {
-        Row(
-            Modifier.clip(CircleShape).background(Color(0xCC1C1C1E)).padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(s.playerResumingFrom(SeekMath.clock(from)), color = Color.White, fontSize = 14.sp)
-            Spacer(Modifier.width(8.dp))
-            TextButton(onClick = onStartOver) { Text(s.playerStartOver) }
-        }
-    }
-}
 
 /**
  * A4.7: the next episode, offered in the last half minute. The only next-episode prompt while the

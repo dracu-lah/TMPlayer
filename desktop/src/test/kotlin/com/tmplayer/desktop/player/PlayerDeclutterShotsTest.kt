@@ -7,6 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
 import com.tmplayer.data.MediaItem
@@ -55,6 +59,16 @@ class PlayerDeclutterShotsTest {
         assertEquals(rows.size, rows.map { it.first }.toSet().size)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `the play cache has no chip, a download the viewer asked for keeps its own`() {
+        for (asked in listOf(false, true)) runComposeUiTest {
+            setContent { PlayerTheme { overlay(null, downloaded = 0.34f, isDownload = asked) } }
+            waitForIdle()
+            onAllNodesWithText("34", substring = true).assertCountEquals(if (asked) 1 else 0)
+        }
+    }
+
     @Test
     fun shots() {
         assumeShots()
@@ -87,7 +101,7 @@ class PlayerDeclutterShotsTest {
     }
 
     @Composable
-    private fun overlay(menu: MenuAt?) {
+    private fun overlay(menu: MenuAt?, downloaded: Float? = null, isDownload: Boolean = false) {
         Box(Modifier.fillMaxSize().background(Color(0xFF203040))) {
             PlayerOverlay(
                 visible = true,
@@ -96,7 +110,8 @@ class PlayerDeclutterShotsTest {
                 subtitle = "S01E04  ·  The Lighthouse",
                 episodes = Episodes(previous = item(3, "Three"), next = item(5, "Five")),
                 tracks = emptyList(),
-                downloaded = null,
+                downloaded = downloaded,
+                isDownload = isDownload,
                 showRemaining = false,
                 fullscreen = false,
                 menu = menu,

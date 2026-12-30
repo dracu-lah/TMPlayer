@@ -1942,7 +1942,7 @@ private fun TileRow(
     row: androidx.compose.foundation.lazy.LazyListState = com.tmplayer.ui.components.rememberAheadListState(),
     /** On a television, a last tile that opens the rest of the row; null for none. */
     seeAll: SeeAllEnd? = null,
-    /** Extra end clearance outside the lazy row's clip bounds (e.g. [ACCOUNT_ROOM] in touch landscape, T2.12). */
+    /** Extra room after the row's last card (e.g. [ACCOUNT_ROOM] in touch landscape, T2.12). */
     endClearance: Dp = 0.dp,
     content: LazyListScope.() -> Unit,
 ) {
@@ -1989,10 +1989,9 @@ private fun TileRow(
     }
     LazyRow(
         state = row,
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (endClearance > 0.dp) Modifier.padding(end = endClearance) else Modifier),
-        contentPadding = PaddingValues(start = start, end = if (endClearance > 0.dp) 8.dp else end),
+        // The row runs to the screen's edge; the clearance is room after its last card, not a cut.
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(start = start, end = if (endClearance > 0.dp) endClearance + 8.dp else end),
         horizontalArrangement = Arrangement.spacedBy(TILE_GAP_TOUCH),
         content = content,
     )

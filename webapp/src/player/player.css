@@ -282,20 +282,11 @@ html:not([dir=rtl]) :is(.pc-title, .pc-cluster-title):dir(rtl),
 .pc-scrub-bar { width: 180px; height: 8px; margin-top: 10px; border-radius: 4px; background: rgba(255,255,255,.25); overflow: hidden; }
 .pc-scrub-bar span { display: block; height: 100%; background: #2aabee; }
 
-/* The offer (Start over) and the next episode's card, in the chip's tone. */
-.pc-offer {
-  position: absolute; left: 50%; bottom: calc(148px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 2;
-  display: flex; align-items: center; gap: 8px; padding-block: 2px; padding-inline: 20px 4px; min-height: 48px; border-radius: 22px; background: var(--chip);
-  font-size: 0.9375rem; line-height: 1.25rem; white-space: nowrap; max-width: calc(100% - 32px);
-}
-/* On a phone it stands under the top bar (the apps' 88 dp): at the foot it lay over Play on a phone held sideways. */
-.pc[data-variant="phone"] .pc-offer { top: calc(88px + env(safe-area-inset-top)); bottom: auto; }
-.pc[data-variant="phone"].noticed .pc-offer { top: calc(144px + env(safe-area-inset-top)); }
-.pc-offer > span { overflow: hidden; text-overflow: ellipsis; }
-.pc-offer button, .pc-next button {
+/* The next episode's card, in the chip's tone. */
+.pc-next button {
   min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: #2aabee; font: inherit; font-size: 0.9375rem; font-weight: 500; cursor: pointer;
 }
-@media (hover: hover) { .pc-offer button:hover, .pc-next button:hover { background: rgba(255,255,255,.08); } }
+@media (hover: hover) { .pc-next button:hover { background: rgba(255,255,255,.08); } }
 .pc-next {
   position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: calc(110px + env(safe-area-inset-bottom)); z-index: 2;
   padding-block: 14px 12px; padding-inline: 18px 12px; border-radius: 22px; background: var(--chip); max-width: 300px;
@@ -571,7 +562,7 @@ html:not([dir=rtl]) :is(.pc-title, .pc-cluster-title):dir(rtl),
 .pc-switch[aria-checked="true"] .pc-sw::after { transform: translateX(calc(var(--dir) * 14px)); background: var(--on-accent); }
 
 /* A small thing comes from 0.9 and fades; it leaves faster (Leaving keeps it on screen for that). At Off every length is 0. */
-.pc-note, .pc-offer, .pc-next, .pc-corner, .pc-chipline.loop, .pc-zoom-chip, .pc-details, .pc-level, .pc-scrub, .pc-rail {
+.pc-note, .pc-next, .pc-corner, .pc-chipline.loop, .pc-zoom-chip, .pc-details, .pc-level, .pc-scrub, .pc-rail {
   transition: scale var(--small-in) var(--settle), opacity var(--small-in) var(--settle);
   @starting-style { scale: calc(1 - .1 * var(--travel)); opacity: 0; }
 }
@@ -579,7 +570,7 @@ html:not([dir=rtl]) :is(.pc-title, .pc-cluster-title):dir(rtl),
 
 /* Leaving: the same way back, a length shorter, and it takes no input (inert). */
 .pc-up { display: contents; }
-.pc-up.leaving :is(.pc-menu, .pc-note, .pc-offer, .pc-next, .pc-corner, .pc-chipline, .pc-zoom-chip, .pc-details, .pc-level, .pc-scrub, .pc-rail) { scale: calc(1 - .1 * var(--travel)); opacity: 0; transition-duration: var(--small-out); }
+.pc-up.leaving :is(.pc-menu, .pc-note, .pc-next, .pc-corner, .pc-chipline, .pc-zoom-chip, .pc-details, .pc-level, .pc-scrub, .pc-rail) { scale: calc(1 - .1 * var(--travel)); opacity: 0; transition-duration: var(--small-out); }
 .pc-up.leaving .pc-dismiss { display: none; }
 .pc-up.leaving .pc-panel { translate: calc(var(--panel-from) * var(--travel)) 0; opacity: var(--travel); transition-duration: var(--part-out); }
 .pc-up.leaving .pc-sheet-scrim { background-color: transparent; transition-duration: var(--part-out); }

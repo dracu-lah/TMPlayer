@@ -352,7 +352,6 @@ private class PlayerUi(
     var episodesRead by mutableStateOf(false)
     // The media handed on to a Telegram copy before it ever opened, whose leaving saves nothing.
     val neverOpened = arrayOfNulls<PlayerMedia>(1)
-    var resumedFrom by mutableStateOf<Long?>(null)
     var autoplayNext by mutableStateOf(true)
     var nextUpDismissed by mutableStateOf(false)
     var nextUpShown by mutableStateOf(false)
@@ -545,7 +544,6 @@ private class PlayerSession(
     var episodes by ui::episodes
     var episodesRead by ui::episodesRead
     val neverOpened = ui.neverOpened
-    var resumedFrom by ui::resumedFrom
     var autoplayNext by ui::autoplayNext
     var nextUpDismissed by ui::nextUpDismissed
     var nextUpShown by ui::nextUpShown
@@ -784,8 +782,6 @@ private class PlayerSession(
         userSeeked[0] = true
         val to = SeekMath.clampTarget(target, status.durationMs)
         undoOffer = seekUndo.seeked(liveStatus.value.positionMs, to, System.currentTimeMillis())
-        // The resume notice holds the same corner and answers the same question; the newer wins.
-        if (undoOffer != null) resumedFrom = null
         // The clamped place: a chapter mark past the end of a malformed file would end the video (PB-02).
         engine.seekTo(to)
     }
@@ -794,7 +790,6 @@ private class PlayerSession(
         userSeeked[0] = true
         val to = SeekMath.clampSeek(liveStatus.value.positionMs, delta, status.durationMs)
         undoOffer = seekUndo.seeked(liveStatus.value.positionMs, to, System.currentTimeMillis())
-        if (undoOffer != null) resumedFrom = null
         engine.seekBy(delta)
     }
 
@@ -1428,7 +1423,6 @@ private class PlayerSession(
     fun startOver() {
         jumpTo(0)
         engine.play()
-        resumedFrom = null
         // A short watch from here leaves a saved place alone, so starting over forgets it.
         playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatchingCancellable { settings.clearResumePosition(current.item.chatId, current.item.messageId, owner = accountOwner) }.logFailure("PlayerScreen", "settings.clearResumePosition") }
         finishedHere[SettingsStore.progressKey(current.item.chatId, current.item.messageId)]?.spend()
@@ -2414,19 +2408,6 @@ private class PlayerSession(
         // A button that goes away as it is clicked takes the keyboard with it, so each of
         // these hands the keys back to the player, as the skip pill does.
         // Each is kept a moment after it goes, so it leaves the way it came.
-        rememberLast(resumedFrom)?.let { from ->
-            ResumeNotice(
-                from = from,
-                lifted = showControls,
-                onStartOver = {
-                    p.startOver()
-                    p.refocus()
-                },
-                onTimeout = { p.resumedFrom = null },
-                visible = resumedFrom != null,
-            )
-        }
-
         rememberLast(activeSkip)?.let { segment ->
             val counting = skipOffer as? SkipOffer.Counting
             SkipPill(
@@ -3032,7 +3013,6 @@ private fun PlayerSession.Opening() {
                     val (picked, automatic) = choice
                     val upload = item.copy(qualities = fresh.qualities, storyboard = fresh.storyboard, startSec = fresh.startSec)
                     message.lighterForLine = automatic
-                    if (automatic) showFlash(Flash.Kind.Text, s.playerLighterPickedSlow(TelegramQualities.label(picked.quality.height)))
                     neverOpened[0] = current
                     current = current.episode(TelegramQualities.withQuality(upload, picked.quality))
                     return@LaunchedEffect
@@ -3041,7 +3021,6 @@ private fun PlayerSession.Opening() {
         }
         nextUpDismissed = false
         nextUpShown = false
-        resumedFrom = null
         // The head and the index on their way while the settings below are read, for a stream
         // reached any way (the next episode, a reopen) ([com.tmplayer.player.StreamWarmup]).
         val openStartedAt = System.currentTimeMillis()
@@ -3232,7 +3211,6 @@ private fun PlayerSession.Opening() {
         ) {
             showFlash(Flash.Kind.Text, s.playerStereoFound)
         }
-        if (start > 0 && !reopening) resumedFrom = start
         if (shouldPullRemoteResume) {
             launch(com.tmplayer.data.AccountOwner(accountOwner)) {
                 val _ = runCatchingCancellable { com.tmplayer.data.ResumeSync.pullFor(settings) }
@@ -3252,7 +3230,6 @@ private fun PlayerSession.Opening() {
                 ) {
                     openingStartMs = synced
                     engine.seekTo(synced)
-                    if (undoOffer == null) resumedFrom = synced
                 }
             }
         }

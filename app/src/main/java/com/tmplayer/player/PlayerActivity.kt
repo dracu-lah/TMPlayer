@@ -1349,17 +1349,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** Whether the copy playing is the one the viewer picked for this video, which is never swapped by itself. */
     private var copyHandPicked = false
 
-    /** The copy passed over as too heavy here, named as the picture lands ([SmootherPick]). */
-    private var passedOver: SmootherPick.Passed? = null
 
-    /** The passed-over note while it may be on screen, for a pause to take away. */
-    private var passedOverSaid: String? = null
 
     /** What the picture is, for the lines that name it ("AV1 10-bit"), once judged. */
     private var heavyLabel: String? = null
 
-    /** The once-per-video line that the picture decodes in software, waiting for the first frame. */
-    private var softwareNote: String? = null
 
     /** Whether that line is on screen now, so the next key puts it away. */
     private var softwareNoteUp = false
@@ -1543,7 +1537,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // before the viewer has seen anything, unless the viewer picked this copy themselves.
         if (!copyHandPicked && !qualityHandPicked && joinedSource == null && !castUp()) {
             smootherCopy()?.let { copy ->
-                SmootherPick.offer(copy, currentItem(), heavyLabel)
                 switchCopy(copy, remember = false)
                 return true
             }
@@ -1566,7 +1559,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             downloadedVideo == null && joinedSource == null && hasMessage()
         if (!swappable) {
             if (unwatchable) return tooLargeForSoftware(format)
-            noteSoftwareDecode(playing = false)
             return false
         }
         val copies = postItem?.qualities?.takeIf { it.isNotEmpty() } ?: carriedQualities
@@ -1577,8 +1569,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 Swap.NONE -> Unit
             }
             if (unwatchable) return tooLargeForSoftware(format)
-            if (askHeavy(null, copies)) return false
-            noteSoftwareDecode(playing = false)
+            val _ = askHeavy(null, copies)
             return false
         }
         // The copies not known yet: the message is being read as the player opens ([readPost]),
@@ -1592,8 +1583,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (swap == Swap.NONE) {
                 when {
                     unwatchable -> tooLargeForSoftware(format)
-                    askHeavy(null, later) -> Unit
-                    else -> noteSoftwareDecode(playing = true)
+                    else -> {
+                        val _ = askHeavy(null, later)
+                    }
                 }
             }
         }
@@ -1694,26 +1686,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         playEpisode(currentItem().copy(qualities = copies))
     }
 
-    /** Readies the line that the picture decodes in software, on a television, once per video; [playing] says it now. */
-    private fun noteSoftwareDecode(playing: Boolean) {
-        if (!com.tmplayer.data.SoftwareDecode.noteOnce(chatId, messageId)) return
-        // Said for the copy the viewer picked or the only one there is; the watchdog will not say
-        // it again ([stutterOffered]).
-        stutterOffered = true
-        val codec = heavyLabel
-        val note = when {
-            codec == null -> L.playerSoftwareDecodeNote
-            smootherCopy() != null -> L.playerHeavyCopyNoteOthers(codec = codec, device = deviceWord())
-            else -> L.playerHeavyCopyNote(codec = codec, device = deviceWord())
-        }
-        if (playing && firstFrameReady) {
-            softwareNoteUp = true
-            feedback?.message(note, holdMs = SOFTWARE_NOTE_MS)
-        } else {
-            softwareNote = note
-        }
-    }
-
     /** The device word the lines use: TV or phone. */
     private fun deviceWord(): String = if (FormFactor.isTv(this)) "tv" else "phone"
 
@@ -1740,23 +1712,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
             .sortedWith(compareBy<Triple<MediaItem, Int, Int>> { it.second }.thenBy { it.third })
             .firstOrNull()?.first
-    }
-
-    /** "Playing the 720p copy. The 1080p copy is too heavy for this TV.", with Change to the copies. */
-    private fun sayPassedOver(heavy: SmootherPick.Passed) {
-        // No words over a paused picture, and none that compare a copy with its own name.
-        if (player?.playWhenReady == false) return
-        val here = copies.firstOrNull { it.id == currentItem().id } ?: currentItem()
-        val codec = player?.videoFormat?.let { DeviceDecode.pictureOf(it)?.label }
-        val (quality, passed) = com.tmplayer.data.copyNamesApart(here, heavy.item, codec, heavy.codec) ?: return
-        val said = L.playerSmootherCopyPlaying(quality = quality, heavy = passed, device = deviceWord())
-        passedOverSaid = said
-        feedback?.offer(
-            said,
-            L.commonChange,
-            holdMs = PASSED_OVER_MS,
-            focus = FormFactor.isTv(this),
-        ) { openCopies() }
     }
 
     /** Samples the watch once a second while the video plays ([PlaybackWatch]). */
@@ -2343,7 +2298,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** The first video frame of this video is on the screen ([Player.Listener.onRenderedFirstFrame]). */
     private var pictureShown = false
-    private var startOverOffered = false
     private var firstRunHintShown = false
 
     /** How far into the video the download has reached, and whether it has reached the end. */
@@ -2871,7 +2825,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Back from the TV at the TV's place: that is where this carries on, so the opening's
             // "Resuming from" (the place before casting) is neither offered nor applied again.
             resumeMs = positionMs
-            startOverOffered = true
             keepScreenOn(true)
             attachMediaSession(exo)
             exo.seekTo(positionMs)
@@ -3029,7 +2982,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         softwareSwapTried = false
         softwareChecked = false
         ffmpegExtractorRetried = false
-        softwareNote = null
         softwareNoteUp = false
         watch.restart()
         derivedFps = 0f
@@ -3042,7 +2994,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         heavyLabel = null
         heavyKind = null
         hardwareHopTried = false
-        passedOver = SmootherPick.take(from.getLongExtra(EXTRA_CHAT_ID, 0), from.getLongExtra(EXTRA_MESSAGE_ID, 0))
         storyboardFrames?.let { board ->
             board.release()
             storyboardFrames = null
@@ -5021,12 +4972,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (chosen.sizeBytes > 0) fileSizeBytes = chosen.sizeBytes
         playingQuality = chosen.height
         refreshCopyChip()
-        qualityPickedWhy?.let { why ->
-            val text = lighterWords(why, chosen.height)
-            // Long enough to read the longer line about software decoding.
-            val software = why == com.tmplayer.data.TelegramQualities.Why.Software
-            lifecycleScope.launch { if (software) feedback?.message(text, holdMs = SOFTWARE_NOTE_MS) else showGestureFeedback(text) }
-        }
     }
 
     /**
@@ -7053,7 +6998,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         beforeLastSeekMs = -1L
         pastEndBackTo = -1L
         goingBack = false
-        startOverOffered = false
         abLoop = null
         loopHandler.removeCallbacks(loopWatch)
         seekUndo.clear()
@@ -7209,7 +7153,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             noteWaitingForPicture()
             if (!playWhenReady) loadGate?.stallGate?.clear()
-            if (!playWhenReady) passedOverSaid?.let { feedback?.dismissOffer(it) }
             // Heard here before Media3's notification hears it: a pause lets the service out of
             // the foreground at once, so the paused notification can be swiped away.
             if (inBackgroundAudio) PlaybackService.setPlayWhenReady(playWhenReady)
@@ -7296,7 +7239,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     firstFrameReady = true
                     noteSeekIndex()
                     readChapters()
-                    offerStartOver()
                     controls?.setBuffering(false)
                     if (!failurePinned) hideStatus()
                     // Once, as the picture first lands: the viewer sees the name of what they
@@ -7316,18 +7258,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     if (!piecesNoticeShown) {
                         piecesNoticeShown = true
                         piecesNotice?.let { feedback?.message(it, holdMs = PIECES_NOTICE_MS) }
-                    }
-                    // After the pieces' notice, which matters more, and only when that is not up.
-                    softwareNote?.let { note ->
-                        softwareNote = null
-                        if (piecesNotice == null) {
-                            softwareNoteUp = true
-                            feedback?.message(note, holdMs = SOFTWARE_NOTE_MS)
-                        }
-                    }
-                    passedOver?.let { heavy ->
-                        passedOver = null
-                        sayPassedOver(heavy)
                     }
                     // Why the chosen external player was not used, gone with the next key.
                     ExternalPlayRouter.takeNote(chatId, messageId)?.let {
@@ -9669,7 +9599,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             return true
         }
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
-        // The quiet line about software decoding goes with the next press, which still does what
+        // The quiet line about an external player goes with the next press, which still does what
         // it does: the line asks nothing, so it never holds a key back.
         if (softwareNoteUp) {
             softwareNoteUp = false
@@ -9736,7 +9666,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // holds the focus, so OK is its button and Back puts it away.
         if (FormFactor.isTv(this) && feedback?.offerUp == true && !controlsUp && statusOverlay.visibility != View.VISIBLE) {
             when (event.keyCode) {
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (feedback?.offerTakesOk == true) {
                     if (event.repeatCount == 0) feedback?.takeOffer()
                     return true
                 }
@@ -11945,11 +11875,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         App.backgroundScope.launch { val _ = runCatchingCancellable { store.rememberSpeed(scopes, value) }.logFailure("PlayerActivity", "rememberSpeed") }
     }
 
-    /** Puts the "Resuming from" line up for [atMs] and offers the phone's way back to the start. */
+    /** Puts the "Resuming from" line up for [atMs] on the opening screen. */
     private fun showResumeFrom(atMs: Long) {
         resumeNotice = L.playerResumingFrom(Translator.messages.formatter.clock(atMs))
         renderStatusText()
-        offerStartOver()
     }
 
     /**
@@ -11962,26 +11891,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
-     * The phone's way back to the start of a video that opened where it was left: a line over the
-     * picture with "Start over", for a few seconds. It needs both the saved position and a picture,
-     * which arrive in either order, so the two places that learn them both come here. A saved
-     * position within the first seconds is not worth offering, and the television keeps its menu line.
-     */
-    private fun offerStartOver() {
-        if (startOverOffered || !firstFrameReady || resumeMs < RESUME_OFFER_MIN_MS) return
-        if (FormFactor.isTv(this)) return
-        startOverOffered = true
-        feedback?.offer(
-            L.playerResumingFrom(Translator.messages.formatter.clock(resumeMs)),
-            L.playerStartOver,
-        ) { startOver() }
-    }
-
-    /**
      * What the row and the menus no longer show: on a phone that a double tap jumps and which swipes
      * fast is on (see [FirstRunHint]), with "Got it" to put it away sooner; on a television that the
      * arrows jump. Said once ever, the first time the row goes away over a
-     * playing video, and not while the resume offer is up. The tour leaves these to this moment.
+     * playing video. The tour leaves these to this moment.
      */
     private fun showFirstRunHint() {
         if (firstRunHintShown || !firstFrameReady) return
@@ -12632,7 +12545,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         liftSubtitles()
         liftCornerOffers()
         updateDownloadChip()
-        if (!visible && !startOverOffered) showFirstRunHint()
+        if (!visible) showFirstRunHint()
     }
 
     /**
@@ -14460,7 +14373,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         /** How long "Stuttering? Switch" and the passed-over line stay up. */
         private const val STUTTER_OFFER_MS = 12_000L
-        private const val PASSED_OVER_MS = 6_000L
 
         /** How long the word that a file cannot be sought in stays up. */
         private const val SEEK_NOTICE_MS = 6_000L
