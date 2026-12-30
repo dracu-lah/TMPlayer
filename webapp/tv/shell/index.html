@@ -35,6 +35,9 @@ button:focus { outline: none; border-color: #6ea8ff; -webkit-box-shadow: 0 0 0 6
   // Filled in by package.sh: the one place the address lives.
   var ADDRESS = {{ADDRESS_JS}};
   var TIMEOUT_MS = 5000;
+  // Which package this is and its version, filled in by package.sh.
+  var PACKAGE = '{{PACKAGE}}';
+  var VERSION = '{{VERSION}}';
 
   var card = document.getElementById('card');
   var spin = document.getElementById('spin');
@@ -52,16 +55,41 @@ button:focus { outline: none; border-color: #6ea8ff; -webkit-box-shadow: 0 0 0 6
     try { window.close(); } catch (e3) {}
   }
 
-  // Samsung: ask for the media and colour keys so the page gets them, when the API is there.
-  function registerTizenKeys() {
+  // Samsung: ask for the media, colour and digit keys so the page gets them, one by one, so a name this
+  // set refuses costs only itself. What answered goes to the hosted page as plain numbers, for a problem
+  // report (src/tv/facts.ts reads them): which TV APIs answer, and one bit a key that registered. Nothing
+  // about the model or the firmware.
+  var KEYS = [
+    'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind',
+    'MediaTrackPrevious', 'MediaTrackNext', 'ChannelUp', 'ChannelDown', 'Info', 'Caption',
+    'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue',
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'
+  ];
+  function measure() {
+    var apis = 0;
+    var keys = 'none';
+    var known = null;
+    var i, mask;
+    try { if (window.tizen) { apis += 1; } } catch (e) {}
     try {
-      if (!(window.tizen && tizen.tvinputdevice && tizen.tvinputdevice.registerKeyBatch)) { return; }
-      tizen.tvinputdevice.registerKeyBatch([
-        'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind',
-        'MediaTrackPrevious', 'MediaTrackNext', 'ChannelUp', 'ChannelDown', 'Info', 'Caption',
-        'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue'
-      ]);
-    } catch (e) {}
+      var list = tizen.tvinputdevice.getSupportedKeys();
+      known = {};
+      for (i = 0; i < list.length; i++) { known[list[i].name] = true; }
+      apis += 2;
+    } catch (e2) { known = null; }
+    try { if (tizen.application.getCurrentApplication()) { apis += 4; } } catch (e3) {}
+    try { if (window.webOS || window.PalmSystem) { apis += 8; } } catch (e4) {}
+    try {
+      if (window.tizen && tizen.tvinputdevice && tizen.tvinputdevice.registerKey) {
+        mask = 0;
+        for (i = 0; i < KEYS.length; i++) {
+          if (known && !known[KEYS[i]]) { continue; }
+          try { tizen.tvinputdevice.registerKey(KEYS[i]); mask += Math.pow(2, i); } catch (e5) {}
+        }
+        keys = mask.toString(16);
+      }
+    } catch (e6) {}
+    return 'tvfacts=1.' + PACKAGE + '.' + VERSION.split('.').join('-') + '.' + apis.toString(16) + '.' + keys;
   }
 
   function showCard() {
@@ -104,7 +132,7 @@ button:focus { outline: none; border-color: #6ea8ff; -webkit-box-shadow: 0 0 0 6
       if (opened) { return; }
       opened = true;
       clearTimeout(wait);
-      location.replace(fragment ? page + '#' + fragment : page);
+      location.replace(page + '#' + (fragment ? fragment + '&' : '') + facts);
     }
     var wait = setTimeout(function () { open(''); }, 3000);
     if (!origin) { open(''); return; }
@@ -151,7 +179,7 @@ button:focus { outline: none; border-color: #6ea8ff; -webkit-box-shadow: 0 0 0 6
     if (k === 13 && card.className === 'on') { e.preventDefault(); check(); }
   }, false);
 
-  registerTizenKeys();
+  var facts = measure();
   check();
 })();
 </script>

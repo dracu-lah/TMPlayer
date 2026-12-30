@@ -38,6 +38,8 @@ export interface Facts {
     platform: string
     device: string
     language: string
+    /** On a TV, what it allows (tv/facts.ts): goes in a problem report's device line, never in an idea's. */
+    tv?: string
 }
 
 // ---- Text ----------------------------------------------------------------------------------
@@ -158,7 +160,7 @@ export function makeReport(id: string, kind: Kind, message: string, contact: str
         facts: {
             version: cut(cleanLine(facts.version), 40),
             platform: cut(cleanLine(facts.platform), 60),
-            device: cut(cleanLine(facts.device), 160),
+            device: cut(cleanLine(kind === 'problem' && facts.tv ? `${facts.device}; ${facts.tv}` : facts.device), 160),
             language: cut(cleanLine(facts.language), 20),
         },
     }
@@ -315,7 +317,8 @@ function withBody(start: string, head: [string, string][], field: string, messag
 
 /** The "Device or computer" field: the browser, then the language when it is not English. */
 export function deviceLine(f: Facts): string {
-    return !f.language.trim() || f.language.toLowerCase().startsWith('en') ? f.device : `${f.device}, app language ${f.language}`
+    const device = f.tv ? `${f.device}; ${f.tv}` : f.device
+    return !f.language.trim() || f.language.toLowerCase().startsWith('en') ? device : `${device}, app language ${f.language}`
 }
 
 /** The same facts as an e-mail, for somebody without a GitHub account; the typed words follow when there are some. */
@@ -326,6 +329,7 @@ export function mailto(facts: Facts, kind: Kind, message = ''): string {
         `App version: ${facts.version}`,
         `Device: ${facts.device}`,
         `App language: ${facts.language}`,
+        ...(kind === 'problem' && facts.tv ? [`TV: ${facts.tv}`] : []),
         '',
         kind === 'feature' ? 'What I would like TMPlayer to do:' : 'What happened:',
         '',
@@ -364,6 +368,7 @@ export function copyText(facts: Facts, attach = true): string {
         `App version: ${facts.version}`,
         `Device: ${facts.device}`,
         `App language: ${facts.language}`,
+        ...(attach && facts.tv ? [`TV: ${facts.tv}`] : []),
     ].join('\n')
     const logs = attach ? logsFor(facts) : null
     return logs ? `${base}\n\n${logs.text}` : base

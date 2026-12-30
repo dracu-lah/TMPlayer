@@ -569,6 +569,8 @@ test('ES5 only in the service files (Node 8 on webOS 5 and 6)', () => {
 function runWrapper({ address, luna }) {
     const vm = require('node:vm')
     const html = fs.readFileSync(path.join(__dirname, '..', 'shell', 'index.html'), 'utf8').replace('{{ADDRESS_JS}}', JSON.stringify(address))
+        .replace('{{PACKAGE}}', 'ipk')
+        .replace('{{VERSION}}', '1.0.0')
     const script = /<script>([\s\S]*)<\/script>/.exec(html)[1]
     const el = () => ({ className: '', focus() {}, addEventListener() {} })
     return new Promise((resolve) => {
@@ -591,6 +593,9 @@ function runWrapper({ address, luna }) {
     })
 }
 
+/** What the page adds about the TV (facts.test.ts holds it to the facts themselves): these stubs answer no TV API but Luna's bridge. */
+const FACTS = 'tvfacts=1.ipk.1-0-0.0.none'
+
 test('wrapper: starts the service and opens the page with port and token in the fragment', async () => {
     let seen
     const opened = await runWrapper({
@@ -602,14 +607,15 @@ test('wrapper: starts the service and opens the page with port and token in the 
     })
     assert.equal(seen.uri, 'luna://org.tmplayer.tv.service/start')
     assert.deepEqual(seen.params, { origin: 'https://web.tmplayer.org' })
-    assert.equal(opened, `https://web.tmplayer.org/#tvsvc=38491.${'ab12'.repeat(9)}`)
+    assert.equal(opened, `https://web.tmplayer.org/#tvsvc=38491.${'ab12'.repeat(9)}&${FACTS}`)
 })
 
 test('wrapper: a service that fails, answers garbage, or is not there opens the plain address', async () => {
-    const plain = 'http://10.0.0.5:8092/?x=1'
-    assert.equal(await runWrapper({ address: plain, luna: () => ({ returnValue: false, errorText: 'origin' }) }), plain)
-    assert.equal(await runWrapper({ address: plain, luna: () => ({ returnValue: true, port: 99999, token: 'ab12'.repeat(9) }) }), plain)
-    assert.equal(await runWrapper({ address: plain, luna: () => ({ returnValue: true, port: 4000, token: '"><script>' }) }), plain)
-    assert.equal(await runWrapper({ address: plain, luna: null }), plain, 'Samsung: no Luna at all')
-    assert.equal(await runWrapper({ address: 'https://web.tmplayer.org/#old', luna: () => ({ returnValue: true, port: 4000, token: 'ab12'.repeat(9) }) }), `https://web.tmplayer.org/#tvsvc=4000.${'ab12'.repeat(9)}`)
+    const address = 'http://10.0.0.5:8092/?x=1'
+    const plain = `${address}#${FACTS}`
+    assert.equal(await runWrapper({ address, luna: () => ({ returnValue: false, errorText: 'origin' }) }), plain)
+    assert.equal(await runWrapper({ address, luna: () => ({ returnValue: true, port: 99999, token: 'ab12'.repeat(9) }) }), plain)
+    assert.equal(await runWrapper({ address, luna: () => ({ returnValue: true, port: 4000, token: '"><script>' }) }), plain)
+    assert.equal(await runWrapper({ address, luna: null }), plain, 'Samsung: no Luna at all')
+    assert.equal(await runWrapper({ address: 'https://web.tmplayer.org/#old', luna: () => ({ returnValue: true, port: 4000, token: 'ab12'.repeat(9) }) }), `https://web.tmplayer.org/#tvsvc=4000.${'ab12'.repeat(9)}&${FACTS}`)
 })

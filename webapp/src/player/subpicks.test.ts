@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test, beforeEach } from 'node:test'
 import { forgetKept, setKeepStore, type Hit, type KeepStore } from './msone.ts'
-import { boundCopies, clearOff, forgetPick, MAX_COPY_BYTES, MAX_PICKS, pickCount, readState, recallPick, rememberOff, rememberPick, restorePick, setPickClock, setPickStore, wipePicks, type RestoreDeps } from './subpicks.ts'
+import { boundCopies, clearOff, forgetPick, MAX_COPY_BYTES, MAX_PICKS, pickCount, readState, recallPick, rememberChatPick, rememberOff, rememberPick, restorePick, setPickClock, setPickStore, wipePicks, type ChatPickRef, type RestoreDeps } from './subpicks.ts'
 import { setPickTimeout, wipeAllPicks } from './subpicks-db.ts'
 
 const hit = (id: string): Hit => ({
@@ -363,4 +363,45 @@ test('boundCopies counts a shared copy once and drops the longest unused', () =>
     const out = boundCopies(list, 10)
     // c2 was last used at 2, c1 at 3 (through key c): c2 goes.
     assert.deepEqual(out.map((x) => x.copy), ['c1', null, 'c1'])
+})
+
+const ref = (messageId = 77): ChatPickRef => ({ chatId: 5, messageId, fileName: 'Harbour.Notes.2020.mkv', key: 'AgADsub', name: 'Harbour.en.srt', language: 'en' })
+const chatDeps = (fromChat: RestoreDeps['fromChat']): RestoreDeps => ({
+    stopped: () => true,
+    cached: async () => null,
+    mayDownload: () => false,
+    download: async () => null,
+    fromChat,
+})
+
+test('a subtitle from the chat comes back from its copy, with no line and whatever MSone says', async () => {
+    await rememberChatPick(KEYS, ref(), srt('Harbour.en.srt'))
+    const found = await restorePick(KEYS, chatDeps(async () => { throw new Error('offline') }))
+    assert.ok(found.kind === 'chat' && found.fromDevice)
+    assert.equal(found.file.name, 'Harbour.en.srt')
+    assert.deepEqual(found.chat, ref())
+})
+
+test('a chat that restricts saving keeps no copy, only where to read it again; gone is quiet', async () => {
+    await rememberChatPick(KEYS, ref(), null)
+    assert.deepEqual(copies(), [])
+    const again = await restorePick(KEYS, chatDeps(async () => srt('again.srt')))
+    assert.ok(again.kind === 'chat' && !again.fromDevice)
+    assert.deepEqual(await restorePick(KEYS, chatDeps(async () => null)), { kind: 'none' })
+    assert.deepEqual(await restorePick(KEYS, chatDeps(async () => { throw new Error('gone') })), { kind: 'none' })
+})
+
+test('Off replaces a chat pick and stays off; a track chosen again never drops a chat pick', async () => {
+    await rememberChatPick(KEYS, ref(), srt())
+    await clearOff(KEYS)
+    assert.equal((await restorePick(KEYS, chatDeps(async () => null))).kind, 'chat')
+    await rememberOff(KEYS)
+    assert.deepEqual(copies(), [])
+    assert.deepEqual(await restorePick(KEYS, chatDeps(async () => srt())), { kind: 'off' })
+})
+
+test('a garbage chat record reads as no pick', async () => {
+    const bad = [null, 7, {}, { ...ref(), key: '' }, { ...ref(), chatId: '5' }, { ...ref(), name: 'n'.repeat(301) }, { ...ref(), language: null }]
+    assert.deepEqual(readState({ picks: bad.map((chat, i) => ({ key: `k${i}`, at: i, chat })) }), [])
+    assert.deepEqual(readState({ picks: [{ key: 'k', at: 1, chat: ref(), copy: 'other', size: 4 }] }).map((e) => e.copy), [null])
 })
