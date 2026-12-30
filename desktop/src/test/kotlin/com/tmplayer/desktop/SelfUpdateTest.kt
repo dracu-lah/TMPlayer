@@ -3,14 +3,22 @@ package com.tmplayer.desktop
 import com.tmplayer.data.Release
 import com.tmplayer.data.ReleaseAsset
 import com.tmplayer.data.ReleaseVersion
+import com.sun.net.httpserver.HttpServer
 import com.tmplayer.data.UpdateFeed
+import com.tmplayer.data.UpdateWords
+import com.tmplayer.i18n.L
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 
 class SelfUpdateTest {
 
@@ -222,5 +230,142 @@ class SelfUpdateTest {
     fun `the upgrade code matches the msi's`() {
         val gradle = File("build.gradle.kts").readText()
         assertTrue(gradle.contains("upgradeUuid = \"${SelfUpdate.UPGRADE_CODE}\""))
+    }
+
+    /** An AppImage in a folder of its own, and a local server that has [body] as the next one. */
+    private class Place(val body: ByteArray, promised: Int = body.size) : AutoCloseable {
+        val root: File = Files.createTempDirectory("tm-appimage").toFile()
+        val app = File(root, "apps/TMPlayer.AppImage")
+        val work = File(root, "work")
+        var requests = 0
+        private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+
+        init {
+            app.parentFile.mkdirs()
+            app.writeText("#!/bin/sh\necho old\n")
+            Files.setPosixFilePermissions(app.toPath(), PosixFilePermissions.fromString("rwxr-xr-x"))
+            server.createContext("/") { exchange ->
+                requests++
+                exchange.sendResponseHeaders(200, promised.toLong())
+                runCatching {
+                    exchange.responseBody.write(body)
+                    exchange.responseBody.flush()
+                }
+                exchange.close()
+            }
+            server.start()
+        }
+
+        fun release(sha256: String = hashOf(body)) = Release(
+            version = "9.0.0",
+            pageUrl = "page",
+            assets = mapOf(
+                "linux-x64-appimage" to ReleaseAsset(
+                    "http://${server.address.hostString}:${server.address.port}/next.AppImage",
+                    sha256 = sha256,
+                    size = body.size.toLong(),
+                ),
+            ),
+        )
+
+        fun update(release: Release = release(), free: Long = Long.MAX_VALUE): UpdateProgress {
+            val updater = SelfUpdate(InstallKind.AppImage, work, app.path) { free }
+            runBlocking { updater.update(release) }
+            return updater.progress.value
+        }
+
+        /** The old app is as it was, and nothing is half written beside it. */
+        fun assertUntouched() {
+            assertEquals("#!/bin/sh\necho old\n", app.readText())
+            assertEquals(listOf("TMPlayer.AppImage"), app.parentFile.list()?.toList())
+        }
+
+        override fun close() {
+            server.stop(0)
+            app.parentFile.setWritable(true)
+            root.deleteRecursively()
+        }
+
+        private fun hashOf(bytes: ByteArray): String {
+            val file = Files.createTempFile("tm-hash", ".bin").toFile()
+            file.writeBytes(bytes)
+            return SelfUpdate.sha256(file).also { file.delete() }
+        }
+    }
+
+    private fun posix() = assumeTrue(File.separatorChar == '/')
+
+    private val next = "#!/bin/sh\necho new\n".toByteArray()
+
+    @Test
+    fun `the new appimage takes the old name and mode, and starts`() {
+        posix()
+        Place(next).use { place ->
+            // Left by an update that was cut off.
+            File(place.app.parentFile, ".TMPlayer.AppImage.new").writeText("half")
+            assertEquals(UpdateProgress.Ready("9.0.0"), place.update())
+            assertEquals(listOf("TMPlayer.AppImage"), place.app.parentFile.list()?.toList())
+            assertEquals("rwxr-xr-x", PosixFilePermissions.toString(Files.getPosixFilePermissions(place.app.toPath())))
+            val started = ProcessBuilder(place.app.path).start()
+            assertEquals("new", started.inputStream.bufferedReader().readText().trim())
+        }
+    }
+
+    @Test
+    fun `a download with the wrong hash never touches the app`() {
+        posix()
+        Place(next).use { place ->
+            assertEquals(UpdateProgress.Failed(UpdateWords.DAMAGED), place.update(place.release(sha256 = "0".repeat(64))))
+            place.assertUntouched()
+        }
+    }
+
+    @Test
+    fun `a folder that cannot be written is found before any request`() {
+        posix()
+        Place(next).use { place ->
+            place.app.parentFile.setWritable(false)
+            // Root writes anywhere.
+            assumeTrue(!place.app.parentFile.canWrite())
+            val words = L.updateAppimageNotWritable(place.app.parentFile.absolutePath)
+            assertEquals(UpdateProgress.Failed(words), place.update())
+            assertEquals(0, place.requests)
+            place.assertUntouched()
+        }
+    }
+
+    @Test
+    fun `a full disk, a dropped line and a failed write are told apart`() {
+        posix()
+        val full = Place(next).use { place ->
+            val words = (place.update(free = 3) as UpdateProgress.Failed).message
+            assertEquals(0, place.requests)
+            place.assertUntouched()
+            words
+        }
+        assertTrue(full, full != UpdateWords.UNREACHABLE && full != L.updateCouldNotSave)
+        Place(next, promised = next.size + 1000).use { place ->
+            assertEquals(UpdateProgress.Failed(UpdateWords.UNREACHABLE), place.update())
+            assertFalse(File(place.work, "next.AppImage.part").exists())
+            place.assertUntouched()
+        }
+        Place(next).use { place ->
+            // A file where the download folder should be: nothing can be written there.
+            place.work.writeText("")
+            assertEquals(UpdateProgress.Failed(L.updateCouldNotSave), place.update())
+            place.assertUntouched()
+        }
+    }
+
+    @Test
+    fun `a failed replace says so and leaves nothing beside the app`() {
+        posix()
+        Place(next).use { place ->
+            // A folder with something in it cannot be renamed over.
+            place.app.delete()
+            File(place.app, "in the way").apply { parentFile.mkdirs() }.writeText("")
+            assertEquals(UpdateProgress.Failed(L.updateCouldNotReplace(place.app.absolutePath)), place.update())
+            assertEquals(listOf("TMPlayer.AppImage"), place.app.parentFile.list()?.toList())
+        }
     }
 }
