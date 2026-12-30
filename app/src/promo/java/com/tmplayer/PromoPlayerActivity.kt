@@ -202,15 +202,6 @@ class PromoPlayerActivity : FragmentActivity(), TrackPickerHost {
                         focus = tv,
                     ) {}
                 }
-                "passed" -> {
-                    controls.hideNow()
-                    feedback.offer(
-                        L.playerSmootherCopyPlaying(quality = "smaller copy", heavy = "original", device = if (tv) "tv" else "phone"),
-                        L.commonChange,
-                        holdMs = 60_000L,
-                        focus = tv,
-                    ) {}
-                }
                 "ask" -> {
                     controls.hideNow()
                     com.tmplayer.player.PlayerSheets(this, findViewById(R.id.player_root)) {}.showHeavyAsk(

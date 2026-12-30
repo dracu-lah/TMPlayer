@@ -435,7 +435,6 @@ export const PAGE_STRINGS = [
     'player.bookmarks_count',
     'player.bookmarks_empty',
     'player.buffering',
-    'player.cached_chip',
     'player.caching_rate',
     'player.cant_play',
     'player.error_dolby_vision',
