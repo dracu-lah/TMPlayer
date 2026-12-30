@@ -965,6 +965,8 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             isClickable = true
             isFocusable = true
         }
+        private var shownAtMs = 0L
+
         /** How long the offer up now stays, the reader's own time where one is on. */
         private var waitMs = 0L
 
@@ -992,6 +994,8 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         }
 
         init {
+            val early = EarlyTouchGate { shownAtMs }
+            button.setOnTouchListener { _, event -> early.swallows(event) }
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = ContextCompat.getDrawable(context, R.drawable.bg_player_chip)
@@ -1013,6 +1017,7 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
         }
 
         fun show(text: String, action: String, holdMs: Long, tick: Boolean, focus: Boolean, onAction: () -> Unit) {
+            if (visibility != VISIBLE || pending == null || !says(text)) shownAtMs = SystemClock.uptimeMillis()
             label.text = text
             tickView.visibility = if (tick) VISIBLE else GONE
             tickView.animate().cancel()

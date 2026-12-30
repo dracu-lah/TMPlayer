@@ -55,13 +55,13 @@ class DismissibleNoteRenderTest {
     @Test
     fun `a note closed in one run is still closed when the store is recreated`() {
         runComposeUiTest {
-            setContent { TmMaterialTheme(dark = true) { ProvideNotes(store()) { DismissibleNote(CardIds.NOTE_NOT_IN_CHAT, "Once") } } }
+            setContent { TmMaterialTheme(dark = true) { ProvideNotes(store()) { DismissibleNote(CardIds.NOTE_SELECTION_MIX, "Once") } } }
             waitUntil(timeoutMillis = 5_000L) { onAllNodesWithText("Once").fetchSemanticsNodes().size == 1 }
             onNode(hasClickAction()).performClick()
-            waitUntil(timeoutMillis = 5_000L) { runBlocking { store().cardDismissed(CardIds.NOTE_NOT_IN_CHAT).first() } }
+            waitUntil(timeoutMillis = 5_000L) { runBlocking { store().cardDismissed(CardIds.NOTE_SELECTION_MIX).first() } }
         }
         runComposeUiTest {
-            setContent { TmMaterialTheme(dark = true) { ProvideNotes(store()) { DismissibleNote(CardIds.NOTE_NOT_IN_CHAT, "Once") } } }
+            setContent { TmMaterialTheme(dark = true) { ProvideNotes(store()) { DismissibleNote(CardIds.NOTE_SELECTION_MIX, "Once") } } }
             waitForIdle()
             Thread.sleep(300)
             waitForIdle()

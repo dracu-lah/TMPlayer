@@ -1,5 +1,7 @@
 package com.tmplayer.player
 
+import android.graphics.Typeface
+import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -74,24 +76,29 @@ class SkipPill(
         visibility = if (tv) View.VISIBLE else View.GONE
     }
 
-    /** The phone's Cancel under the words while a countdown runs; its own target, so a tap on it does not skip. */
+    /** The phone's Cancel beside the words while a countdown runs: its own target, so a tap on it does not skip. */
     private val cancel = TextView(context).apply {
         setTextColor(context.getColor(R.color.accent))
-        textSize = 14f
+        textSize = 15f
+        typeface = Typeface.DEFAULT_BOLD
         maxLines = 1
         gravity = Gravity.CENTER
         text = L.commonCancel
-        setPadding(px(16), px(6), px(16), px(2))
+        minWidth = px(48)
+        minHeight = px(48)
+        setPadding(px(10), 0, px(10), 0)
         visibility = View.GONE
         isClickable = true
         setOnClickListener { onCancel() }
     }
 
+    private var shownAtMs = 0L
+
     val view: LinearLayout = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
+        // A phone has one line of words and Cancel beside it; a television has its hint under the words.
+        orientation = if (tv) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        gravity = if (tv) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
         background = context.getDrawable(if (tv) R.drawable.bg_player_chip_focus else R.drawable.bg_player_chip)
-        setPadding(px(22), px(if (tv) 12 else 11), px(22), px(if (tv) 10 else 11))
         visibility = View.GONE
         id = View.generateViewId()
         isFocusable = false
@@ -111,10 +118,26 @@ class SkipPill(
         } else {
             isClickable = true
             setOnClickListener { onSkip() }
+            val early = EarlyTouchGate { shownAtMs }
+            setOnTouchListener { _, event -> early.swallows(event) }
         }
-        addView(label)
-        addView(hint)
-        addView(cancel)
+        if (tv) {
+            addView(label)
+            addView(hint)
+        } else {
+            // The words give way, never Cancel, on a narrow screen with large type.
+            addView(label, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(cancel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = px(8) })
+        }
+    }
+
+    /** The chip's own room: none above and below a 48 dp Cancel, which makes the height itself. */
+    private fun pad(counting: Boolean) = with(view) {
+        when {
+            tv -> setPadding(px(22), px(12), px(22), px(10))
+            counting -> setPaddingRelative(px(22), 0, px(8), 0)
+            else -> setPadding(px(22), px(11), px(22), px(11))
+        }
     }
 
     init {
@@ -140,6 +163,9 @@ class SkipPill(
      */
     fun show(segment: SkipSegment, secondsLeft: Int? = null) {
         isCounting = secondsLeft != null
+        if (!isShown) shownAtMs = SystemClock.uptimeMillis()
+        label.maxLines = if (!tv && secondsLeft != null) 2 else 1
+        pad(secondsLeft != null)
         if (secondsLeft == null) {
             label.text = words(segment)
             cancel.visibility = View.GONE

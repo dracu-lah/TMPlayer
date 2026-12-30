@@ -38,12 +38,4 @@ class PlayGateTest {
         titles.whereToWatch(PosterChoice(1, false, "Night Train", 2020, "en", "", null))
         assertEquals(2, asked)
     }
-
-    @Test
-    fun `the ask to post missing episodes shows in every build but Play`() {
-        assertTrue(showsMissingAsk(2))
-        assertFalse(showsMissingAsk(0))
-        PlayPolicy.storeBuild = true
-        assertFalse(showsMissingAsk(2))
-    }
 }

@@ -28,8 +28,6 @@ object CardIds {
     const val NOTE_SORT_LOADED = "note_sort_loaded"
     const val NOTE_SELF_DESTRUCT = "note_self_destruct"
     const val NOTE_SELECTION_MIX = "note_selection_mix"
-    const val NOTE_NOT_IN_CHAT = "note_not_in_chat"
     const val NOTE_AUTO_SAVED = "note_auto_saved"
-    const val NOTE_FROM_NAME = "note_from_name"
     const val NOTE_EPISODES_GESTURE = "note_episodes_gesture"
 }

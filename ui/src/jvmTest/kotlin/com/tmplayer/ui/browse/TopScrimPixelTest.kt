@@ -197,4 +197,23 @@ class TopScrimPixelTest {
         )
         assertNoHardAlphaStepInTopRows(map, rows = 48, x = x)
     }
+
+    @Test
+    fun theStatusShadeMeltsOutFortyDpUnderTheBar() {
+        compose.setContent {
+            TmMaterialTheme(dark = true) {
+                Box(Modifier.size(360.dp, 140.dp).background(Color.White).testTag("shade-stage")) {
+                    com.tmplayer.ui.components.StatusBarShade(24.dp)
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val map = compose.onNodeWithTag("shade-stage").captureToImage().toPixelMap()
+        val density = compose.density.density
+        // Still tinting 20 dp under the bar, gone by 40 dp, and no step on the way.
+        assertTrue(map[map.width / 2, (44 * density).toInt()].red < 0.99f)
+        assertTrue(map[map.width / 2, (66 * density).toInt()].red >= 0.99f)
+        assertNoHardAlphaStepInTopRows(map, rows = (64 * density).toInt())
+    }
 }

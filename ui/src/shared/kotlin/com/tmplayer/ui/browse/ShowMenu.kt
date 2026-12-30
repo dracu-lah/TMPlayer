@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.deviceForm
+import com.tmplayer.data.DeviceForm
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.components.tvPressScale
 import androidx.compose.foundation.background
@@ -91,6 +93,8 @@ fun ShowMenu(
     marksOnly: Boolean = false,
     /** Opens the show's page, from a card; null leaves Details out (the page itself). */
     onOpen: (() -> Unit)? = null,
+    /** A phone's list: one line a row, keeping only the counts. */
+    oneLine: Boolean = deviceForm() == DeviceForm.Phone,
 ) {
     val s = LocalStrings.current
     var marks by remember(series.key) { mutableStateOf(marksOnly) }
@@ -105,16 +109,16 @@ fun ShowMenu(
                     if (on) {
                         MenuLine(s.detailWatchLaterRemove, TmIcons.Close, null) { onDismiss(); actions.onWatchLater(false) }
                     } else {
-                        MenuLine(s.detailWatchLaterAdd, TmIcons.Clock, s.detailWatchLaterAddDetail) { onDismiss(); actions.onWatchLater(true) }
+                        MenuLine(s.detailWatchLaterAdd, TmIcons.Clock, s.detailWatchLaterAddDetail.unless(oneLine)) { onDismiss(); actions.onWatchLater(true) }
                     },
                 )
             }
-            actions.onAddToList?.let { pick -> add(MenuLine(s.listsAddTo, TmIcons.List, s.listsAddToDetail) { onDismiss(); pick() }) }
+            actions.onAddToList?.let { pick -> add(MenuLine(s.listsAddTo, TmIcons.List, s.listsAddToDetail.unless(oneLine)) { onDismiss(); pick() }) }
             if (actions.onMark != null && choices.isNotEmpty()) {
                 add(MenuLine(s.seriesMarkTitle, TmIcons.Check, null) { marks = true })
             }
             actions.onOpenChat?.let { chat ->
-                add(MenuLine(s.detailOpenChat(actions.chatTitle), TmIcons.ArrowForward, s.detailOpenChatDetail) { onDismiss(); chat() })
+                add(MenuLine(s.detailOpenChat(actions.chatTitle), TmIcons.ArrowForward, s.detailOpenChatDetail.unless(oneLine)) { onDismiss(); chat() })
             }
         }
     }
@@ -127,6 +131,8 @@ fun ShowMenu(
         cancel = s.commonCancel,
     )
 }
+
+private fun String.unless(cut: Boolean): String? = takeUnless { cut }
 
 /** "Mark season 2 as watched", "Mark the whole show as unwatched". */
 internal fun markLabel(choice: ShowMarks.Choice, s: Messages): String = when (choice.scope) {

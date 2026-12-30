@@ -69,7 +69,7 @@
 1 ui/src/shared/kotlin/com/tmplayer/ui/browse/PosterPicker.kt
 10 ui/src/shared/kotlin/com/tmplayer/ui/browse/SearchResultsUi.kt
 3 ui/src/shared/kotlin/com/tmplayer/ui/browse/SearchTitlesUi.kt
-2 ui/src/shared/kotlin/com/tmplayer/ui/browse/SeasonsSection.kt
+1 ui/src/shared/kotlin/com/tmplayer/ui/browse/SeasonsSection.kt
 11 ui/src/shared/kotlin/com/tmplayer/ui/browse/Series.kt
 1 ui/src/shared/kotlin/com/tmplayer/ui/browse/ShowMenu.kt
 1 ui/src/shared/kotlin/com/tmplayer/ui/browse/Ticks.kt

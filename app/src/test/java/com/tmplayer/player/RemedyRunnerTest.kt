@@ -100,7 +100,7 @@ class RemedyRunnerTest {
         var key: String? = "amlogic1/28/hevc:10:1080:30/2/mkv/eac3"
         val reopened = mutableListOf<DecoderPolicy>()
         val engines = mutableListOf<EngineDecision>()
-        val said = mutableListOf<String>()
+        val logged = mutableListOf<String>()
         val sheets = mutableListOf<String>()
         val redelivered = mutableListOf<PlaybackException>()
         var saved: RemedyMemory? = null
@@ -172,9 +172,6 @@ class RemedyRunnerTest {
             engine = decision
             return true
         }
-        override fun say(text: String) {
-            said += text
-        }
         override fun offer(text: String, action: String, onTap: () -> Unit) = Unit
         override fun sheet(text: String) {
             sheets += text
@@ -185,7 +182,10 @@ class RemedyRunnerTest {
         override fun saveMemory(memory: RemedyMemory) {
             saved = memory
         }
-        override fun log(line: String) = Unit
+        override fun log(line: String) {
+            logged += line
+        }
+        val hops get() = logged.filter { it.startsWith("Remedy: ") && " hop " in it }
         val traced = mutableListOf<TraceHop>()
         val tracedFacts = mutableListOf<Map<String, String>>()
         override fun traceHop(hop: TraceHop) {
@@ -238,7 +238,7 @@ class RemedyRunnerTest {
         assertTrue(runner.onPlayerError(decoderError(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED)))
         assertEquals(1, player.reopened.size)
         assertEquals(setOf("OMX.amlogic.hevc.decoder.awesome2"), player.reopened.single().excluded)
-        assertEquals(listOf(com.tmplayer.i18n.L.playerRemedyAnotherWay), player.said)
+        assertEquals(1, player.hops.size)
         // The next decoder fails at once: the probation waits, then nothing at the decoder level is
         // left (software cannot take this picture here).
         play()
@@ -310,7 +310,7 @@ class RemedyRunnerTest {
         clock.advance(FrozenOutputWatch.FROZEN_MS + 2_000)
         assertEquals(1, player.reopened.size)
         assertEquals(DecoderPolicy.Default, player.reopened.single())
-        assertEquals(listOf(com.tmplayer.i18n.L.playerRemedyPictureRestart), player.said)
+        assertEquals(1, player.hops.size)
         // The reload shows a picture, which freezes again: the software decoder next.
         player.frames = true
         play()
@@ -343,7 +343,7 @@ class RemedyRunnerTest {
         openUncounted()
         clock.advance(60_000)
         assertTrue(player.reopened.isEmpty())
-        assertTrue(player.said.isEmpty())
+        assertTrue(player.hops.isEmpty())
         assertTrue(player.sheets.isEmpty())
     }
 
@@ -354,7 +354,7 @@ class RemedyRunnerTest {
         runner.seeked()
         clock.advance(40_000)
         assertTrue(player.reopened.isEmpty())
-        assertTrue(player.said.isEmpty())
+        assertTrue(player.hops.isEmpty())
         assertTrue(player.sheets.isEmpty())
     }
 
@@ -409,7 +409,7 @@ class RemedyRunnerTest {
         val again = player.reopened.single()
         assertEquals(setOf(av1Sdr), again.noSdrRequest)
         assertTrue("the same decoder", again.excluded.isEmpty())
-        assertTrue("nothing on screen", player.said.isEmpty())
+        assertTrue("no hop", player.hops.isEmpty())
         assertTrue(runner.current!!.hops.isEmpty())
         assertTrue("not learned before a picture", player.saved?.noSdrRequest.orEmpty().isEmpty())
         player.frames = true
@@ -711,7 +711,7 @@ class RemedyRunnerTest {
         assertEquals(RemedyRunner.ViewerOutcome.Tried, runner.viewerReported(RemedyRunner.ViewerReport.Stutter))
         assertEquals(1, player.reopened.size)
         assertEquals("the stutter steps: async queueing first on API 28", DecoderPolicy.Async.On, player.reopened.single().async)
-        assertEquals(listOf(com.tmplayer.i18n.L.playerRemedyAnotherWay), player.said)
+        assertEquals(1, player.hops.size)
         val record = player.saved!!.records.values.single()
         assertEquals("hard evidence for the class", 1, record.stutters)
         assertEquals(1, record.hops)
@@ -1083,14 +1083,14 @@ class RemedyRunnerTest {
         // The next video of the same class: built without the bad decoder before its first frame,
         // with no hop spent and nothing said.
         player.reopened.clear()
-        player.said.clear()
+        player.logged.clear()
         runner.newVideo(KnownRemedies(), active = true)
         runner.memoryLoaded(memory)
         val first = runner.policyForBuild()
         assertTrue(first.excluded.isEmpty())
         runner.tracksKnown()
         assertEquals(setOf("OMX.amlogic.hevc.decoder.awesome2"), player.reopened.single().excluded)
-        assertTrue(player.said.isEmpty())
+        assertTrue(player.hops.isEmpty())
         assertTrue(runner.current!!.hops.isEmpty())
         // Opened again on that path, the tracks are known again: no second re-open.
         runner.tracksKnown()
@@ -1116,7 +1116,7 @@ class RemedyRunnerTest {
         assertTrue(hop.softwareAudio)
         assertFalse(hop.softwareVideo)
         assertTrue(hop.excluded.isEmpty())
-        assertEquals(listOf(com.tmplayer.i18n.L.playerRemedySoundAnotherWay), player.said)
+        assertEquals(1, player.hops.size)
         val memory = player.saved!!
 
         // The next video of the class, before any minute of clean play: its sound starts in PCM.
@@ -1154,7 +1154,7 @@ class RemedyRunnerTest {
         assertFalse(hop.softwareAudio)
         assertFalse(hop.softwareVideo)
         assertTrue(hop.shortClass().endsWith("+pt_off"))
-        assertEquals(listOf(com.tmplayer.i18n.L.playerRemedySoundAnotherWay), player.said)
+        assertEquals(1, player.hops.size)
     }
 
     @Test
@@ -1234,7 +1234,7 @@ class RemedyRunnerTest {
         runner.seeked()
         player.frames = false
         clock.advance(FrozenOutputWatch.FROZEN_MS + 2_000)
-        assertEquals(listOf(com.tmplayer.i18n.L.playerRemedyPictureRestart), player.said)
+        assertEquals(1, player.hops.size)
     }
 
     @Test
@@ -1259,7 +1259,6 @@ class RemedyRunnerTest {
         player.frames = false
         clock.advance(FrozenOutputWatch.FROZEN_MS + 2_000)
         assertTrue(player.reopened.isEmpty())
-        assertTrue("nothing said about a hop that did not happen", player.said.isEmpty())
         assertEquals(listOf(com.tmplayer.i18n.L.playerRemedyPictureStopped), player.sheets)
         assertTrue(clock.tasks.isEmpty())
         // An error then is the player's own to show.
@@ -1291,7 +1290,7 @@ class RemedyRunnerTest {
         assertEquals(RemedyRunner.ViewerOutcome.Tried, runner.viewerPassthroughOff())
         assertEquals("the same count as every step", 2, runner.current!!.hops.size)
         assertTrue("the sound output now takes PCM only", player.reopened.last().passthroughOff)
-        assertEquals(com.tmplayer.i18n.L.playerRemedySoundAnotherWay, player.said.last())
+        assertTrue(player.hops.isNotEmpty())
         assertTrue(player.sheets.isEmpty())
         play()
         assertEquals("a second press has nothing left to take", RemedyRunner.ViewerOutcome.Recorded, runner.viewerPassthroughOff())

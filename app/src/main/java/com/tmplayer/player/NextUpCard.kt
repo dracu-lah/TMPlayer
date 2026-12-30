@@ -5,8 +5,10 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
+import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -47,8 +49,10 @@ class NextUpCard(
         maxWidth = px(if (tv) 340 else 260)
     }
 
-    /** Play now, which a television focuses as the card comes up. */
-    val play: Button = button(L.playerPlayNow, onPlay)
+    private var shownAtMs = 0L
+
+    /** Play now, which a television focuses as the card comes up. A finger waits a moment ([EarlyTouch]). */
+    val play: Button = button(L.playerPlayNow, onPlay, EarlyTouchGate { shownAtMs }::swallows)
 
     val view: LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -92,6 +96,7 @@ class NextUpCard(
     fun show(label: String, secondsLeft: Long): Boolean {
         text.text = L.playerNextUpCard(label, secondsLeft)
         if (isShown) return false
+        shownAtMs = SystemClock.uptimeMillis()
         view.visibility = View.VISIBLE
         return true
     }
@@ -103,13 +108,13 @@ class NextUpCard(
         return hadFocus
     }
 
-    private fun button(label: String, action: () -> Unit) =
+    private fun button(label: String, action: () -> Unit, swallows: (MotionEvent) -> Boolean = { false }) =
         Button(context, null, android.R.attr.borderlessButtonStyle).apply {
             text = label
             setTextColor(context.getColor(R.color.accent))
             isAllCaps = false
             setOnClickListener { action() }
-            pressSinks()
+            pressSinks(swallows)
             if (tv) {
                 textSize = 16f
                 background = StateListDrawable().apply {
