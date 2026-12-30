@@ -835,6 +835,9 @@ compose.desktop {
             // Unsafe in datastore. Nothing references java.sql or java.management, and java.naming
             // still arrives on its own because jdk.security.auth requires it.
             modules("jdk.unsupported", "jdk.security.auth", "jdk.net")
+            // Windows only: the Java Access Bridge, which screen readers read Java windows through
+            // (os/AssistiveTechnologyGuard).
+            if (hostOs.contains("win")) modules("jdk.accessibility")
             linux {
                 packageName = "tmplayer"
                 iconFile.set(packagingDir.file("icons/tmplayer.png"))

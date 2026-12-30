@@ -202,10 +202,15 @@ What is not known, and is the manual pass to run on a real machine before anythi
 the site: how much of the Compose tree each reader sees.
 
 - **Windows, NVDA and Narrator:** Compose Desktop exposes its semantics through the Java Access
-  Bridge. The bridge is off by default: run `jabswitch -enable` from a JDK of the same major version
-  (it writes `%USERPROFILE%\.accessibility.properties`), restart the screen reader and the app.
-  The jpackage runtime does not ship `jabswitch`, so for now it is a step for the person running
-  the pass; if NVDA reads the window, the installer can write that file.
+  Bridge. The Windows runtime carries it (`jdk.accessibility`), and the app turns it on by itself
+  when Windows says a screen reader runs at its start (`os/AssistiveTechnologyGuard`). Narrator
+  reads through UI Automation and is not expected to see more than the window. To check by hand:
+  1. Start NVDA, then TMPlayer. It should read the window's name and, with Tab and the arrows, the
+     name and role of each sign in control, then of the lists, buttons and settings.
+  2. Start TMPlayer first, then NVDA: nothing inside the window is expected until a restart.
+  3. Without a screen reader: the app starts and behaves as before.
+  4. Set `%USERPROFILE%\.accessibility.properties` by `jabswitch -enable` and start again.
+  5. The same steps with Narrator, and write down what it reads.
 - **Linux, Orca:** needs `java-atk-wrapper` (Fedora `java-atk-wrapper`, Debian
   `libatk-wrapper-java-jni`) on the runtime's class path and `assistive_technologies` set in
   `~/.accessibility.properties` or `$JAVA_HOME/conf/accessibility.properties`; the jpackage runtime

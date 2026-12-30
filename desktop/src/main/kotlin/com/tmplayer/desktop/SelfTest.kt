@@ -4,6 +4,7 @@ import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.WString
 import com.sun.jna.win32.StdCallLibrary
+import com.tmplayer.desktop.os.AssistiveTechnologyGuard
 import com.tmplayer.desktop.os.ClassArchive
 import com.tmplayer.desktop.os.NativeInventory
 import com.tmplayer.desktop.os.OsInfo
@@ -54,6 +55,11 @@ object SelfTest {
 
         if (OsInfo.isWindows) step("msvc runtime") { WindowsRuntime.preload() }
         if (OsInfo.isMac) step("openssl") { MacOpenSsl.preload() }
+        if (OsInfo.isWindows) step("access bridge") {
+            Class.forName(AssistiveTechnologyGuard.WINDOWS_BRIDGE, false, ClassLoader.getSystemClassLoader())
+            AssistiveTechnologyGuard.loadBridgeLibrary()
+            "in the runtime"
+        }
         step("tdlib") { tdlibVersion() }
         if (OsInfo.isWindows) step("msvc runtime origin") { WindowsRuntime.checkOrigin() }
         step("libmpv") { mpvVersions() }
