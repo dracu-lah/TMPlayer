@@ -871,6 +871,10 @@ class GarbageInputTest {
             survive("TimeEntry.parse", text) { TimeEntry.parse(text, 3_600_000, 0); TimeEntry.parse(text, 0, -5) }
             survive("ProxyLinks.parse", text) { ProxyLinks.parse(text) }
             survive("TelegramLinks.parse", text) { TelegramLinks.parse(text) }
+            survive("TelegramLinks.find", text) { TelegramLinks.find(text) }
+            survive("TelegramLinks.fromAppAddress", text) {
+                TelegramLinks.fromAppAddress(text); TelegramLinks.fromAppAddress("tmplayer://open?link=$text")
+            }
             survive("GlobalSearch.parse", text) { GlobalSearch.parse(text) }
             // An old recent search holding an @username is an ordinary query (HX62): read, cleaned and
             // ranked, with no lookup behind it; copies named by garbage still order.

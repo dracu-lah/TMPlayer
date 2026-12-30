@@ -26,6 +26,8 @@ struct TMPlayerApp: App {
             ComposeHost()
                 // Compose pads for the safe areas and the keyboard itself.
                 .ignoresSafeArea()
+                // tmplayer://open?link=<a Telegram link> (Info.plist's URL types); Kotlin reads it.
+                .onOpenURL { url in MainViewControllerKt.openAddress(address: url.absoluteString) }
         }
     }
 }
