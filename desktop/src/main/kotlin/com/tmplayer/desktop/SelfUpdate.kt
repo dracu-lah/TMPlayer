@@ -4,8 +4,10 @@ import com.tmplayer.data.Release
 import com.tmplayer.data.ReleaseVersion
 import com.tmplayer.data.UpdateFeed
 import com.tmplayer.data.UpdateWords
+import com.tmplayer.desktop.os.ChildEnvironment
 import com.tmplayer.desktop.os.OsInfo
 import com.tmplayer.i18n.L
+import com.tmplayer.i18n.Translator
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +18,8 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -82,6 +86,9 @@ sealed interface UpdateProgress {
  * The portable zip, deb and rpm paths only run against a release that still carries those files
  * (1.21.0 and older). Later releases do not, and the popup says so ([retiredLine]) instead.
  *
+ * An AppImage update first looks at what would stop it (a folder that cannot be written, a disk
+ * without room), so nothing is downloaded only to be refused.
+ *
  * Every download is checked against its SHA-256 before anything is installed, from the update feed
  * or, failing that, the release's `SHA256SUMS`: the packages are not code signed, so the checksum
  * is what says the file is the one CI built.
@@ -89,6 +96,9 @@ sealed interface UpdateProgress {
 class SelfUpdate(
     val kind: InstallKind = detect(),
     private val workDir: File = workDirFor(kind),
+    /** The AppImage file this copy was started from, which an update replaces. */
+    private val appImage: String? = System.getenv("APPIMAGE"),
+    private val freeSpace: (File) -> Long = File::getUsableSpace,
 ) {
     private val _progress = MutableStateFlow<UpdateProgress>(UpdateProgress.Idle)
     val progress: StateFlow<UpdateProgress> = _progress.asStateFlow()
@@ -126,9 +136,13 @@ class SelfUpdate(
         val result = runCatching { run(release) }
         result.onFailure {
             Logger.w(TAG, "update failed: ${it.message}")
-            // A dropped connection reads the same whichever request it was; the rest are this
-            // class's own sentences.
-            val message = if (it is IOException) UNREACHABLE else it.message ?: L.updateDidNotFinish
+            // A dropped connection reads the same whichever request it was. Any other input or
+            // output failure is on this computer, and the rest are this class's own sentences.
+            val message = when (it) {
+                is NetworkFailure -> UNREACHABLE
+                is IOException -> L.updateCouldNotSave
+                else -> it.message ?: L.updateDidNotFinish
+            }
             _progress.value = UpdateProgress.Failed(message)
         }
     }
@@ -155,9 +169,10 @@ class SelfUpdate(
 
         workDir.mkdirs()
         workDir.listFiles()?.forEach { if (it.name != assetName) it.deleteRecursively() }
+        if (kind == InstallKind.AppImage) checkAppImagePlace(asset.size, File(workDir, assetName))
         _progress.value = UpdateProgress.Downloading(null)
         val expected = asset.sha256
-            ?: release.checksumsUrl?.let { expectedSha256(String(httpGet(it).readBytes()), assetName) }
+            ?: release.checksumsUrl?.let { expectedSha256(String(httpGet(it)), assetName) }
             ?: error(L.updateNoChecksum(assetName))
         val file = File(workDir, assetName)
         download(asset.url, file)
@@ -232,17 +247,60 @@ class SelfUpdate(
         pendingHelper = powershell(script)
     }
 
-    private fun replaceAppImage(downloaded: File) {
-        val target = File(System.getenv("APPIMAGE") ?: error(L.updateNoAppimage))
-        val dir = target.absoluteFile.parentFile ?: error(L.updateNoAppimageFolder)
+    private fun appImageTarget() = File(appImage ?: error(L.updateNoAppimage)).absoluteFile
+
+    /** Where the new AppImage is written whole, beside the old one, before it takes its name. */
+    private fun nextTo(target: File) = File(target.parentFile, ".${target.name}.new")
+
+    /**
+     * Fails before the download when [replaceAppImage] could not finish: the folder cannot be
+     * written, or there is no room. The download and the copy beside the app both take [size], on
+     * one disk or on two.
+     */
+    private fun checkAppImagePlace(size: Long, download: File) {
+        val target = appImageTarget()
+        val dir = target.parentFile ?: error(L.updateNoAppimageFolder)
         if (!dir.canWrite()) error(L.updateAppimageNotWritable(dir.absolutePath))
-        val next = File(dir, ".${target.name}.new")
-        downloaded.copyTo(next, overwrite = true)
-        next.setExecutable(true, false)
-        // A rename over the old file: the running copy keeps its mount of the old one.
-        if (!next.renameTo(target)) {
+        // What an update that was cut off left behind.
+        nextTo(target).delete()
+        download.delete()
+        if (size <= 0) return
+        val oneDisk = runCatching {
+            val one = Files.getFileStore(dir.toPath())
+            val other = Files.getFileStore(workDir.toPath())
+            one == other || sameDevice(one.name(), other.name())
+        }.getOrDefault(false)
+        val places = if (oneDisk) listOf(dir to size * 2) else listOf(dir to size, workDir to size)
+        for ((place, needed) in places) {
+            // A drive that reports no size at all says nothing about its room.
+            if (place.totalSpace <= 0) continue
+            val free = freeSpace(place)
+            if (free < needed) {
+                val format = Translator.messages.formatter
+                error(L.updateNeedsSpace(needed = format.bytes(needed), free = format.bytes(free)))
+            }
+        }
+    }
+
+    private fun replaceAppImage(downloaded: File) {
+        val target = appImageTarget()
+        val next = nextTo(target)
+        try {
+            downloaded.copyTo(next, overwrite = true)
+            // On the disk before it takes the old name, so a power cut cannot leave half an app.
+            // Before the mode: a read only one could not be opened to sync.
+            java.io.RandomAccessFile(next, "rw").use { it.fd.sync() }
+            next.setExecutable(true, false)
+            // The old file's mode, where the file system has one.
+            runCatching {
+                val mode = Files.getPosixFilePermissions(target.toPath()) + PosixFilePermission.OWNER_EXECUTE
+                Files.setPosixFilePermissions(next.toPath(), mode)
+            }
+            // A rename over the old file: the running copy keeps its mount of the old one.
+            if (!next.renameTo(target)) error(L.updateCouldNotReplace(target.path))
+        } finally {
+            // Gone already after the rename; anything else leaves the old app as it was.
             next.delete()
-            error(L.updateCouldNotReplace(target.absolutePath))
         }
         downloaded.delete()
     }
@@ -280,53 +338,69 @@ class SelfUpdate(
     /** Starts this app again once the current process is gone (Linux; Windows uses its script). */
     private fun relaunchCommand(): List<String>? {
         if (!OsInfo.isLinux) return null
-        val target = System.getenv("APPIMAGE") ?: appLauncher()?.absolutePath ?: return null
-        val waitThenRun = "while kill -0 ${OsInfo.pid} 2>/dev/null; do sleep 0.3; done; exec \"\$0\""
-        return listOf("/bin/sh", "-c", waitThenRun, target)
+        val target = appImage ?: appLauncher()?.absolutePath ?: return null
+        return relaunch(OsInfo.pid, target)
     }
 
     private fun download(url: String, target: File) {
         val part = File(target.parentFile, target.name + ".part")
-        val connection = open(url)
         try {
-            val total = connection.contentLengthLong.takeIf { it > 0 }
-            connection.inputStream.use { input ->
-                part.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var done = 0L
-                    var lastShown = -1
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        output.write(buffer, 0, n)
-                        done += n
-                        if (total != null) {
-                            val percent = (done * 100 / total).toInt()
-                            if (percent != lastShown) {
-                                lastShown = percent
-                                _progress.value = UpdateProgress.Downloading(done.toFloat() / total)
+            val connection = open(url)
+            try {
+                val total = connection.contentLengthLong.takeIf { it > 0 }
+                var done = 0L
+                network { connection.inputStream }.use { input ->
+                    part.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var lastShown = -1
+                        while (true) {
+                            val n = network { input.read(buffer) }
+                            if (n < 0) break
+                            output.write(buffer, 0, n)
+                            done += n
+                            if (total != null) {
+                                val percent = (done * 100 / total).toInt()
+                                if (percent != lastShown) {
+                                    lastShown = percent
+                                    _progress.value = UpdateProgress.Downloading(done.toFloat() / total)
+                                }
                             }
                         }
                     }
                 }
+                // A line that drops can end the stream without an error.
+                if (total != null && done < total) throw NetworkFailure(IOException("Cut off at $done of $total"))
+            } finally {
+                connection.disconnect()
             }
+            target.delete()
+            if (!part.renameTo(target)) error(L.updateCouldNotSave)
         } finally {
-            connection.disconnect()
+            part.delete()
         }
-        target.delete()
-        if (!part.renameTo(target)) error(L.updateCouldNotSave)
     }
 
-    private fun httpGet(url: String) = open(url).inputStream
+    private fun httpGet(url: String): ByteArray = network { open(url).inputStream.use { it.readBytes() } }
 
-    private fun open(url: String): HttpURLConnection {
+    private fun open(url: String): HttpURLConnection = network {
         val connection = URI(url).toURL().openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000
         connection.readTimeout = 30_000
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "TMPlayer-desktop/${BuildInfo.VERSION}")
         if (connection.responseCode !in 200..299) throw IOException("GitHub answered ${connection.responseCode}")
-        return connection
+        connection
+    }
+
+    /** The network's part of an update, told apart from what fails on this computer. */
+    private class NetworkFailure(cause: Exception) : IOException(cause.message, cause)
+
+    private inline fun <T> network(call: () -> T): T = try {
+        call()
+    } catch (failure: NetworkFailure) {
+        throw failure
+    } catch (failure: Exception) {
+        throw NetworkFailure(failure)
     }
 
     companion object {
@@ -540,12 +614,42 @@ class SelfUpdate(
             "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script.absolutePath,
         )
 
+        /**
+         * Waits for [pid] to end, then starts [target]. The app writes to standard error for as long
+         * as it runs, so only the first 64 KB reach the helper's log, which is where a start that
+         * fails says why; the rest is read and dropped.
+         */
+        internal fun relaunch(pid: Long, target: String): List<String> {
+            val script = "while kill -0 $pid 2>/dev/null; do sleep 0.3; done; " +
+                "\"\$0\" 2>&1 | { head -c 65536; exec cat >/dev/null; }"
+            return listOf("/bin/sh", "-c", script, target)
+        }
+
+        /**
+         * btrfs subvolumes are separate stores that share their free space, under one device's name.
+         * Other equal names, `tmpfs` above all, say nothing.
+         */
+        internal fun sameDevice(one: String, other: String) = one == other && one.startsWith("/dev/")
+
+        /**
+         * Starts the restart helper, which outlives the app: with [ChildEnvironment]'s clean
+         * environment, and on Linux in a session of its own, saying why in `logs/restart.log` when
+         * the app does not come back.
+         */
         private fun startDetached(command: List<String>, dir: File? = null) {
-            ProcessBuilder(command)
+            val session = if (OsInfo.isLinux && OsInfo.onPath("setsid")) listOf("setsid") else emptyList()
+            val builder = ProcessBuilder(session + command)
                 .directory(dir)
+                .redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                .redirectError(ProcessBuilder.Redirect.DISCARD)
-                .start()
+            ChildEnvironment.clean(builder.environment())
+            val log = if (OsInfo.isLinux) {
+                runCatching { File(DesktopPaths.dataDir, "logs").apply { mkdirs() }.resolve("restart.log") }.getOrNull()
+            } else {
+                null
+            }
+            if (log != null && runCatching { builder.redirectOutput(log).start() }.isSuccess) return
+            builder.redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
         }
 
         private fun unzip(zip: File, into: File) {
