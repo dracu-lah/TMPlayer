@@ -628,7 +628,9 @@ class SettingsPaneTvFocusTest {
         val second = focusedText()
         assertTrue("Page Down moved the remote to another section's first row", second != first)
         assertTrue("it is in another section: ${crumb()} after $firstSection", crumb() != firstSection)
-        // The key having arrived, the hint is allowed: once, in the pane.
+        // The key having arrived, the hint is allowed: once, in the pane. That the key arrived is written
+        // to the settings store in real time, which the test clock does not wait for.
+        rule.waitUntil(10_000) { rule.onAllNodesWithText(hint).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithText(hint).assertCountEquals(1)
         // Down one row and Page Up: this section's first row, which is where Page Down put the remote.
         rule.onNode(isFocused()).press(Key.DirectionDown)
