@@ -193,7 +193,7 @@ internal fun FolderRoute(state: ShellState, chats: ChatListViewModel, model: Fol
             order = model::setOrder,
             unwatched = model::setUnwatched,
             chatShown = model::wantChat,
-            openChats = { folder?.let { state.showFolderChats(it.id) } },
+            openChats = if (state.chatsInBar) ({ folder?.let { state.showFolderChats(it.id) } }) else null,
             chooseChats = { state.chooseChats() },
             changeIcon = { guard { choosingIcon = true } },
             setOnHome = { on -> guard { folder?.let { scope.launch { state.settings.setHomeFolder(it.id, on) } } } },
@@ -229,7 +229,7 @@ internal class FolderPageActions(
     val unwatched: (Boolean) -> Unit,
     val chatShown: (Long) -> Unit,
     /** Chats on this folder. */
-    val openChats: () -> Unit,
+    val openChats: (() -> Unit)?,
     val chooseChats: () -> Unit,
     val changeIcon: () -> Unit,
     val setOnHome: (Boolean) -> Unit,
@@ -391,8 +391,10 @@ internal fun FolderView(
                     Text(s.foldersPlayNewest, maxLines = 1)
                 }
             }
-            PressOutlinedButton(onClick = actions.openChats, modifier = Modifier.height(SIDE_ROW)) {
-                Text(s.browseChatsCount(page.chats.size), maxLines = 1)
+            actions.openChats?.let { openChats ->
+                PressOutlinedButton(onClick = openChats, modifier = Modifier.height(SIDE_ROW)) {
+                    Text(s.browseChatsCount(page.chats.size), maxLines = 1)
+                }
             }
             if (!empty) {
                 TmFilterChip(

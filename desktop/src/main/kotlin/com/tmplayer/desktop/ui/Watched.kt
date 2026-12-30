@@ -158,7 +158,7 @@ fun WatchedPage(state: ShellState, tabs: @Composable () -> Unit = {}) {
         val list = records
         when {
             list == null -> VideoGridSkeleton(state.posterWidth, posters = false)
-            list.isEmpty() -> EmptyNote(HistoryTab.Watched.emptyIcon, s.watchedEmpty, s.browseGoToChats) { state.showChats(com.tmplayer.ui.browse.BrowseSection.of(com.tmplayer.ui.browse.BrowseTab.Chats)) }
+            list.isEmpty() -> EmptyNote(HistoryTab.Watched.emptyIcon, s.watchedEmpty, state.goToChatsLabel) { state.goToChats() }
             else -> {
                 val grid = com.tmplayer.ui.components.rememberAheadGridState()
                 val current by rememberUpdatedState(list)
@@ -318,7 +318,7 @@ fun WatchLaterPage(state: ShellState, tabs: @Composable () -> Unit = {}) {
         val list = records
         when {
             list == null -> VideoGridSkeleton(state.posterWidth, posters = false)
-            list.isEmpty() -> EmptyNote(HistoryTab.WatchLater.emptyIcon, s.browseEmptyWatchLater, s.browseGoToChats) { state.showChats(com.tmplayer.ui.browse.BrowseSection.of(com.tmplayer.ui.browse.BrowseTab.Chats)) }
+            list.isEmpty() -> EmptyNote(HistoryTab.WatchLater.emptyIcon, s.browseEmptyWatchLater, state.goToChatsLabel) { state.goToChats() }
             else -> {
                 val grid = com.tmplayer.ui.components.rememberAheadGridState()
                 val current by rememberUpdatedState(list)

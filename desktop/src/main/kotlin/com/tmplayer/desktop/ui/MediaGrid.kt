@@ -1009,7 +1009,7 @@ fun ContinuePage(state: ShellState, tabs: @Composable () -> Unit = {}) {
         val list = records
         when {
             list == null -> VideoGridSkeleton(state.posterWidth * CONTINUE_WIDTH, posters = false, nameBelow = false)
-            list.isEmpty() -> EmptyNote(HistoryTab.Continue.emptyIcon, s.continueEmpty, s.browseGoToChats) { state.showChats(com.tmplayer.ui.browse.BrowseSection.of(com.tmplayer.ui.browse.BrowseTab.Chats)) }
+            list.isEmpty() -> EmptyNote(HistoryTab.Continue.emptyIcon, s.continueEmpty, state.goToChatsLabel) { state.goToChats() }
             else -> {
                 val grid = com.tmplayer.ui.components.rememberAheadGridState()
                 val records by rememberUpdatedState(list)

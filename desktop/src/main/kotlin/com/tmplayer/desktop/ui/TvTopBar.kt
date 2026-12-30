@@ -194,9 +194,11 @@ internal fun TvTopBar(
                 TvTab(s.browseTabHome, TmIcons.Home, current == NavPlace.Home, Modifier.focusRequester(bar.home)) {
                     state.go(Destination.Home)
                 }
-                TvTab(s.navChats, TmIcons.Chats, current == NavPlace.Chats, Modifier.focusRequester(bar.chats)) {
-                    val open = state.chatSection
-                    state.showChats(if (open.onChatsPage) open else BrowseSection.of(BrowseTab.Chats))
+                if (state.chatsInBar) {
+                    TvTab(s.navChats, TmIcons.Chats, current == NavPlace.Chats, Modifier.focusRequester(bar.chats)) {
+                        val open = state.chatSection
+                        state.showChats(if (open.onChatsPage) open else BrowseSection.of(BrowseTab.Chats))
+                    }
                 }
                 // Downloads, with the number running (R2): a place of its own, after Chats.
                 TvTab(s.navDownloads, TmIcons.Download, current == NavPlace.Downloads, Modifier.focusRequester(bar.downloads), badge = inFlight) {

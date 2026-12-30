@@ -373,12 +373,12 @@ internal fun BoxScope.SearchPalette(
     // The idle palette's title chips come from the videos listed so far: read again as more are.
     val knownVersion by com.tmplayer.online.KnownMedia.version.collectAsState()
     val own = library.narrowed && query.text.isBlank()
-    val rows = remember(ui, chats, favourites, recents, allowed, allChats, allTopics, query.text, slow, offer, knownVersion, own, library.cards) {
+    val rows = remember(ui, chats, favourites, recents, allowed, allChats, allTopics, query.text, slow, offer, knownVersion, own, library.cards, state.chatsInBar) {
         if (own) return@remember library.cards.map { PaletteRow.Own(it.second) }
         listOfNotNull(offer?.let { PaletteRow.Link(it) }) + buildRows(ui, chats.filter { KidsLock.allows(allowed, it.id) }, favourites, if (allowed != null) emptyList() else recents, allChats, search, onSearchWord = { word ->
             state.paletteQuery = TextFieldValue(word, TextRange(word.length))
             search.submit(word)
-        }, onAddChats = { close(); com.tmplayer.ui.browse.AddChatsRequest.ask() }, slow = slow, allTopics = allTopics)
+        }, onAddChats = { close(); com.tmplayer.ui.browse.AddChatsRequest.ask() }, slow = slow, allTopics = allTopics, chatsTab = state.chatsInBar)
     }
 
     /** An 18+ video that is still hidden is revealed by the first press, as on a card (LG7); the next one opens it. */
@@ -623,7 +623,10 @@ private fun buildRows(
     slow: Boolean = false,
     /** Every topic found is listed, not only the first few. */
     allTopics: Boolean = false,
+    /** Whether "Go to" offers the Chats page, which a hidden tab takes out. */
+    chatsTab: Boolean = true,
 ): List<PaletteRow> = buildList {
+    val goTo = Place.entries.filter { it != Place.Chats || chatsTab }
     val s = com.tmplayer.i18n.L
     val query = ui.query
     if (query.text.isBlank()) {
@@ -647,7 +650,7 @@ private fun buildRows(
             recentChats.forEach { add(PaletteRow.Chat(it)) }
         }
         add(PaletteRow.Heading(s.searchGoTo))
-        Place.entries.forEach { add(PaletteRow.GoTo(it)) }
+        goTo.forEach { add(PaletteRow.GoTo(it)) }
         return@buildList
     }
     // Results first (SRCH): the best match above everything, then the suggestions, the chats, the
@@ -742,7 +745,7 @@ private fun buildRows(
         add(PaletteRow.Note(s.gridMoreFailed))
         add(PaletteRow.Action(s.commonTryAgain) { search.retryMore() })
     }
-    val places = Place.entries.filter { Fuzzy.score(it.label, query.text) > 0 }
+    val places = goTo.filter { Fuzzy.score(it.label, query.text) > 0 }
     if (places.isNotEmpty()) {
         add(PaletteRow.Heading(s.searchGoTo))
         places.forEach { add(PaletteRow.GoTo(it)) }

@@ -491,9 +491,9 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                         item(key = "e-done") {
                             Empty(
                                 s.downloadsEmptyDone(downloadsDir.path),
-                                s.browseGoToChats,
+                                state.goToChatsLabel,
                                 onAction = {
-                                    state.showChats(com.tmplayer.ui.browse.BrowseSection.of(com.tmplayer.ui.browse.BrowseTab.Chats))
+                                    state.goToChats()
                                 },
                                 // Download season is on a show's page, which Home opens.
                                 secondLabel = s.downloadsEmptySeason,

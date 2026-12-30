@@ -297,7 +297,7 @@ fun ChatsPage(
                     actionLabel = when (next) {
                         com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats -> s.searchAllChats
                         com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain -> s.commonTryAgain
-                        com.tmplayer.ui.browse.EmptyTabNext.GoToChats -> s.browseGoToChats
+                        com.tmplayer.ui.browse.EmptyTabNext.GoToChats -> state.goToChatsLabel
                         com.tmplayer.ui.browse.EmptyTabNext.AddFolder -> s.browseAddFolder
                         com.tmplayer.ui.browse.EmptyTabNext.None -> null
                     },
@@ -312,7 +312,7 @@ fun ChatsPage(
                             else -> {
                                 state.chatFilter = ChatFilter.All
                                 state.chatFolder = null
-                                state.showChats(BrowseSection.of(BrowseTab.Chats))
+                                state.goToChats()
                             }
                         }
                     },
@@ -466,7 +466,7 @@ internal fun rememberGatedFolderAdd(
     say: (String) -> Unit,
     add: (com.tmplayer.ui.browse.FolderNoneAdded) -> Unit = { com.tmplayer.ui.browse.addWholeFolder(settings, it, say) },
 ): (com.tmplayer.ui.browse.FolderNoneAdded) -> Unit {
-    val gate = com.tmplayer.ui.lock.rememberKidsPinGate(settings)
+    val gate = com.tmplayer.ui.lock.rememberKidsPinGate(settings, chats = com.tmplayer.data.ChatsUnlock.unlocked)
     KidsPinDialog(gate, settings)
     return { folder -> gate.run { add(folder) } }
 }
@@ -525,7 +525,7 @@ internal fun ChatList(
     foot: List<com.tmplayer.ui.browse.FootRow> = emptyList(),
 ) {
     val more = paging.more && !paging.loading && paging.failure == null
-    val pinGate = com.tmplayer.ui.lock.rememberKidsPinGate(actions.settings)
+    val pinGate = com.tmplayer.ui.lock.rememberKidsPinGate(actions.settings, chats = com.tmplayer.data.ChatsUnlock.unlocked)
     val guarded = remember(actions) { actions.behind(pinGate) }
     val pinSettings = actions.settings
     if (pinSettings != null) KidsPinDialog(pinGate, pinSettings)

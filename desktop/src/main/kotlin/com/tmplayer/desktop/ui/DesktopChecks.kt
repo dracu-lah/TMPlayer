@@ -178,8 +178,7 @@ private fun openChat(state: ShellState, chatId: Long?) {
     DesktopTransferNotifier.raise()
     java.awt.EventQueue.invokeLater {
         val chat = chatId?.let(state::chatOf)
-        state.go(Destination.Chats)
-        if (chat != null) state.openChat(chat)
+        state.openChatFromAway(chat)
     }
 }
 

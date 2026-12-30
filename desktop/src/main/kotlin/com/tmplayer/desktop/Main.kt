@@ -361,7 +361,9 @@ fun main(args: Array<String>) {
             val shell = remember(openProfile) {
                 ShellState(settings, DesktopServices.downloads, DesktopServices.watched, bookmarks = DesktopServices.bookmarks).also {
                     val before = lastShell[0]
-                    if (before == null && openOnChats) it.go(com.tmplayer.desktop.ui.Destination.Chats)
+                    if (before == null && openOnChats) it.openAfterCrashLoop()
+                    // Another profile is another visit.
+                    if (before != null) com.tmplayer.data.ChatsUnlock.lock()
                     if (before != null) it.fullscreen = before.fullscreen
                     lastShell[0] = it
 
