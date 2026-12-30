@@ -1,6 +1,5 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { A, useNavigate, useSearchParams } from '@solidjs/router'
-import { errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
 import { Cancel01Icon, Search01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
@@ -14,6 +13,8 @@ import { dropsAddressSearch, keepsSearch, loadType } from '../ui/searchLifetime'
 import { SearchTopics } from './SearchTopics'
 import { SearchPalette } from './SearchPalette'
 import { useVideoSearch } from './videoSearch'
+import { SearchNotice, useSearchNotice } from './SearchNotice'
+import { createSettle, settleMs } from './searchPace'
 import { detailPath, stableCards, tileCard, VideoList, watchPath, type CardData } from './VideoList'
 import { SearchTopCard } from './SearchTopCard'
 import { DEFAULT_FILTERS, filterTiles, KIND_FILTERS, topMatchTile, type KindFilter } from '../ui/searchPalette'
@@ -38,15 +39,17 @@ export function Search() {
     const [everyChatFor, setEveryChatFor] = createSignal('')
     const everyChat = () => !!params.q && everyChatFor() === params.q.trim()
     const { results, reading, refetch } = useVideoSearch(() => params.q, everyChat)
-    let debounce = 0
-    let typing = false
-    onCleanup(() => clearTimeout(debounce))
-    // A phone's or a computer's keyboard rests a shorter while than a remote, whose letters come further apart (as the apps' SearchSettle).
-    const settleMs = form() === 'tv' ? 350 : 250
+    // The words reach the address, and so Telegram, once the typing rests.
+    const settle = createSettle((v) => {
+        // Typing replaces the entry instead of adding one per word.
+        setParams({ q: v || undefined }, { replace: true })
+        // A search that has settled is remembered (when remembering is on), newest first.
+        if (v.trim()) noteSearch(v)
+    }, settleMs(form() === 'tv'))
+    onCleanup(settle.cancel)
     // Clearing empties the box, the address's words and so the results, the note under them and the other-chats ask at once, and puts the cursor back in the box.
     const clear = () => {
-        clearTimeout(debounce)
-        typing = false
+        settle.cancel()
         setText('')
         setEveryChatFor('')
         setParams({ q: undefined }, { replace: true })
@@ -70,6 +73,8 @@ export function Search() {
     })
     // Escape empties the box first and leaves the page on an empty one (there is no close button: the browser's Back leaves too).
     const onKey = (e: KeyboardEvent) => {
+        // Enter does not wait for the rest.
+        if (e.key === 'Enter' && !e.isComposing && text().trim()) return rerun(text())
         if (e.key !== 'Escape') return
         e.preventDefault()
         if (text()) clear()
@@ -79,20 +84,11 @@ export function Search() {
     const leave = () => (narrowed(chipsOf(params)) ? setParams(chipParams(NO_CHIPS), { replace: true }) : back(navigate))
     const onType = (v: string) => {
         setText(v)
-        typing = true
-        clearTimeout(debounce)
-        // Typing replaces the entry instead of adding one per word.
-        debounce = window.setTimeout(() => {
-            typing = false
-            setParams({ q: v || undefined }, { replace: true })
-            // A search that has settled is remembered (when remembering is on), newest first.
-            if (v.trim()) noteSearch(v)
-        }, settleMs)
+        settle.type(v)
     }
     // A recent search run again: its words in the box and in the address, and to the front of the list.
     const rerun = (q: string) => {
-        clearTimeout(debounce)
-        typing = false
+        settle.cancel()
         setText(q)
         setParams({ q }, { replace: true })
         noteSearch(q)
@@ -105,7 +101,7 @@ export function Search() {
     }
     const recents = () => (!locked() && !text().trim() ? recentSearches() : [])
     // Back or Forward to other words puts them in the box, unless the box is being typed in.
-    createEffect(on(() => params.q, (q) => !typing && setText(q ?? ''), { defer: true }))
+    createEffect(on(() => params.q, (q) => !settle.typing() && setText(q ?? ''), { defer: true }))
     const found = () => (params.q?.trim() && !results.error ? results.latest : undefined)
     const [kind, setKind] = createSignal<KindFilter>('all')
     // New words start on All: a kind chosen for the last ones could hide everything these find.
@@ -125,15 +121,11 @@ export function Search() {
     const noMatch = () => !!found() && !results.loading && !found()!.tiles.length && !found()!.slowChats
     /** Searching only the added chats, and the viewer has not yet asked for the other chats this once. */
     const offerOthers = () => !!found() && !results.loading && !!found()!.addedOnly && !everyChat()
+    const said = useSearchNotice(results, () => params.q?.trim(), found)
+    // Some results are listed and a flood wait left out the rest: the notice goes below them, not in their place.
+    const short = () => !!found()?.floodWait
     // The parts both layouts draw (the phone's page and the desktop's palette): the error, the progress bar and the live status.
-    const ErrorNotice = () => (
-            <Show when={results.error}>
-                <div class="notice error-notice">
-                    <p class="error" role="alert">{errorText(results.error)}</p>
-                    <button class="link" type="button" onClick={refetch}>{t('common.try_again')}</button>
-                </div>
-            </Show>
-    )
+    const ErrorNotice = () => <SearchNotice error={said()} onRetry={refetch} field={() => input} />
     const Progress = () => (
         <>
             {/* How far the read of the added chats has got: a thin bar the screen reader skips (the line below says it). */}
@@ -242,7 +234,9 @@ export function Search() {
             <Show when={!text().trim() && !locked()}>
                 <LibraryBrowse />
             </Show>
-            <ErrorNotice />
+            <Show when={!short()}>
+                <ErrorNotice />
+            </Show>
             <Progress />
             <Show when={params.q?.trim() && ((found()?.tiles.length ?? 0) > 0 || kind() !== 'all')}>
                 <div class="palette-chips search-kind-tabs" role="group" aria-label={t('search.filters')}>
@@ -280,6 +274,9 @@ export function Search() {
                 </div>
             </Show>
             <VideoList cards={searchCards()} label={t('common.search')} />
+            <Show when={short()}>
+                <ErrorNotice />
+            </Show>
             {/* The ways to search further come after the results, so Down from the field reaches the first video on a
                 remote and nothing that can take the focus stands between them (tv.spec, Search). */}
             <Show when={offerOthers() && !noMatch()}>

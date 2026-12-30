@@ -9,13 +9,14 @@ import { cryptoProvider } from './crypto'
 import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
 import { provePassword, twoStepOn, type Proof, type TwoStepClient } from './twoStep'
 import { homePage, rowShown } from './home'
-import { browse, captionTitle, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, readOnForNext, setCopyContext, stopReadOn, videoCounts, watchInfo } from './library'
+import { browse, captionTitle, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, searchGate, readOnForNext, setCopyContext, stopReadOn, videoCounts, watchInfo } from './library'
 import { archivedList, chatList, folderChats, folderList, onUpgrades, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
 import { folderChatRow, folderPage } from './folderPage'
 import { followed, type FollowAsk } from './follow'
 import { messageLink, telegramLook, type LinkAnswer } from './links'
-import { findTopics, keepWhole, keptTopics, telegramTopics, topicWords } from './topics'
+import { findTopics, keepWhole, keptTopics, sleepFor, telegramTopics, topicWords } from './topics'
+import { MAX_FLOOD_WAIT_S } from '../retry'
 import type { TrackAsk } from '../player/trackPrefs'
 import { clickSponsored, reportSponsored, viewSponsored } from './sponsored'
 import { deleteEverything, deleteMessages, readFiles, writeFile, type FoundFile } from './syncfile'
@@ -411,6 +412,10 @@ export const api = {
         const key = `${chats ? [...chats].sort((a, b) => a - b).join() : '*'}\n${words.toLowerCase()}`
         const kept = keptTopics(key)
         if (kept) return kept
+        // A search's flood wait holds the topics back too: a short one is sat out, a long one leaves them out.
+        const held = searchGate.left()
+        if (held > MAX_FLOOD_WAIT_S) return { hits: [], asked: 0, refused: 0, partial: false, searching: false }
+        if (held) await sleepFor(held * 1000, ctx.signal)
         const [r, sources] = await Promise.all([rules(), topicSources(tg, chats, ctx.signal)])
         ctx.signal.throwIfAborted()
         const found = await findTopics({ rules: r, ask: telegramTopics(tg), ...sources, added: chats, includeArchived: true, query: words, signal: ctx.signal, onPartial: (f) => ctx.emit(f) })

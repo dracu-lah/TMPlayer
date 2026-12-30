@@ -17,6 +17,8 @@ import { ChatPicture } from './ChatPicture'
 import { SponsorQuiet } from './SponsorCards'
 import { stableCards, tileCard, VideoList, type CardData } from './VideoList'
 import { useVideoSearch } from './videoSearch'
+import { SearchNotice, useSearchNotice } from './SearchNotice'
+import { createSettle } from './searchPace'
 import { useFolders } from './FoldersRow'
 import { FolderPicker } from './FolderPicker'
 import { FolderMenu } from './FolderMenu'
@@ -127,11 +129,17 @@ export function Chats() {
     }
     // The videos that match, under the chats: from two letters and a pause (the words reach the address after it). A folder
     // searches its own chats' names only, as Telegram cannot search a folder.
-    const videoWords = () => (!folder() && query().length >= 2 ? query() : undefined)
+    // The chats are ranked as soon as the words reach the address; Telegram is asked after the longer rest.
+    const wanted = () => (!folder() && query().length >= 2 ? query() : undefined)
+    const [videoWords, setVideoWords] = createSignal(wanted())
+    const videoSettle = createSettle((q) => setVideoWords(q || undefined), 250)
+    createEffect(on(wanted, (q) => (q ? videoSettle.type(q) : videoSettle.now('')), { defer: true }))
+    onCleanup(videoSettle.cancel)
     // "Search my other chats", once for these words.
     const [everyChatFor, setEveryChatFor] = createSignal('')
     const videos = useVideoSearch(videoWords, () => everyChatFor() === videoWords())
     const found = () => (videoWords() && !videos.results.error ? videos.results.latest : undefined)
+    const said = useSearchNotice(videos.results, videoWords, found)
     const [kind, setKind] = createSignal<KindFilter>('all')
     createEffect(on(videoWords, () => setKind('all'), { defer: true }))
     const tiles = createMemo(() => filterTiles(found()?.tiles ?? [], { ...DEFAULT_FILTERS, kind: kind() }))
@@ -238,11 +246,8 @@ export function Chats() {
                             <button class="link" type="button" onClick={videos.refetch}>{t('common.try_again')}</button>
                         </Show>
                     </div>
-                    <Show when={videos.results.error}>
-                        <div class="notice error-notice">
-                            <p class="error" role="alert">{errorText(videos.results.error)}</p>
-                            <button class="link" type="button" onClick={videos.refetch}>{t('common.try_again')}</button>
-                        </div>
+                    <Show when={!found()?.floodWait}>
+                        <SearchNotice error={said()} onRetry={videos.refetch} field={() => field} />
                     </Show>
                     <Show when={found()?.tiles.length && !tiles().length}>
                         <div class="search-other-kinds">
@@ -251,6 +256,9 @@ export function Chats() {
                         </div>
                     </Show>
                     <VideoList cards={cards()} label={t('search.videos_heading')} />
+                    <Show when={found()?.floodWait}>
+                        <SearchNotice error={said()} onRetry={videos.refetch} field={() => field} />
+                    </Show>
                     <Show when={offerOthers() && !nothing()}>
                         <button class="link" type="button" onClick={() => setEveryChatFor(query())}>{t('search.other_chats')}</button>
                     </Show>
