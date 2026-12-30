@@ -64,7 +64,12 @@ class FakeSource extends EventTarget {
             this.dispatchEvent(new Event('sourceopen'))
         }, 1)
     }
-    addSourceBuffer() {
+    /** Every name a Source Buffer was asked for. */
+    static asked: string[] = []
+    static refuses: RegExp | null = null
+    addSourceBuffer(mime = '') {
+        FakeSource.asked.push(mime)
+        if (FakeSource.refuses?.test(mime)) throw new DOMException('no', 'NotSupportedError')
         return (this.sb = new FakeSourceBuffer())
     }
     endOfStream() {
@@ -243,4 +248,88 @@ test('a run waiting for room when a seek comes puts nothing in afterwards', asyn
         [],
     )
     f.end()
+})
+
+/** A repack with a Dolby Vision plan; `picture` is what the element shows for it. */
+function dolbyFeed(picture: boolean, refuses: RegExp | null = null) {
+    FakeSource.asked = []
+    FakeSource.refuses = refuses
+    const video = new FakeVideo() as FakeVideo & { videoWidth: number; playbackRate: number; buffered: unknown }
+    video.videoWidth = picture ? 1920 : 0
+    Object.assign(video, { play: async () => {} })
+    const runs: number[] = []
+    const said: string[] = []
+    class Engine extends FeedEngine {
+        readonly name = 'remux'
+        get detail() {
+            return this.dolbyLine
+        }
+        go() {
+            this.dolbyPlan = { record: { codec: 'dvh1.05.06', profile: 5, level: 6, compatibility: 0, enhancement: false, raw: new Uint8Array(24), box: 'dvcC', entry: null, at: null }, names: ['dvh1.05.06'] }
+            this.begin(0)
+        }
+        protected async stop() {}
+        protected async produce(gen: number, t: number) {
+            runs.push(t)
+            this.sink(gen, () => ({ getMimeType: async () => 'video/mp4; codecs="hvc1.2.4.L153"' }) as never, () => Math.floor(t), 'HEVC')
+            const writer = (stream as WritableStream<{ type: 'write'; position: number; data: Uint8Array }>).getWriter()
+            for (let s = 0, position = 1; s < 600 && gen === this.gen; s++) {
+                await sleep(2)
+                await writer.write({ type: 'write', position, data: new Uint8Array([s % 256, s >> 8, 0, 0]) })
+                position += 4
+            }
+        }
+    }
+    const engine = new Engine(video as unknown as HTMLVideoElement, 600, { onDetail: (d) => said.push(d), onError: (e) => assert.fail(String(e)) })
+    engine.go()
+    return {
+        video,
+        runs,
+        engine,
+        said,
+        end() {
+            engine.destroy()
+            clearInterval(video.timer)
+            FakeSource.refuses = null
+        },
+    }
+}
+
+test('a dvh1 name that gives no picture falls back once, at the same second', async () => {
+    const f = dolbyFeed(false)
+    assert.ok(await reaches(f.video, 3, 8000))
+    for (const until = Date.now() + 8000; f.runs.length < 2 && Date.now() < until; ) await sleep(50)
+    await sleep(1500)
+    assert.equal(f.runs.length, 2, 'reopened once')
+    assert.ok(f.runs[1] >= 3, `reopened at ${f.runs[1]}`)
+    assert.deepEqual(FakeSource.asked.map((m) => /dvh1/.test(m)), [true, false])
+    assert.equal(f.engine.dolby, false)
+    assert.match(f.said.at(-1)!, /left out/)
+    f.end()
+})
+
+test('a refused dvh1 name plays as plain HEVC, with no reopen', async () => {
+    const f = dolbyFeed(true, /dvh1/)
+    assert.ok(await reaches(f.video, 1, 5000))
+    assert.equal(f.runs.length, 1)
+    assert.match(FakeSource.asked.at(-1)!, /hvc1/)
+    assert.match(f.said.at(-1)!, /name refused/)
+    f.end()
+})
+
+test('a dvh1 name that shows a picture is kept', async () => {
+    const f = dolbyFeed(true)
+    assert.ok(await reaches(f.video, 5, 10_000))
+    assert.equal(f.engine.dolby, true)
+    assert.equal(f.runs.length, 1)
+    f.end()
+})
+
+test('the dvh1 name is swapped in any read that touches it, in a copy', async () => {
+    const { renamed } = await import('./engines.ts')
+    const file = new TextEncoder().encode('....dvh1....')
+    for (let from = 0; from < file.length; from++)
+        for (let to = from + 1; to <= file.length; to++)
+            assert.equal(new TextDecoder().decode(renamed(file.subarray(from, to), from, { at: 4, name: 'hvc1' })), '....hvc1....'.slice(from, to))
+    assert.equal(new TextDecoder().decode(file), '....dvh1....')
 })
