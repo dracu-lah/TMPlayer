@@ -203,6 +203,32 @@ function modes(layout?: 'tv') {
         await expect.poll(() => page.evaluate(() => Math.round(window.scrollY)), { timeout: 8000 }).toBe(1500)
     })
 
+    test('asks for the PIN: a reload asks over an empty page, then returns to the place', async ({ page, context }) => {
+        test.skip(layout === 'tv')
+        await fakeCase(context, 'huge')
+        await setUp(page, 'pin', layout)
+        await typed(page, '/chats')
+        await enter(page, PIN)
+        await expect(chatLinks(page).first()).toBeVisible()
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeGreaterThan(1500)
+        await page.evaluate(() => window.scrollTo(0, 1500))
+        await page.waitForTimeout(150)
+        // Says whether any chat was ever in the page before the pad came.
+        await page.addInitScript(() => {
+            new MutationObserver(() => {
+                if (!document.querySelector('dialog.pin-dialog') && document.querySelector('main.page a[href^="/chat/"]')) sessionStorage.setItem('e2e-seen', '1')
+            }).observe(document, { childList: true, subtree: true })
+        })
+        await page.evaluate(() => sessionStorage.removeItem('e2e-seen'))
+        await page.reload()
+        await gated(page)
+        // Longer than a place waits for its page (scrollPlace WAIT_MS).
+        await page.waitForTimeout(5000)
+        expect(await page.evaluate(() => sessionStorage.getItem('e2e-seen'))).toBeNull()
+        await enter(page, PIN)
+        await expect.poll(() => page.evaluate(() => Math.round(window.scrollY)), { timeout: 8000 }).toBe(1500)
+    })
+
     test('asks for the PIN: a lock while unlocked asks again', async ({ page }) => {
         await setUp(page, 'pin', layout)
         await page.clock.install()
