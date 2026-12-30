@@ -2973,6 +2973,8 @@ private fun PlayerSession.Opening() {
             phase = Phase.Failed(it)
             return@LaunchedEffect
         }
+        // Sleep or a lock from here until it is open leaves it paused ([SwitchingEngine.heardAway]).
+        engine.openStarted()
         phase = Phase.Loading(if (item.chatId != 0L) s.playerConnectingTelegram else s.playerOpeningVideo)
         openingBytesAt[0] = StreamReads.delivered.get()
         openingStartMs = 0L

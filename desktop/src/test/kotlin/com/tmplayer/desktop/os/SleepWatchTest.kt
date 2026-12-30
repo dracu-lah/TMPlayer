@@ -1,11 +1,18 @@
 package com.tmplayer.desktop.os
 
+import com.tmplayer.desktop.cast.CastPlaybackEngine
+import com.tmplayer.desktop.cast.CastTarget
+import com.tmplayer.desktop.cast.CastTitle
+import com.tmplayer.desktop.cast.Receiver
 import com.tmplayer.desktop.cast.SwitchingEngine
 import com.tmplayer.desktop.player.OpenPrefs
 import com.tmplayer.desktop.player.PlayerMouseTest
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.freedesktop.dbus.DBusPath
 import org.freedesktop.dbus.connections.impl.DBusConnection
@@ -43,6 +50,65 @@ class SleepWatchTest {
         val local = playing()
         pauseWhenAway(PowerEvent.Sleep, SwitchingEngine(local))
         assertFalse(local.state.value.playing)
+    }
+
+    private fun open(engine: SwitchingEngine) = runBlocking { engine.open(UriMediaData("night-train.mkv"), 0, OpenPrefs()) }
+
+    @Test
+    fun `a video still opening when the screen locks opens paused, woken or not`() {
+        val local = PlayerMouseTest.FakeEngine()
+        val engine = SwitchingEngine(local)
+        engine.openStarted()
+        pauseWhenAway(PowerEvent.Lock, engine)
+        pauseWhenAway(PowerEvent.Unlock, engine)
+        open(engine)
+        assertFalse(engine.state.value.playing)
+    }
+
+    @Test
+    fun `a sleep while mpv is loading the file pauses it too`() = runBlocking {
+        val local = PlayerMouseTest.FakeEngine().apply { gate = CompletableDeferred() }
+        val engine = SwitchingEngine(local)
+        engine.openStarted()
+        val opening = launch(start = CoroutineStart.UNDISPATCHED) { engine.open(UriMediaData("night-train.mkv"), 0, OpenPrefs()) }
+        pauseWhenAway(PowerEvent.Sleep, engine)
+        local.gate!!.complete(Unit)
+        opening.join()
+        assertFalse(engine.state.value.playing)
+    }
+
+    @Test
+    fun `an open started after unlock, or after an open video was paused, plays`() {
+        val engine = SwitchingEngine(PlayerMouseTest.FakeEngine())
+        engine.openStarted()
+        pauseWhenAway(PowerEvent.Lock, engine)
+        engine.openStarted()
+        open(engine)
+        assertTrue(engine.state.value.playing)
+        pauseWhenAway(PowerEvent.Lock, engine)
+        assertFalse(engine.state.value.playing)
+        open(engine)
+        assertTrue(engine.state.value.playing)
+    }
+
+    @Test
+    fun `during a cast nothing is remembered`() {
+        val target = com.tmplayer.cast.dlna.DlnaDevice(
+            com.tmplayer.cast.dlna.DeviceDescription(
+                "uuid:t", "Bedroom TV", "Acme", "T1000", null,
+                com.tmplayer.cast.dlna.DlnaService("urn:schemas-upnp-org:service:AVTransport:1", "http://127.0.0.1/av"), null, null,
+            ),
+            java.net.InetAddress.getLoopbackAddress(), "http://127.0.0.1/d.xml",
+        )
+        val receiver = Receiver.of(CastTarget.of(target))
+        val engine = SwitchingEngine(PlayerMouseTest.FakeEngine())
+        engine.openStarted()
+        engine.switchTo(CastPlaybackEngine(receiver) { CastTitle("Episode 4") })
+        pauseWhenAway(PowerEvent.Lock, engine)
+        engine.switchTo(engine.local, tellReceiver = false)
+        open(engine)
+        assertTrue(engine.state.value.playing)
+        receiver.close()
     }
 
     @Test

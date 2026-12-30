@@ -30,6 +30,9 @@ object SleepWatch {
  */
 internal fun pauseWhenAway(event: PowerEvent, engine: PlaybackEngine) {
     if (event != PowerEvent.Sleep && event != PowerEvent.Lock) return
-    if ((engine as? SwitchingEngine)?.cast != null) return
+    if (engine is SwitchingEngine) {
+        if (engine.cast != null) return
+        engine.heardAway()
+    }
     if (engine.state.value.playing) { val _ = runCatching { engine.pause() } }
 }
