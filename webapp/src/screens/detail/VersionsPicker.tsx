@@ -43,7 +43,8 @@ export function VersionsPicker(props: { target: PickerTarget | null; onClose: ()
             setShown(PICKER_PAGE)
             // The version playing, at once: the options are drawn before this runs, and an open dialog takes the focus.
             dialog.showModal()
-            requestAnimationFrame(() => focusPlaying())
+            // Once more for a browser that had not taken it, never over a focus the viewer has moved since.
+            requestAnimationFrame(() => list?.contains(document.activeElement) || focusPlaying())
             focusPlaying()
         } else if (!now && dialog.open) dialog.close()
     })

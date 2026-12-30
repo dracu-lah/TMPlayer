@@ -40,6 +40,8 @@ test.describe('the palette at the desktop layout', () => {
     test('arrow keys walk the list, Enter opens the highlighted line, and Esc empties the box first', async ({ page }) => {
         await page.goto('/search')
         const lines = page.locator('.palette-item')
+        // The chats come after the places: a line walked to before them is not the second line once they are in.
+        await expect(page.locator('#palette-row-c--1001')).toBeVisible()
         await expect(lines.first()).toHaveClass(/\bon\b/)
         await page.keyboard.press('ArrowDown')
         await expect(lines.nth(1)).toHaveClass(/\bon\b/)

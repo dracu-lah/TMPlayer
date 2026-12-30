@@ -74,9 +74,10 @@ for (const [name, width, height, touch, form] of [
             const other = dialog.locator('[role=option][aria-selected=false]')
             await other.click()
             await expect(dialog).toHaveCount(0)
+            // The page reads again and draws the row anew: what is asked from here on is asked of that row.
+            await expect(link).not.toHaveAttribute('href', before!)
             await expect(chip).toBeFocused()
             const after = await link.getAttribute('href')
-            expect(after).not.toBe(before)
             // The row does not move.
             const rowAfter = (await link.boundingBox())!
             expect(Math.abs(rowAfter.height - rowBox.height)).toBeLessThan(1)

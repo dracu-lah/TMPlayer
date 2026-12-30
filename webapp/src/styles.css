@@ -1651,7 +1651,8 @@ html[data-pull] { overscroll-behavior-y: contain; }
 .home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .home-head .home-title { min-width: 0; }
 .home-mark { width: var(--brand-mark); height: var(--brand-mark); flex: none; }
-.page:has(> .hero) > .home-head > .home-title { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+/* White only over the picture's shade: while the frame is still waiting it is a plain surface. */
+.page:has(> .hero > .hero-art) > .home-head > .home-title { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
 /* The row headings: the app's title medium, semibold. */
 .row-title { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; }
 
