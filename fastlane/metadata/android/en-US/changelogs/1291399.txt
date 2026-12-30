@@ -1,0 +1,8 @@
+- Chats tab: show it, lock it with your PIN, or hide it
+- Search finds listed videos at once, even offline
+- Chat subtitles come along with downloads and are remembered
+- Fast mode for slower devices
+- Fewer playback stalls and safer downloads
+- Smoother Home, on phones and Android TV
+- Better video names, posters, seasons and episodes
+- Fewer words, clearer menus
