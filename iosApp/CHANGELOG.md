@@ -19,6 +19,27 @@ The version and build are the ones the tag names: apple-v1.28.5 releases 1.28.5,
 apple-v1.28.5-2 its build 2. docs/IOS.md, "Releasing", has the rest.
 -->
 
+## 1.29.13 (2026-12-31)
+
+- Home has new rows you can add: My channels, your Telegram folders, Watch later, Unwatched videos and New episodes. Edit Home adds, removes, renames and reorders them
+- Telegram folders open as their own page, with search and a choice of icon
+- Browse your own videos by year and genre, or let Pick one for me choose
+- Search finds videos the app has already listed at once, even offline
+- Search shows videos from your own chats; online titles are now off unless you turn them on
+- Choose how the Chats tab behaves: shown, asking for your PIN, or hidden
+- Forgot a profile PIN? You can reset it with your Telegram two-step password, after the PIN was entered once in this version with two-step verification on
+- Hold a video to select several and mark them watched or unwatched
+- Hide watched videos on Home
+- One video in several copies gets one card, grouped by quality, and you can join or split cards
+- Series show seasons and episodes with the missing ones marked, and you can download a whole season
+- Better reading of video names, seasons and episodes in many languages, and better posters
+- A downloaded video brings the subtitle from its chat along, so it shows offline
+- A subtitle you picked from a chat comes back the next time you play the video
+- Option to show subtitles for a moment after you jump back
+- Settings: Reduce animations, Fast mode for slower devices, and a choice of card shape
+- Keeping your place across devices is quicker, and finished or removed videos stay away
+- A new app icon, fewer words and clearer menus, and many smaller fixes
+
 ## 1.29.3 build 3 (2026-12-17)
 
 - A refreshed look across the app
