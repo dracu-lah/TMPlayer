@@ -210,7 +210,7 @@ val mpvRuntime = when {
 //  - On a Linux host, the ELF .so entries (libtdjsonjava, libmpv and FFmpeg) are stripped of
 //    symbols that nothing reads at runtime. Windows DLLs are left alone.
 //  - The mediamp mpv runtime jar stores libmpv and FFmpeg once per SONAME (three byte-identical copies);
-//    they are written once and shared by their names (shareIdenticalEntries): 77 MB to 41 MB, about 11 MB off the AppImage.
+//    they are written once and shared by their names (JarSharing): 77 MB to 41 MB, about 11 MB off the AppImage.
 //  - On a Mac host, the kept libtdjsonjava.dylib has any reference to the build machine's
 //    Homebrew (tdl-coroutines 15.0.0 linked libjvm, libssl and libcrypto by absolute /opt/homebrew
 //    paths, upstream g000sha256/tdl-coroutines#163) rewritten to @rpath/<name> and is signed again
@@ -270,6 +270,99 @@ linuxNativesId = if (linuxNativePins.isEmpty()) {
 }
 // The name is the transform's cache identity: change it whenever the transform's output changes.
 val jarsStored: Attribute<Boolean> = Attribute.of("com.tmplayer.jarsStoredV6", Boolean::class.javaObjectType)
+
+// Shared entries for libmpv and FFmpeg: used by StoreRuntimeJars, and again after ProGuard, whose
+// rewrite of every jar puts each name's copy back.
+object JarSharing {
+    private const val SIZE_FLOOR = 100_000
+
+    /**
+     * Rewrites a jar of stored entries so that entries with identical bytes (over 100 KB) share one
+     * local header and one copy of the data: several central directory records point at the same
+     * offset. A zip reader finds each name in the central directory and takes the sizes and the CRC
+     * from it, so every name still reads back its own, unchanged bytes (java.util.zip.ZipFile does;
+     * checked on the mediamp runtime jar, 54 entries identical, 77.2 MB down to 41.6 MB). A reader
+     * that walks local headers one after the other would see each shared copy once, which is why
+     * this is limited to the jar the loader opens through the central directory. Entry times are set
+     * to the zip epoch, nothing reads them.
+     */
+    fun share(file: File) {
+        val rewritten = File(file.path + ".shared")
+        class Record(val name: ByteArray, val crc: Long, val size: Int, val offset: Long)
+        val records = ArrayList<Record>()
+        ZipFile(file).use { zin ->
+            DataOutputStream(rewritten.outputStream().buffered()).use { out ->
+                var pos = 0L
+                val firstCopy = HashMap<String, Long>()
+                fun le(n: Long, bytes: Int) {
+                    for (i in 0 until bytes) out.write(((n shr (8 * i)) and 0xff).toInt())
+                    pos += bytes
+                }
+                for (entry in zin.entries()) {
+                    check(entry.method == ZipEntry.STORED) { "${file.name}: ${entry.name} is not stored" }
+                    val bytes = if (entry.isDirectory) ByteArray(0) else zin.getInputStream(entry).use { it.readBytes() }
+                    val name = entry.name.toByteArray(Charsets.UTF_8)
+                    val key = if (bytes.size > SIZE_FLOOR) {
+                        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } + ":" + bytes.size
+                    } else {
+                        null
+                    }
+                    val shared = key?.let { firstCopy[it] }
+                    val offset: Long
+                    if (shared != null) {
+                        offset = shared
+                    } else {
+                        offset = pos
+                        le(0x04034b50, 4); le(10, 2); le(0x0800, 2); le(0, 2); le(0, 2); le(0x21, 2)
+                        le(entry.crc, 4); le(bytes.size.toLong(), 4); le(bytes.size.toLong(), 4)
+                        le(name.size.toLong(), 2); le(0, 2)
+                        out.write(name); pos += name.size
+                        out.write(bytes); pos += bytes.size
+                        if (key != null) firstCopy[key] = offset
+                    }
+                    records += Record(name, entry.crc, bytes.size, offset)
+                }
+                val centralStart = pos
+                for (r in records) {
+                    le(0x02014b50, 4); le(20, 2); le(10, 2); le(0x0800, 2); le(0, 2); le(0, 2); le(0x21, 2)
+                    le(r.crc, 4); le(r.size.toLong(), 4); le(r.size.toLong(), 4)
+                    le(r.name.size.toLong(), 2); le(0, 2); le(0, 2); le(0, 2); le(0, 2); le(0, 4); le(r.offset, 4)
+                    out.write(r.name); pos += r.name.size
+                }
+                val centralSize = pos - centralStart
+                check(records.size < 0xffff && pos < 0xffffffffL) { "${file.name} is too big for a plain zip" }
+                le(0x06054b50, 4); le(0, 2); le(0, 2); le(records.size.toLong(), 2); le(records.size.toLong(), 2)
+                le(centralSize, 4); le(centralStart, 4); le(0, 2)
+            }
+        }
+        // Read it back before it replaces the original: every name, same size and same bytes.
+        ZipFile(file).use { before ->
+            ZipFile(rewritten).use { after ->
+                for (e in before.entries()) {
+                    val shared = checkNotNull(after.getEntry(e.name)) { "${file.name}: lost ${e.name}" }
+                    check(shared.size == e.size && shared.crc == e.crc) { "${file.name}: ${e.name} changed" }
+                    if (!e.isDirectory) {
+                        check(after.getInputStream(shared).use { it.readBytes() }.contentEquals(before.getInputStream(e).use { it.readBytes() })) {
+                            "${file.name}: ${e.name} reads back differently"
+                        }
+                    }
+                }
+            }
+        }
+        Files.move(rewritten.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    /** Fails where the jar is bigger than its different contents: some library is still in it twice. */
+    fun checkNoSecondCopy(file: File) {
+        val once = ZipFile(file).use { zip ->
+            zip.entries().asSequence().distinctBy { if (it.size > SIZE_FLOOR) "${it.crc}:${it.size}" else it.name }.sumOf { it.size }
+        }
+        // Headers and the central directory are far under the floor, a second copy is over it.
+        check(file.length() < once + SIZE_FLOOR) {
+            "${file.name} holds a library twice: ${file.length()} bytes for $once bytes of different entries"
+        }
+    }
+}
 
 abstract class StoreRuntimeJars : TransformAction<StoreRuntimeJars.Params> {
     interface Params : TransformParameters {
@@ -381,91 +474,14 @@ abstract class StoreRuntimeJars : TransformAction<StoreRuntimeJars.Params> {
                 }
                 // libmpv and FFmpeg sit in this jar once per SONAME the loader needs (libmpv.so,
                 // libmpv.so.2, libmpv.so.2.x ...), byte for byte the same. The names stay, the bytes
-                // are written once. See shareIdenticalEntries.
-                if (!signed && jar.name.startsWith("mediamp-mpv-runtime")) shareIdenticalEntries(outJar)
+                // are written once. See JarSharing.
+                if (!signed && jar.name.startsWith("mediamp-mpv-runtime")) JarSharing.share(outJar)
             }
             val absent = pinned.map { it[3] }.filter { it !in replaced }
             check(absent.isEmpty()) { "${jar.name} has no entry $absent for natives/linux-2-35/PINS.txt to replace; the jar changed, so the pins need a new recipe" }
         } finally {
             tmp.deleteRecursively()
         }
-    }
-
-    /**
-     * Rewrites a jar of stored entries so that entries with identical bytes (over 100 KB) share one
-     * local header and one copy of the data: several central directory records point at the same
-     * offset. A zip reader finds each name in the central directory and takes the sizes and the CRC
-     * from it, so every name still reads back its own, unchanged bytes (java.util.zip.ZipFile does;
-     * checked on the mediamp runtime jar, 54 entries identical, 77.2 MB down to 41.6 MB). A reader
-     * that walks local headers one after the other would see each shared copy once, which is why
-     * this is limited to the jar the loader opens through the central directory. Entry times are set
-     * to the zip epoch, nothing reads them.
-     */
-    private fun shareIdenticalEntries(file: File) {
-        val rewritten = File(file.path + ".shared")
-        val sizeFloor = 100_000
-        class Record(val name: ByteArray, val crc: Long, val size: Int, val offset: Long)
-        val records = ArrayList<Record>()
-        ZipFile(file).use { zin ->
-            DataOutputStream(rewritten.outputStream().buffered()).use { out ->
-                var pos = 0L
-                val firstCopy = HashMap<String, Long>()
-                fun le(n: Long, bytes: Int) {
-                    for (i in 0 until bytes) out.write(((n shr (8 * i)) and 0xff).toInt())
-                    pos += bytes
-                }
-                for (entry in zin.entries()) {
-                    check(entry.method == ZipEntry.STORED) { "${file.name}: ${entry.name} is not stored" }
-                    val bytes = if (entry.isDirectory) ByteArray(0) else zin.getInputStream(entry).use { it.readBytes() }
-                    val name = entry.name.toByteArray(Charsets.UTF_8)
-                    val key = if (bytes.size > sizeFloor) {
-                        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } + ":" + bytes.size
-                    } else {
-                        null
-                    }
-                    val shared = key?.let { firstCopy[it] }
-                    val offset: Long
-                    if (shared != null) {
-                        offset = shared
-                    } else {
-                        offset = pos
-                        le(0x04034b50, 4); le(10, 2); le(0x0800, 2); le(0, 2); le(0, 2); le(0x21, 2)
-                        le(entry.crc, 4); le(bytes.size.toLong(), 4); le(bytes.size.toLong(), 4)
-                        le(name.size.toLong(), 2); le(0, 2)
-                        out.write(name); pos += name.size
-                        out.write(bytes); pos += bytes.size
-                        if (key != null) firstCopy[key] = offset
-                    }
-                    records += Record(name, entry.crc, bytes.size, offset)
-                }
-                val centralStart = pos
-                for (r in records) {
-                    le(0x02014b50, 4); le(20, 2); le(10, 2); le(0x0800, 2); le(0, 2); le(0, 2); le(0x21, 2)
-                    le(r.crc, 4); le(r.size.toLong(), 4); le(r.size.toLong(), 4)
-                    le(r.name.size.toLong(), 2); le(0, 2); le(0, 2); le(0, 2); le(0, 2); le(0, 4); le(r.offset, 4)
-                    out.write(r.name); pos += r.name.size
-                }
-                val centralSize = pos - centralStart
-                check(records.size < 0xffff && pos < 0xffffffffL) { "${file.name} is too big for a plain zip" }
-                le(0x06054b50, 4); le(0, 2); le(0, 2); le(records.size.toLong(), 2); le(records.size.toLong(), 2)
-                le(centralSize, 4); le(centralStart, 4); le(0, 2)
-            }
-        }
-        // Read it back before it replaces the original: every name, same size and same bytes.
-        ZipFile(file).use { before ->
-            ZipFile(rewritten).use { after ->
-                for (e in before.entries()) {
-                    val shared = checkNotNull(after.getEntry(e.name)) { "${file.name}: lost ${e.name}" }
-                    check(shared.size == e.size && shared.crc == e.crc) { "${file.name}: ${e.name} changed" }
-                    if (!e.isDirectory) {
-                        check(after.getInputStream(shared).use { it.readBytes() }.contentEquals(before.getInputStream(e).use { it.readBytes() })) {
-                            "${file.name}: ${e.name} reads back differently"
-                        }
-                    }
-                }
-            }
-        }
-        Files.move(rewritten.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 
     /** The bytes of a rebuilt native, only if its SHA-256 is the pinned one: nothing unpinned goes into a package. */
@@ -654,10 +670,13 @@ tasks.register<JavaExec>("runTrailerSmoke") {
 }
 
 // ProGuard writes every jar it produces deflated again, which would undo StoreRuntimeJars for the
-// release image. So each output jar is rewritten with its entries stored, as the transform does.
+// release image. So each output jar is rewritten with its entries stored, as the transform does, and
+// the mpv runtime's copies are shared again. This comes before the class archive is recorded, which
+// holds each jar's size.
 tasks.matching { it.name == "proguardReleaseJars" }.configureEach {
     doLast {
-        outputs.files.asFileTree.matching { include("**/*.jar") }.forEach { jar ->
+        val jars = outputs.files.asFileTree.matching { include("**/*.jar") }.files
+        jars.forEach { jar ->
             val tmp = File(jar.path + ".stored")
             ZipFile(jar).use { zin ->
                 ZipOutputStream(tmp.outputStream().buffered()).use { zout ->
@@ -678,6 +697,12 @@ tasks.matching { it.name == "proguardReleaseJars" }.configureEach {
                 }
             }
             Files.move(tmp.toPath(), jar.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+        val mpv = jars.filter { it.name.startsWith("mediamp-mpv-runtime") }
+        check(mpv.isNotEmpty()) { "no mediamp-mpv-runtime jar in ProGuard's output to share the libraries of" }
+        mpv.forEach {
+            JarSharing.share(it)
+            JarSharing.checkNoSecondCopy(it)
         }
     }
 }
