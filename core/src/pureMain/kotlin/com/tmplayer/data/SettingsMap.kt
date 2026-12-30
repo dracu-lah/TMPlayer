@@ -355,7 +355,7 @@ object SettingsMap {
         row("kids_lock", lock, "lock.kids", PTD)
         // Shown, asks for the PIN or hidden ([ChatsTab]). Its need goes once the apps draw the row:
         // until then the search must not offer a row that is not there.
-        row("chats_tab", lock, "lock.chats_tab", PTD, listOf("lock.chats_tab_shown", "lock.chats_tab_pin", "lock.chats_tab_hidden", "lock.chats_tab_shown_detail", "lock.chats_tab_pin_detail", "lock.chats_tab_hidden_detail"), SettingsNeed.State)
+        row("chats_tab", lock, "lock.chats_tab", PTD, listOf("lock.chats_tab_shown", "lock.chats_tab_pin", "lock.chats_tab_hidden", "lock.chats_tab_shown_detail", "lock.chats_tab_pin_detail", "lock.chats_tab_hidden_detail"))
         // 18+ pictures (LG6): off on every build, per profile; the blur and the reveal are LG7's.
         row("show_sensitive", lock, "settings.show_sensitive", PTD, listOf("settings.show_sensitive_detail"))
         row("allowed_chats", lock, "lock.allowed_chats", PTD)
