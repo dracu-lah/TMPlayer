@@ -4,12 +4,15 @@ import com.tmplayer.data.ChatSubtitleCalls
 import com.tmplayer.data.ChatSubtitleDocs
 import com.tmplayer.data.ChatSubtitleFetch
 import com.tmplayer.data.ChatSubtitleVideo
+import com.tmplayer.data.SettingsStore
 import com.tmplayer.online.FileSubtitlePicks
 import com.tmplayer.player.ChatSubtitles
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -44,7 +47,7 @@ class ChatSubtitleMemoryTest {
 
     private val calls = Calls(listOf(doc), srt.toByteArray())
     private var kids: Set<Long>? = null
-    private fun memory() = ChatSubtitleMemory(FileSubtitlePicks(File(dir, "picks.json"), owner = { "" }), File(dir, "fetched"), calls) { kids }
+    private fun memory() = ChatSubtitleMemory(FileSubtitlePicks(File(dir, "file-subtitle-picks.json"), owner = { "" }), File(dir, "fetched"), calls) { kids }
 
     private fun restore(memory: ChatSubtitleMemory = memory()) = runBlocking { memory.restore(keys, "Night Train.mkv", "") }
 
@@ -87,4 +90,33 @@ class ChatSubtitleMemoryTest {
         memory().forget(keys)
         assertNull(restore())
     }
+
+    @Test
+    fun `after a sign out the next account gets nothing and nothing of the last one stays on disk`() {
+        val memory = memory()
+        runBlocking { memory.remember(keys, 5L, hit, source, keepCopy = true) }
+        assertNotNull(restore(memory))
+        ChatSubtitleMemory.current = memory
+        val before = memory.mark()
+        runBlocking {
+            com.tmplayer.desktop.profiles.desktopForgetProfile(
+                settings(), null, null, deleteDownloads = false, last = true,
+                moves = {}, subtitlePicks = { File(dir, "online.json") },
+            )
+        }
+        assertNull(restore(memory))
+        runBlocking { memory.remember(keys, 5L, hit, source, keepCopy = true, mark = before) }
+        assertNull(restore(memory))
+        assertFalse(File(dir, "picked-files").exists())
+        assertFalse(File(dir, "file-subtitle-picks.json").exists())
+        assertFalse(File(dir, "fetched").exists())
+    }
+
+    @After
+    fun tearDown() {
+        ChatSubtitleMemory.current = null
+    }
+
+    private fun settings() = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
 }
+

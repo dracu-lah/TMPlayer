@@ -1915,6 +1915,8 @@ private class PlayerSession(
             }
             is MenuAction.ChatSubtitle -> scope.launch {
                 val here = current.item
+                val memory = ChatSubtitleMemory.current
+                val mark = memory?.mark()
                 showFlash(Flash.Kind.Text, L.onlineDownloading)
                 val loaded = try {
                     com.tmplayer.data.ChatSubtitleLoad.load(
@@ -1938,15 +1940,21 @@ private class PlayerSession(
                     is com.tmplayer.data.ChatSubtitleLoaded.Ready -> {
                         // mpv reads all five formats itself, a MicroDVD sub included.
                         val file = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                            com.tmplayer.data.ChatSubtitleLoad.write(java.io.File(com.tmplayer.desktop.DesktopPaths.cacheDir, "chat-subtitles"), here.chatId, action.hit, loaded)
+                            if (memory != null && mark != null) {
+                                memory.write(mark, here.chatId, action.hit, loaded)
+                            } else {
+                                com.tmplayer.data.ChatSubtitleLoad.write(java.io.File(com.tmplayer.desktop.DesktopPaths.cacheDir, "chat-subtitles"), here.chatId, action.hit, loaded)
+                            }
                         }
                         if (file != null) OnlineSubtitles.current?.forgetPick(com.tmplayer.online.SubtitlePicks.keysOf(here))
                         if (file != null && engine.addSubtitle(file.absolutePath)) {
                             showFlash(Flash.Kind.Text, L.tracksFileLoaded(loaded.label))
-                            ChatSubtitleMemory.current?.remember(
-                                com.tmplayer.online.SubtitlePicks.keysOf(here), here.chatId, action.hit, file,
-                                keepCopy = current.savable.value && action.hit.doc.canBeSaved,
-                            )
+                            if (memory != null && mark != null) {
+                                memory.remember(
+                                    com.tmplayer.online.SubtitlePicks.keysOf(here), here.chatId, action.hit, file,
+                                    keepCopy = current.savable.value && action.hit.doc.canBeSaved, mark = mark,
+                                )
+                            }
                         } else {
                             showFlash(Flash.Kind.Text, L.playerSubtitleLoadFailed(loaded.label))
                         }

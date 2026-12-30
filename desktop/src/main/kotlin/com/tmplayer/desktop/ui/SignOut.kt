@@ -407,6 +407,7 @@ internal suspend fun signOut(
     val _ = runCatching { com.tmplayer.online.OnlineSubtitles.current?.picks?.clear() }
     com.tmplayer.online.SubtitlePicks.wipe(subtitlePicks())
     // The subtitle files remembered from chats, kept beside them.
+    val _ = runCatching { com.tmplayer.desktop.player.ChatSubtitleMemory.current?.clear() }
     com.tmplayer.online.FileSubtitlePicks.wipe(subtitlePicks().resolveSibling("file-subtitle-picks.json"))
 }
 

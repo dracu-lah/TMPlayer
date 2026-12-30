@@ -91,6 +91,11 @@ suspend fun forgetProfile(
     val _ = runCatching { BookmarkStore(context).clear() }
     val _ = runCatching { com.tmplayer.data.SavedMessagesBackup.forgetFiles() }
     val _ = runCatching { CrashReports.forgetForSignOut(context) }
+    // The leaving profile is the open one here: its remembered subtitle files go, nobody else's.
+    val owner = Accounts.stamp.folder.orEmpty()
+    withContext(Dispatchers.IO) {
+        val _ = runCatching { com.tmplayer.online.FileSubtitlePicks(java.io.File(context.filesDir, "online/file-picks.json")).forgetOwner(owner) }
+    }
 }
 
 /**

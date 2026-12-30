@@ -27,15 +27,34 @@ class ChatSubtitleMemory(
     /** A file to lay over the video, and the track's name. */
     class Restored(val file: File, val label: String)
 
+    /** Taken when the viewer picks: a sign out after it wins over what that pick still writes. */
+    fun mark(): FileSubtitlePicks.Mark = picks.mark()
+
+    /** [loaded] written for mpv to read; null when it cannot be, or there was a sign out since [mark]. */
+    fun write(mark: FileSubtitlePicks.Mark, chatId: Long, hit: ChatSubtitles.Hit, loaded: ChatSubtitleLoaded.Ready): File? =
+        picks.unlessWiped(mark) { ChatSubtitleLoad.write(folder, chatId, hit, loaded) }
+
     /** [file] is what mpv was given; a copy of it is kept only when [keepCopy]. */
-    suspend fun remember(keys: List<String>, chatId: Long, hit: ChatSubtitles.Hit, file: File, keepCopy: Boolean) {
+    suspend fun remember(keys: List<String>, chatId: Long, hit: ChatSubtitles.Hit, file: File, keepCopy: Boolean, mark: FileSubtitlePicks.Mark = mark()) {
         withContext(Dispatchers.IO) {
-            picks.rememberChat(keys, hit.doc.fileName, FileSubtitlePicks.ChatFile(chatId, hit.doc.messageId), file.takeIf { keepCopy })
+            picks.rememberChat(keys, hit.doc.fileName, FileSubtitlePicks.ChatFile(chatId, hit.doc.messageId), file.takeIf { keepCopy }, mark)
         }
     }
 
     /** The viewer chose something else, or Off. */
     fun forget(keys: List<String>) = picks.forget(keys)
+
+    /** Sign out of the last profile: every pick, every copy and every file fetched again. */
+    fun clear() {
+        picks.clear()
+        val _ = runCatching { folder.deleteRecursively() }
+    }
+
+    /** Sign out of one profile: its picks and copies. The fetched files are only a cache, and go too. */
+    fun forgetOwner(owner: String) {
+        picks.forgetOwner(owner)
+        val _ = runCatching { folder.deleteRecursively() }
+    }
 
     /**
      * The file remembered under [keys], or null without a word: none, the kids lock leaves its chat
@@ -43,6 +62,7 @@ class ChatSubtitleMemory(
      * [video] and [caption] pick the entry of a season zip.
      */
     suspend fun restore(keys: List<String>, video: String, caption: String): Restored? {
+        val mark = picks.mark()
         val pick = withContext(Dispatchers.IO) { picks.recall(keys) } ?: return null
         val chat = pick.chat ?: return null
         if (!KidsLock.allows(kids(), chat.chatId)) return null
@@ -52,7 +72,7 @@ class ChatSubtitleMemory(
         if (loaded !is ChatSubtitleLoaded.Ready) return null
         return withContext(Dispatchers.IO) {
             if (picks.recall(keys)?.chat != chat) return@withContext null
-            ChatSubtitleLoad.write(folder, chat.chatId, hit, loaded)?.let { Restored(it, loaded.label) }
+            write(mark, chat.chatId, hit, loaded)?.let { Restored(it, loaded.label) }
         }
     }
 
