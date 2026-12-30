@@ -3,7 +3,7 @@
 // browser keeps nothing; a restricted chat's menu never offers it, and its page greys it out and says why. Chromium: the other engines are the user's
 // device check.
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { fakeCase, noSizeFloor } from './helpers'
+import { fakeCase, goTo, noSizeFloor } from './helpers'
 
 test.beforeEach(async ({ page, isMobile, browserName }) => {
     test.skip(isMobile, 'a desktop browser saves to its downloads folder')
@@ -50,9 +50,7 @@ test.describe('with room', () => {
         await expect(page.locator('dialog.card-menu[open]').getByRole('button', { name: /Save to device/ })).toBeVisible()
         await page.keyboard.press('Escape')
         await expect(page.locator('dialog[open]')).toHaveCount(0)
-        // The menu's own history entry goes with it; a navigation made before that lands on the old one.
-        await page.waitForTimeout(300)
-        await page.goto('/chat/-1005555555555')
+        await goTo(page, '/chat/-1005555555555')
         await controlled(page)
         await menuOf(page, page.locator('.card').first())
         await expect(page.locator('dialog.card-menu[open]').getByRole('button', { name: /Save to device/ })).toHaveCount(0)

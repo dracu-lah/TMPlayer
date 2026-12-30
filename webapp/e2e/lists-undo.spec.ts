@@ -1,6 +1,6 @@
 // A list's removal can be undone, and a press outside leaves typed words alone (ux-basics T6).
 import { expect, test, type Page } from '@playwright/test'
-import { noSizeFloor } from './helpers'
+import { goTo, noSizeFloor } from './helpers'
 
 async function outside(page: Page) {
     await page.mouse.click(5, 5)
@@ -13,7 +13,7 @@ async function inNewList(page: Page) {
     await page.getByRole('button', { name: /New list/ }).click()
     await page.getByRole('textbox').fill('Evenings')
     await page.keyboard.press('Enter')
-    await page.goto('/lists')
+    await goTo(page, '/lists')
     await expect(page.locator('.card')).toHaveCount(1)
 }
 
