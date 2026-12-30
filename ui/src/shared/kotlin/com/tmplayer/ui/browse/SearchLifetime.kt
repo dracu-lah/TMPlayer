@@ -9,6 +9,9 @@ import java.util.UUID
  * away for more than [AWAY_LIMIT_MS], or when the state comes back into a new process (the system
  * killed the app and restored the saved state, or the desktop window was reopened).
  *
+ * Watching a video is not being away (2026-12-30): neither in TMPlayer's player nor in an outside
+ * one it opened.
+ *
  * One rule for every platform, so the phone, the TV and the desktop palette cannot drift apart.
  */
 object SearchLifetime {
@@ -17,6 +20,16 @@ object SearchLifetime {
 
     /** This process's id, stored beside the saved state: a restored id that differs is from a dead process. */
     val processId: String = UUID.randomUUID().toString()
+
+    /**
+     * When a search shut at [closedAtMs] counts as shut once the player that opened at
+     * [playerOpenedAtMs] closes at [nowMs]: [nowMs] when it was still fresh as the video started,
+     * so the time watched does not age it, else [closedAtMs] as it was.
+     */
+    fun closedAfterWatching(closedAtMs: Long?, playerOpenedAtMs: Long?, nowMs: Long): Long? {
+        if (closedAtMs == null || playerOpenedAtMs == null) return closedAtMs
+        return if (playerOpenedAtMs - closedAtMs <= AWAY_LIMIT_MS) nowMs else closedAtMs
+    }
 
     /**
      * Whether the saved search stays.

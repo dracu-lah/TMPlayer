@@ -306,6 +306,9 @@ class ShellState(
     /** When the palette last closed, for [com.tmplayer.ui.browse.SearchLifetime]: null before its first opening. */
     var paletteClosedAtMs: Long? = null
 
+    /** When the player now up was opened, so the time watched does not age the palette's search. */
+    private var playerOpenedAtMs: Long? = null
+
     /**
      * Set with the palette's text when something other than typing opened it ([searchEverywhere]),
      * so the palette runs the search at once rather than waiting for a key.
@@ -561,6 +564,7 @@ class ShellState(
             external.playingHere(item)
             if (detail != null) detailUnderPlayer = true
             warmStream(item, fromStart = startFromBeginning)
+            if (nowPlaying == null) playerOpenedAtMs = System.currentTimeMillis()
             nowPlaying = PlayRequest(item, startFromBeginning, chatTitleOf(item.chatId))
             return
         }
@@ -575,6 +579,7 @@ class ShellState(
                 if (!here && external.takes(picked, chatTitleOf(picked.chatId), startFromBeginning)) return@withContext
                 external.playingHere(picked)
                 if (detail != null) detailUnderPlayer = true
+                if (nowPlaying == null) playerOpenedAtMs = System.currentTimeMillis()
                 nowPlaying = PlayRequest(picked, startFromBeginning, chatTitleOf(picked.chatId))
             }
         }
@@ -624,6 +629,8 @@ class ShellState(
     }
 
     fun closePlayer() {
+        paletteClosedAtMs = com.tmplayer.ui.browse.SearchLifetime.closedAfterWatching(paletteClosedAtMs, playerOpenedAtMs, System.currentTimeMillis())
+        playerOpenedAtMs = null
         nowPlaying = null
         // The big-screen mode is full screen for the whole app, not for the video alone.
         if (!BigScreen.on) fullscreen = false
