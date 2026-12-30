@@ -204,6 +204,7 @@ internal fun PhoneBrowse(
     val asked by SearchRequest.pending.collectAsState()
     LaunchedEffect(asked) {
         val text = SearchRequest.take() ?: return@LaunchedEffect
+        com.tmplayer.data.ChatsUnlock.lock()
         search.setChatsFirst(false)
         searchText = TextFieldValue(text, TextRange(text.length))
         search.submit(text)

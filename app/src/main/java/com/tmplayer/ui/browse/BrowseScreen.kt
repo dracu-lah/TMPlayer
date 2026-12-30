@@ -679,8 +679,10 @@ internal fun BrowseScreen(
         if (before != null && (before.isHome || before.onChatsPage)) openedFrom = sectionSeen
         sectionSeen = key
     }
+    // Once the visit to Chats is over, Back from a list opened there goes Home rather than asking again.
+    val chatsOpen = LocalChatsAccess.current.open
     BackHandler(enabled = isTouch() && !tab.isHome) {
-        val back = if (tab.onChatsPage) null else BrowseSection.decode(openedFrom)
+        val back = if (tab.onChatsPage) null else BrowseSection.decode(openedFrom)?.takeIf { chatsOpen || !it.onChatsPage }
         onPickTab(back ?: BrowseSection.of(BrowseTab.Home))
         query = ""
     }
