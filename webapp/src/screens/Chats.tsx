@@ -295,7 +295,7 @@ export function Chats() {
 export function ChatRow(props: { chat: ChatItem }) {
     return (
         <div class="chat-row">
-            <A class="chat-link" href={`/chat/${props.chat.id}`}>
+            <A class="chat-link" href={`/chat/${props.chat.id}`} state={{ chat: { title: chatName(props.chat), photo: props.chat.photo, self: props.chat.self } }}>
                 <ChatPicture photo={props.chat.photo} name={chatName(props.chat)} self={props.chat.self} />
                 <span class="chat-name">{chatName(props.chat)}</span>
                 <Show when={props.chat.pinned}>

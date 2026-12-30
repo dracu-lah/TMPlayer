@@ -315,7 +315,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                 <dd>{posted()}</dd>
                 <dt>{t('nav.chats')}</dt>
                 <dd class="detail-chat-line">
-                    <A class="inline-link" href={`/chat/${item.chatId}`}>{props.info?.chatTitle ?? item.chat}</A>
+                    <A class="inline-link" href={`/chat/${item.chatId}`} state={{ chat: { title: props.info?.chatTitle ?? item.chat } }}>{props.info?.chatTitle ?? item.chat}</A>
                     <StarButton chatId={item.chatId} />
                 </dd>
             </dl>
@@ -397,7 +397,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                                 </>
                             )}
                         </For>
-                        <A class="detail-chat" href={`/chat/${item.chatId}`}>{props.info?.chatTitle ?? item.chat}</A>
+                        <A class="detail-chat" href={`/chat/${item.chatId}`} state={{ chat: { title: props.info?.chatTitle ?? item.chat } }}>{props.info?.chatTitle ?? item.chat}</A>
                     </p>
                     <Show when={genres() || extras()?.rating}>
                         <div class="detail-meta">
