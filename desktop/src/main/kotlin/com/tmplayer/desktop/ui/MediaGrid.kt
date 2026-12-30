@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.CardNameRoom
 import com.tmplayer.ui.components.movesList
 import com.tmplayer.ui.browse.rememberLateShelf
 import com.tmplayer.ui.browse.CalmPage
@@ -1593,16 +1594,18 @@ internal fun Poster(
         }
         // The name cleaned of its release tags, a film of several copies by the film's own name
         // (see SeriesShelf.tileTitle); the detail pane keeps the whole file name.
+        val nameRoom = remember { CardNameRoom() }
         if (titleBelow && !onArt) {
             val title = spokenTitle
             if (poster) {
-                Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, modifier = with(nameRoom) { Modifier.nameBox() }, onTextLayout = nameRoom::read)
             } else {
                 Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Text(
             com.tmplayer.ui.components.factsLine(subtitle),
+            modifier = with(nameRoom) { Modifier.underName() },
             style = if (poster) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
             color = ink,
             maxLines = 1,

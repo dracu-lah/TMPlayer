@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.CardNameRoom
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.Micro
@@ -212,15 +213,17 @@ internal fun SeriesPoster(
             SeriesArt(series, progress, Modifier.fillMaxWidth(), poster = poster, fresh = remember(series, watch) { watch.newEpisodes(series) > 0 }, allRead = allRead)
         }
         // The poster's own lines (see Poster), so a show sits level with the videos beside it.
+        val nameRoom = remember { CardNameRoom() }
         if (poster && com.tmplayer.ui.components.LocalLandscapeCards.current) {
             // The name is on the art.
         } else if (poster) {
-            Text(series.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(series.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, modifier = with(nameRoom) { Modifier.nameBox() }, onTextLayout = nameRoom::read)
         } else {
             Text(series.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(
             listOfNotNull(com.tmplayer.ui.browse.rememberSeriesCardCounts(series, allRead).line, seriesProgressLine(progress)).joinToString("  ·  "),
+            modifier = with(nameRoom) { Modifier.underName() },
             style = if (poster) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
             color = if (progress.watched > 0) Tone.accent else Tone.muted,
             // A poster is three quarters of a card wide, where "2 seasons · 8 eps · 1 of 8
