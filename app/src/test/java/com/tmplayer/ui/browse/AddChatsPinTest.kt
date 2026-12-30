@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import com.tmplayer.data.ChatsUnlock
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.i18n.L
@@ -30,22 +31,43 @@ class AddChatsPinTest {
     private val settings by lazy { SettingsStore(rule.activity.applicationContext) }
 
     @After
-    fun tearDown() = runBlocking { settings.removePin() }
+    fun tearDown() = runBlocking {
+        ChatsUnlock.lock()
+        settings.removePin()
+    }
 
     @Test
     fun `the picker stands behind the PIN pad`() {
+        ChatsUnlock.lock()
+        open()
+        await(L.lockEnterPin)
+        rule.onNodeWithText(L.pickerChooseChats).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the PIN given for this visit to Chats is not asked again`() {
+        ChatsUnlock.unlock()
+        open()
+        await(L.pickerChooseChats)
+        rule.onNodeWithText(L.lockEnterPin).assertDoesNotExist()
+    }
+
+    private fun open() {
         runBlocking { settings.setPin("1234") }
         rule.setContent {
             TMPlayerTheme {
                 AddChatsPage(settings = settings, chatsViewModel = ChatListViewModel(settings), run = 1, onClose = {})
             }
         }
+    }
+
+    private fun await(text: String) {
         repeat(100) {
             shadowOf(Looper.getMainLooper()).idle()
             rule.waitForIdle()
-            if (rule.onAllNodesWithText(L.lockEnterPin).fetchSemanticsNodes().isNotEmpty()) return
+            if (rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()) return
             Thread.sleep(50)
         }
-        rule.onNodeWithText(L.lockEnterPin).assertExists()
+        rule.onNodeWithText(text).assertExists()
     }
 }
