@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.focusLineInside
+import com.tmplayer.ui.components.lookalikeRing
 import com.tmplayer.ui.components.movesList
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusDirection
@@ -1239,6 +1241,8 @@ private fun TvPill(label: String, icon: ImageVector?, chosen: Boolean = false, p
         chosen -> Tone.onSelected
         else -> Tone.text
     }
+    // Monochrome draws the focus fill like the chosen one, so the pill under the remote gets a line too.
+    val lookalike = lookalikeRing()
     // The pill the remote lands on grows as every control does on a television (one scale, FocusStyle), so nothing draws past its bounds.
     val lessMotion = rememberReducedMotion() || Motion.reduced
     val scale by rememberFocusScale(focused && !lessMotion, focusScale, "tvPillScale")
@@ -1252,6 +1256,7 @@ private fun TvPill(label: String, icon: ImageVector?, chosen: Boolean = false, p
             .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(fill)
+            .focusLineInside(CircleShape, if (focused) lookalike else Color.Unspecified)
             .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
             // A filter that is on says so to a screen reader, not by its fill alone (WP-90).
             .semantics { if (chosen && !plain) selected = true }

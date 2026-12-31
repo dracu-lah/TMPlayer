@@ -610,7 +610,12 @@ private fun HoldMenu(
     }
     // Details right under the way to play, where a viewer holding a tile to learn more looks.
     if (details != null) main.add(minOf(1, main.size), details)
-    if (menu.more.isNotEmpty()) main.add(MenuAction(s.commonMore, TmIcons.MoreVert, group = PAGE_REMOVE_GROUP) { more = true })
+    if (menu.more.isNotEmpty()) {
+        // Above the Remove lines at the foot, in the card over them: under them it would be a fourth card.
+        val at = main.indexOfLast { !it.destructive } + 1
+        val group = if (at < main.size) main.getOrNull(at - 1)?.group ?: 0 else PAGE_REMOVE_GROUP
+        main.add(at, MenuAction(s.commonMore, TmIcons.MoreVert, group = group) { more = true })
+    }
     // The name the tile it was held on goes by, not the file's release name.
     val title = rememberVideoName(item)
     if (more) {
@@ -620,7 +625,7 @@ private fun HoldMenu(
     }
 }
 
-/** The page's Remove and More share the last of a held menu's groups ([DetailActions.heldGroup]). */
+/** The last of a held menu's groups ([DetailActions.heldGroup]): the page's Remove, and More under no Remove. */
 private const val PAGE_REMOVE_GROUP = 2
 
 /** A queued download's line, worded for the stage it is at. */
