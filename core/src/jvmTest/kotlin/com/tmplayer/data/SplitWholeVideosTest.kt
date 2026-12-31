@@ -96,6 +96,26 @@ class SplitWholeVideosTest {
     }
 
     @Test
+    fun `two uploads of one name are each read`() {
+        val again = listOf(part(2, 700 * MB).copy(messageId = 4), part(1, 2_000 * MB).copy(messageId = 3))
+        val asked = java.util.concurrent.ConcurrentLinkedQueue<Long>()
+        runBlocking { PieceHeads.ask(again + pair) { asked.add(it.messageId); EBML } }
+        assertEquals(listOf(2L, 4L), asked.sorted())
+    }
+
+    @Test
+    fun `a read that failed offline is asked again when the line returns`() = runBlocking {
+        var online = false
+        var asked = 0
+        PieceHeads.ask(pair) { asked++; if (online) EBML else null }
+        online = true
+        PieceHeads.lineBack()?.join()
+        assertEquals(2, asked)
+        assertEquals(true, PieceHeads.answer(second))
+        assertNull(PieceHeads.lineBack())
+    }
+
+    @Test
     fun `answers survive the file they are kept in and garbage says nothing`() {
         read(pair)
         val file = File.createTempFile("piece-heads", null)
@@ -127,6 +147,18 @@ class SplitWholeVideosTest {
         read(pair)
         assertEquals(first.sizeBytes, SplitPieces.asPlayed(card).sizeBytes)
         assertTrue(SplitPieces.asPlayed(card).pieces.isEmpty())
+    }
+
+    @Test
+    fun `the first file keeps the card's other copies`() {
+        val other = part(9, 900 * MB, name = "Night.Train.2019.720p")
+        val joined = SplitPieces.join(pair).single()
+        val card = joined.copy(versions = listOf(joined, other))
+        read(pair)
+        val played = SplitPieces.asPlayed(card)
+        assertTrue(played.pieces.isEmpty())
+        assertEquals(listOf(first.id, other.id), played.versions.map { it.id })
+        assertTrue(played.versions.all { it.pieces.isEmpty() })
     }
 
     @Test

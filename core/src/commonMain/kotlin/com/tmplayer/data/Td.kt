@@ -865,7 +865,10 @@ object Td {
                     // iOS), the posters that could not be fetched are asked for again (2026-12-07).
                     if (now.isUp && !_link.value.isUp && linkWasUp) com.tmplayer.online.OnlineMetadata.current?.telegramReconnected()
                     if (now.isUp) linkWasUp = true
-                    if (now.isUp && !_link.value.isUp) com.tmplayer.player.LineWatch.lineBack()
+                    if (now.isUp && !_link.value.isUp) {
+                        com.tmplayer.player.LineWatch.lineBack()
+                        PieceHeads.lineBack()
+                    }
                     com.tmplayer.player.LineWatch.set(now.isUp)
                     lineDownSinceMs = when {
                         now.isUp -> 0L

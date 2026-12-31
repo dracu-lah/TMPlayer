@@ -326,9 +326,17 @@ object SplitPieces {
 
     /**
      * The video to hand a player for [item]: a card joined before its parts were read as whole
-     * videos ([PieceHeads]) plays its first file as it is, and any other item is itself.
+     * videos ([PieceHeads]) plays its first file as it is, and any other item is itself. Its other
+     * copies stay with it, each read the same way, so the player still offers the switch.
      */
-    fun asPlayed(item: MediaItem): MediaItem =
+    fun asPlayed(item: MediaItem): MediaItem {
+        val played = firstFile(item)
+        val versions = item.versions.map(::firstFile)
+        if (played === item && versions.indices.all { versions[it] === item.versions[it] }) return item
+        return played.copy(versions = versions).keptReads(played)
+    }
+
+    private fun firstFile(item: MediaItem): MediaItem =
         if (item.pieces.size > 1 && item.pieces.all { it.splitPiece?.certain == false } && wholeVideos(item.pieces)) {
             item.pieces.first()
         } else {

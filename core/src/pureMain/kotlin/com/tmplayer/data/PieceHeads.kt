@@ -1,6 +1,7 @@
 package com.tmplayer.data
 
 import com.tmplayer.platform.Background
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,12 +30,14 @@ object PieceHeads {
     private const val MAX_TEXT = 100_000
     private const val PAGE_WAIT_MS = 1_500L
     private const val HEAD_MARK = 8
+    private const val AGAIN = 20
     private val RETRY = 10.minutes
 
     private val answers = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     private val whole = MutableStateFlow<Set<String>>(emptySet())
     private val tried = MutableStateFlow<Map<String, TimeMark>>(emptyMap())
     private val reads = Semaphore(3)
+    private val failed = MutableStateFlow<Map<String, Pair<MediaItem, suspend (MediaItem) -> ByteArray?>>>(emptyMap())
 
     /** The files found to be whole videos. A screen that draws an arrangement collects it: it changes only when a card does. */
     val wholeParts: StateFlow<Set<String>> = whole.asStateFlow()
@@ -47,24 +50,40 @@ object PieceHeads {
     fun answer(item: MediaItem): Boolean? = answers.value[key(item)]
 
     /**
-     * Reads, through [head], one later part of each set in [items] that has no answer yet, a few at
+     * Reads, through [head], one later part of each upload in [items] that has no answer yet, a few at
      * a time. Waits a moment for them, then leaves the rest to finish on their own: a slow
-     * connection holds up a page once at most, and a read that failed is not asked again for a while.
+     * connection holds up a page once at most, and a read that failed is not asked again for a while, or until [lineBack].
      */
     suspend fun ask(items: List<MediaItem>, waitMs: Long = PAGE_WAIT_MS, head: suspend (MediaItem) -> ByteArray?) {
-        val jobs = items.filter { it.durationSec <= 0 && (it.splitPiece?.number ?: 0) > 1 && SplitPieces.namedAsPartVideo(it) }
+        val jobs = items.filter { SplitPieces.namedAsPartVideo(it) }
             .groupBy { it.chatId to it.splitPiece?.key }.values
+            // Two uploads cut to one name are two sets, each with a head of its own.
+            .flatMap { SplitPieces.uploads(it) }
+            .map { upload -> upload.filter { it.durationSec <= 0 && (it.splitPiece?.number ?: 0) > 1 } }
             .filter { set -> set.none { answer(it) != null } }
             .mapNotNull { set -> set.minByOrNull { it.splitPiece?.number ?: 0 } }
             .filter { claim(key(it)) }
-            .map { item ->
-                Background.scope.launch {
-                    val bytes = reads.withPermit { runCatchingCancellable { head(item) }.getOrNull() }
-                    // Too few bytes to hold either mark say nothing.
-                    if (bytes != null && bytes.size >= HEAD_MARK) put(key(item), ArchiveSniff.videoHead(bytes))
-                }
-            }
+            .map { item -> Background.scope.launch { read(item, head) } }
         if (jobs.isNotEmpty()) withTimeoutOrNull(waitMs) { jobs.joinAll() }
+    }
+
+    private suspend fun read(item: MediaItem, head: suspend (MediaItem) -> ByteArray?) {
+        val bytes = reads.withPermit { runCatchingCancellable { head(item) }.getOrNull() }
+        // Too few bytes to hold either mark say nothing.
+        if (bytes != null && bytes.size >= HEAD_MARK) {
+            put(key(item), ArchiveSniff.videoHead(bytes))
+        } else {
+            failed.update { bounded(it + (key(item) to (item to head))) }
+        }
+    }
+
+    /** The line is back: the latest reads that failed are asked again, one at a time. */
+    fun lineBack(): Job? {
+        val again = failed.getAndUpdate { emptyMap() }.values.toList().takeLast(AGAIN)
+        if (again.isEmpty()) return null
+        return Background.scope.launch {
+            for ((item, head) in again) if (answer(item) == null) read(item, head)
+        }
     }
 
     private fun claim(key: String): Boolean {
@@ -108,6 +127,7 @@ object PieceHeads {
         answers.value = emptyMap()
         whole.value = emptySet()
         tried.value = emptyMap()
+        failed.value = emptyMap()
     }
 
     private val LINE = Regex("""(-?\d{1,19}:\d{1,19}:\d{1,19}) ([01])""")
