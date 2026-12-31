@@ -2399,19 +2399,11 @@ private fun <T : Any> ContinueSection(
     val bleed = if (isTouch()) 0.dp else LIST_ROW_PAD
     // Beside a rail History's pill (lists, Select, Clear) stands over the rows' end corner.
     val pillRoom = if (LocalTouchRail.current && ticked == null) railActionsRoom(buttons = 3) else 0.dp
-    val padding = PaddingValues(
-        start = (insets.start - bleed).coerceAtLeast(0.dp),
-        end = maxOf(insets.end - bleed, pillRoom, 0.dp),
-        // Room above the first row for a focused tile to grow into; nothing on a phone.
-        top = if (isTouch()) 0.dp else Tv.FocusClearance,
-        bottom = insets.bottom,
-    )
-
     val listState = com.tmplayer.ui.components.rememberAheadListState(column = true)
     // The remote's hint on a row (WP-14): the tip names Menu and a held OK, at most once a visit.
     val tileHint = rememberTileOptionsHint()
     val hintSlot = remember { com.tmplayer.ui.components.HintSlot() }
-    // A television says the hint at the foot, in room the list leaves free only while the hint is due.
+    // A television says the hint at the foot, and the list's end keeps its room only while the hint is due.
     val tileStrip = remember { com.tmplayer.ui.components.TileStrip() }
     val hints = tileHint?.settings?.hintState?.collectAsStateWithLifecycle(initialValue = null)?.value
     val hintDue = !isTouch() && (
@@ -2419,6 +2411,14 @@ private fun <T : Any> ContinueSection(
             com.tmplayer.ui.components.hintAllowed(hints, com.tmplayer.data.HintIds.TILE_OPTIONS, com.tmplayer.ui.components.TILE_OPTIONS_HINT_SHOWS)
         )
     val footRoom = if (hintDue) tvFootRoom() else 0.dp
+    val padding = PaddingValues(
+        start = (insets.start - bleed).coerceAtLeast(0.dp),
+        end = maxOf(insets.end - bleed, pillRoom, 0.dp),
+        // Room above the first row for a focused tile to grow into; nothing on a phone.
+        top = if (isTouch()) 0.dp else Tv.FocusClearance,
+        // The list runs to the screen's foot; its end alone stays clear of the foot strip.
+        bottom = maxOf(insets.bottom, footRoom),
+    )
     androidx.compose.runtime.CompositionLocalProvider(
         com.tmplayer.ui.components.LocalTileOptionsHint provides tileHint,
         com.tmplayer.ui.components.LocalHintSlot provides hintSlot,
@@ -2427,33 +2427,35 @@ private fun <T : Any> ContinueSection(
     Box(Modifier.fillMaxSize()) {
             // The rows of a chat's list, poster, type and spacing alike: History's list is the same
             // kind of list, and a card around each row here made it the one list that was boxed.
-            StepList(listState) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.padding(bottom = footRoom).glideJumps(horizontal = false).keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles),
-                    verticalArrangement = Arrangement.spacedBy(if (isTouch()) 2.dp else 4.dp),
-                    contentPadding = padding,
-                ) {
-                    sections.forEach { (day, members) ->
-                    if (day != null) item(key = "day-$day") { Box(Modifier.padding(start = bleed)) { DayHeading(day) } }
-                    items(members, key = { text(it).key }) { record ->
-                        val card = cardOf(record, day)
-                        TickedCard(ticked?.let { card.key in it }, row = true) {
-                            VideoListRow(
-                                item = card.item,
-                                title = card.title,
-                                detail = card.detail,
-                                chatTitle = card.chatTitle,
-                                fraction = card.fraction,
-                                finished = card.fraction >= 1f,
-                                onClick = { resumeThis(record) },
-                                onHold = { holdThis(record) },
-                                // More is the hold menu; while ticking, the tick has that corner.
-                                onMore = if (ticked == null) ({ holdThis(record) }) else null,
-                                modifier = focusOf(record).pageTile(pageTiles, text(record).key).returnTile(tileReturn, text(record).key),
-                            )
+            ClearOfFootStrip(footRoom, { listState.layoutInfo.viewportSize.height }) {
+                StepList(listState) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.glideJumps(horizontal = false).keepTopInSight(listState, enabled = !isTouch(), footRoom = footRoom).pageKeys(listState, pageTiles),
+                        verticalArrangement = Arrangement.spacedBy(if (isTouch()) 2.dp else 4.dp),
+                        contentPadding = padding,
+                    ) {
+                        sections.forEach { (day, members) ->
+                        if (day != null) item(key = "day-$day") { Box(Modifier.padding(start = bleed)) { DayHeading(day) } }
+                        items(members, key = { text(it).key }) { record ->
+                            val card = cardOf(record, day)
+                            TickedCard(ticked?.let { card.key in it }, row = true) {
+                                VideoListRow(
+                                    item = card.item,
+                                    title = card.title,
+                                    detail = card.detail,
+                                    chatTitle = card.chatTitle,
+                                    fraction = card.fraction,
+                                    finished = card.fraction >= 1f,
+                                    onClick = { resumeThis(record) },
+                                    onHold = { holdThis(record) },
+                                    // More is the hold menu; while ticking, the tick has that corner.
+                                    onMore = if (ticked == null) ({ holdThis(record) }) else null,
+                                    modifier = focusOf(record).pageTile(pageTiles, text(record).key).returnTile(tileReturn, text(record).key),
+                                )
+                            }
                         }
-                    }
+                        }
                     }
                 }
             }
@@ -2477,7 +2479,8 @@ private fun <T : Any> ContinueSection(
             TvFootStrip(
                 name = { null },
                 hint = { tileStrip.hint },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(start = Tv.SafeH, end = Tv.SafeH, bottom = Tv.SafeV),
+                modifier = Modifier.align(Alignment.BottomCenter),
+                ground = Tone.background,
             )
         }
     }
