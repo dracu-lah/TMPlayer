@@ -219,10 +219,13 @@ for (const theme of ['light', 'dark', 'black']) {
         await page.goto('/settings/appearance')
         await save(page, undefined, theme)
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        // A television's Settings opens on Account: the rail, not the address, names the page.
+        await page.locator('.tv-rail-item[data-rail=appearance]').click()
         const row = page.getByRole('radiogroup').filter({ has: page.locator('input[name="theme"]') })
+        await expect(row).toBeVisible()
         // The first key shows the focus; the focused answer is not the chosen one.
         await page.keyboard.press('Shift')
-        await page.keyboard.press('ArrowDown')
+        await page.keyboard.press('ArrowRight')
         await row.locator('input:not(:checked)').first().focus()
         await page.mouse.move(0, 0)
         const ratios = () => row.evaluate((group) => {
