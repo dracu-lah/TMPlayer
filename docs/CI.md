@@ -22,7 +22,7 @@ follow its `object.sha` to the commit).
 
 | Workflow file | Runs when | What it does | Publishes or deploys | Run by hand |
 | --- | --- | --- | --- | --- |
-| `android-check.yml` | pull request touching the build, manual, nightly | Unit tests of core, ui, app; debug APKs; the app shrunk by R8 as a release is (`:app:minifyPreviewWithR8`, no keys) | Nothing (14 day artifacts) | `gh workflow run android-check.yml` |
+| `android-check.yml` | pull request touching the build, manual, nightly | Unit tests of core, ui, app; debug APKs; the preview build assembled as a release is, with its method size and profile checks (`:app:assemblePreview`, no keys) | Nothing (14 day artifacts) | `gh workflow run android-check.yml` |
 | `desktop-check.yml` | pull request touching the build, manual, nightly | Packages the desktop app on Linux and Windows, self-tests it and plays the playback matrix (`testmedia/`) in the real player (macOS: packaging and self-test only, manual and nightly) | Nothing (14 day artifacts) | `gh workflow run desktop-check.yml` |
 | `webapp.yml` | pull request touching `webapp/**` or `core/**`, manual | Build, then e2e in chromium, webkit (the Safari behaviour specs only), webkit-iphone; with `nightly=true` also the Nightly set (see below) | **Cloudflare Pages, only on a manual run with `deploy` = preview or production** | `gh workflow run webapp.yml -f deploy=none` (add `-f nightly=true` for the nightly set) |
 | `apple-ci.yml` | pull request touching iOS paths, manual, nightly | Kotlin compile for iOS (Linux); Xcode build and Swift tests only when the variable `APPLE_MAC_CI` is `true` | Nothing | `gh workflow run apple-ci.yml` |
