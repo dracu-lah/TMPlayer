@@ -5,7 +5,7 @@ import '@videojs/html/ui/container'
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { openFile, openJoined, streams, warmFile, workerAsked, type MediaFile } from '../stream/reader'
 import { isRarSetName, mountZip, PiecesProblem, ZipProblem } from '../stream/joined'
-import { bridgeAsked, tvServiceUrl } from '../stream/tvservice'
+import { bridgeAsked, tvServiceUrl, tvServiceUp } from '../stream/tvservice'
 import { noteTvNative } from './tvnative'
 import { codecName, keyFrames, nativeEngine, pictureForLibav, playableSound, probe, RemuxEngine, route, soundForLibav, Unplayable, type Engine, type Probe, type SoundTrack, type Why, openingSound } from './engines'
 import { LIBAV_FORMATS, LibavEngine } from './libav'
@@ -15,11 +15,11 @@ import { OwnFrames } from './ownframes'
 import { blurredNow } from '../ui/sensitive'
 import { Chrome, variant } from './Chrome'
 import { OpeningLoader } from './loader'
-import { copyDetails, formatLine, type FormatFacts } from './formatline'
+import { copyDetails, formatLine, refusedPart, type FormatFacts } from './formatline'
 import { readChapters, type Chapter } from './chapters'
 import { keepNativeOff } from './dolbywatch'
-import { inTvPackage } from '../tv/facts'
-import { decodesDolbyVision, dolbyNoteDue, readDolbyVision, type DolbyVision } from './dolbyvision'
+import { appIsNoHelp } from '../tv/facts'
+import { decodesDolbyVision, dolbyNoteDue, dolbyPart, readDolbyVision, type DolbyVision } from './dolbyvision'
 import { toastDurationMs } from '../ui/toastTiming'
 import { ownChoice, embedSubtitles, type Embedded } from './embedsubs'
 import { setLook, setSubDelay, subDelay } from './cues'
@@ -206,13 +206,23 @@ export function Player(props: {
         }
     }
 
+    /** How the file came to its engine: the LG service, the HEVC name, why the browser's own player was given up. */
+    let routeNote = ''
+    const repackNote = (p: Probe) => {
+        const service = /Web0S|webOS/.test(navigator.userAgent) ? (tvServiceUp() ? ', TMPlayer service' : ', no service') : ''
+        // Which HEVC name the TV took (hevcnames.ts), so a tester's screenshot says which step played it.
+        const hevc = p.hevcAs ? (p.hevcTrusted ? `, ${p.videoCodec} sent to the TV decoder unasked (${p.tryNames.length} names to try)` : p.hevcAs.startsWith('av01.') ? `, AV1 as ${p.hevcAs}` : `, HEVC as ${p.hevcAs}`) : ''
+        return service + hevc
+    }
+    const detailsLine = (p: Probe, detail: string) => `${p.container}, ${p.mime.replace(/^[^;]*;\s*/, '')}. ${detail}${routeNote}`
+
     /** The remux engine with the wanted sound track, else the first this browser plays; without sound when none does. */
     const remux = async (p: Probe, at: number): Promise<Engine> => {
         const wanted = await wantedAudio(p.audios)
         const sound = await playableSound(wanted ? [wanted, ...p.audios] : p.audios)
         if (!sound && p.audios.length) setNotice(t('web.no_sound', { codec: codecName(p.audios[0]) }))
         setAudio(sound)
-        const e = new RemuxEngine(video, p, sound, at, { onError: (err) => void remuxFailed(err), onDetail: (d) => setDetails(`${p.container}. ${d}`), onSlow: slowHere })
+        const e = new RemuxEngine(video, p, sound, at, { onError: (err) => void remuxFailed(err), onDetail: (d) => setDetails(detailsLine(p, d)), onSlow: slowHere })
         if (at) video.currentTime = at
         return e
     }
@@ -295,6 +305,7 @@ export function Player(props: {
         stutter.restart()
         setTrickle(0)
         framed = false
+        routeNote = ''
         retryOnline = false
         // A new source resets the element's speed; the one chosen carries over.
         const rate = video.playbackRate
@@ -353,16 +364,18 @@ export function Player(props: {
                 const url = bridged ?? `/stream/${encodeURIComponent(f.key)}?size=${f.size}&mime=${encodeURIComponent(p.mime.split(';')[0])}&p=${encodeURIComponent(activeId)}`
                 // Says which route fed the player, so a tester's screenshot tells R4 (bridge) from R3 (worker).
                 const how = bridged ? 'Played by the TV player through the TMPlayer service' : form() === 'tv' ? 'Played by the TV player through the Service Worker' : 'Played by the browser'
-                engine = nativeEngine(video, url, at, how, p.dv ? (why) => void noPicture(why) : undefined)
+                const detail = [how, dolbyPart(p.dv, p.dvState, p.facts.videoParams, p.container)].filter(Boolean).join('. ')
+                engine = nativeEngine(video, url, at, detail, p.dv ? (why) => void noPicture(why) : undefined)
             } else if (soundForLibav(p) && !(await playableSound(p.audios)) && (await soundByLibav(f, p, at, play, gen))) {
                 return
-            } else engine = await remux(p, at)
+            } else {
+                routeNote = repackNote(p)
+                engine = await remux(p, at)
+            }
             if (gen !== generation) return
             keptRate(video)
             setSwitchable(!!engine.setAudio)
-            // Which HEVC name the TV took (hevcnames.ts), so a tester's screenshot says which step played it.
-            const hevc = way === 'remux' && p.hevcAs ? (p.hevcTrusted ? `, ${p.videoCodec} sent to the TV decoder unasked (${p.tryNames.length} names to try)` : p.hevcAs.startsWith('av01.') ? `, AV1 as ${p.hevcAs}` : `, HEVC as ${p.hevcAs}`) : ''
-            setDetails(`${p.container}, ${p.mime.replace(/^[^;]*;\s*/, '')}. ${engine.detail}${hevc}`)
+            setDetails(detailsLine(p, engine.detail))
             if (play) playVideo()
             void findChapters(f, gen)
             void findSubs(f, gen)
@@ -385,8 +398,8 @@ export function Player(props: {
         if (gen !== generation || closed || !engine) return
         const decoded = !!dv && (engine.dolby === true || decodesDolbyVision(dv, engine.name, (m) => video.canPlayType(m), navigator.userAgent))
         if (!dolbyNoteDue(dolbyTold, source().key, dv, decoded)) return
-        // Inside the TV app the web's words would send the reader to the app they are in.
-        const note = inTvPackage() && dv!.profile === 5 ? t('player.error_dolby_vision') : t('web.dolby_vision_only')
+        // On a TV the web's words would send the reader to an app that is not there, or that they are in.
+        const note = !appIsNoHelp() ? t('web.dolby_vision_only') : dv!.profile === 5 ? t('player.error_dolby_vision') : t('web.dolby_vision_only_tv')
         // A notice already up (no sound, a missing part) stays, and stays on after this one goes.
         const before = notice()
         const both = before ? `${before} ${note}` : note
@@ -421,6 +434,8 @@ export function Player(props: {
      * shows anything else.
      */
     const fallback = async (why: unknown, f: MediaFile, at: number, play: boolean, gen: number, p: Probe | null = null) => {
+        // The repack is given up, so what it did to get there is not said of the engine after it.
+        routeNote = ''
         const container = why instanceof Unplayable && why.why.kind === 'format' ? why.why.format : null
         // A picture mediabunny reads but cannot name (MPEG-4 Part 2, MPEG-2, VC-1, H.263 in MP4, 3GP,
         // Matroska or MPEG-TS), or does not find (MPEG-2 in MPEG-TS, Theora in Ogg), goes to libav.js too.
@@ -574,10 +589,11 @@ export function Player(props: {
             }
             setConverting(p.transcode)
             const made = generation
+            routeNote = `${repackNote(p)} (${why})`
             engine = await remux(p, at)
             if (made === generation) repacked?.()
             setSwitchable(true)
-            setDetails(`${p.container}. ${engine.detail} (${why})`)
+            setDetails(detailsLine(p, engine.detail))
             playVideo()
         } catch (e) {
             fail(e)
@@ -654,7 +670,11 @@ export function Player(props: {
     const reload = (src = source()) => load(src, engine ? video.currentTime || 0 : openingAt, !video.paused || stall() !== null)
 
     /** The failed format in one plain line, for the card of a codec or container failure that knew its format; empty otherwise. */
-    const failedLine = () => (needsApp() || (error() && mediaFailed()) ? formatLine(facts()) : '')
+    const failedLine = () => {
+        const line = needsApp() || (error() && mediaFailed()) ? formatLine(facts()) : ''
+        const why = needsApp()
+        return line && why?.kind === 'picture' ? line + refusedPart(why.at, why.sound) : line
+    }
 
     /** Copy details: the line, what this browser says of the codecs, the datacenter and the browser; no title, chat or file name. */
     const copyFailure = async () => {
@@ -905,7 +925,7 @@ export function Player(props: {
     const sheetTitle = () => (props.info?.episode ? `${props.info.title} ${props.info.episode.code}` : (props.info?.title ?? item.title))
     const lighter = () => (needsApp() ? copies[0] : copies[copies.length - 1])
     /** A file this browser cannot play, in a browser that could send the reader to the app. */
-    const getApp = () => !!needsApp() && !inTvPackage()
+    const getApp = () => !!needsApp() && !appIsNoHelp()
     /** Why nothing arrives: Telegram asked to wait (and for how long), no line to Telegram, or it has not started sending. */
     const why = () => stallWhy(flood(), online(), link())
     // The wait in steps of 5 s past 10, so the sheet's alert is not read out every second.
@@ -965,7 +985,7 @@ export function Player(props: {
                         setStall(null)
                         addStoryboard()
                         void dolbyNote()
-                        if (probed && engine) setDetails(`${probed.container}, ${probed.mime.replace(/^[^;]*;\s*/, '')}. ${engine.detail}`)
+                        if (probed && engine) setDetails(detailsLine(probed, engine.detail))
                     }}
                     onPlay={() => {
                         if (form() === 'tv' && !closed) startTicks()
@@ -1017,7 +1037,8 @@ export function Player(props: {
                             pickQuality,
                             qualityLabel,
                             readout,
-                            details,
+                            // Ends with the build, so a photo of it says which page ran.
+                            details: () => details() && `${details()}. ${__APP_BUILD__}`,
                             stutter: () => (stutter.supported() ? { press: stutter.press as () => 'kept' | 'already' } : null),
                             logsSize,
                             logsText,

@@ -93,6 +93,8 @@ jobs:
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
           # The web's own gateway key, so it can be revoked apart from the apps'.
           MSONE_GATEWAY_KEY: ${{ secrets.MSONE_GATEWAY_KEY_WEB }}
+          # The log inbox the apps post to, for the report form. An empty secret (a fork) keeps the GitHub link.
+          LOG_UPLOAD_URL: ${{ secrets.LOG_UPLOAD_URL }}
         run: |
           pnpm -C webapp exec vite build
           test -s webapp/dist/licenses.txt
@@ -104,6 +106,12 @@ jobs:
           grep -q '^core-js ' webapp/dist-tv/licenses.txt
           rm -rf webapp/dist-tv/libav webapp/dist-tv/_headers webapp/dist-tv/_routes.json
           mv webapp/dist-tv webapp/dist/tv
+          # With an address given, both builds must carry it. Never printed.
+          if [ -n "$LOG_UPLOAD_URL" ]; then
+            inbox=${LOG_UPLOAD_URL%%/v1/*}
+            grep -rqF -- "$inbox" webapp/dist/assets
+            grep -rqF -- "$inbox" webapp/dist/tv/assets
+          fi
           webapp/libav/sources.sh webapp/dist/libav/sources
           # The TV's start check a second time under /libav/, which every service worker already out
           # there leaves to the network: a browser holding one gets the check, not the app (tv/README.md).

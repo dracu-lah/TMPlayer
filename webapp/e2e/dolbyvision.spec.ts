@@ -69,6 +69,11 @@ test('a dvh1 file the browser shows no picture for is repacked at the same secon
     await openCard(page, 'Dolby Named')
     await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => (v.videoWidth > 0 ? v.currentTime : 0)), { timeout: 30_000 }).toBeGreaterThan(4)
     expect(said.join('\n')).toContain('Dolby Vision file played by the browser gave')
+    // The reason is still in the details once the repack's picture runs.
+    await video(page).evaluate((v: HTMLVideoElement) => (v.pause(), v.play()))
+    await page.locator('.pc').focus()
+    await page.keyboard.press('i')
+    await expect(page.locator('.pc-details')).toContainText('(the browser showed no picture')
     expect(await page.evaluate(() => localStorage.getItem('tmplayer-dolby'))).toContain('"nativeOff":true')
 
     // The next video does not try the browser's own player again.

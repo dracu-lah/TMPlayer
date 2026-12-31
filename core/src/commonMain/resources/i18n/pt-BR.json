@@ -5131,6 +5131,7 @@
     "copy_link": "Copiar link",
     "copy_refused": "Este navegador não copiou. Os detalhes também estão nos links do GitHub e do e-mail.",
     "dolby_vision_only": "Este vídeo é somente Dolby Vision, então as cores podem aparecer erradas aqui. O app TMPlayer ou outro player talvez mostre corretamente.",
+    "dolby_vision_only_tv": "Este vídeo é somente Dolby Vision, então as cores podem aparecer erradas nesta TV. Uma cópia em HDR10 ou SDR reproduz.",
     "downloads_body": "Um navegador não pode guardar vídeos no seu dispositivo. O app pode, então você pode assistir sem conexão.",
     "downloads_body_save": "O TMPlayer só reproduz sem conexão no app. Este navegador pode salvar um vídeo: abra a página dele e escolha Salvar no dispositivo.",
     "downloads_title": "Os downloads ficam no app",

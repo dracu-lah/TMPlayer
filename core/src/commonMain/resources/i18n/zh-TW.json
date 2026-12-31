@@ -5131,6 +5131,7 @@
     "copy_link": "複製連結",
     "copy_refused": "此瀏覽器不允許複製。詳細資料也在 GitHub 和電子郵件連結中。",
     "dolby_vision_only": "此影片僅支援 Dolby Vision，在這裡顏色可能顯示異常。TMPlayer 應用程式或其他播放器或許能正確顯示。",
+    "dolby_vision_only_tv": "此影片僅支援 Dolby Vision，在這台電視上顏色可能顯示異常。HDR10 或 SDR 副本可以播放。",
     "downloads_body": "瀏覽器無法把影片儲存在你的裝置上。應用程式可以，這樣你不需網路也能觀看。",
     "downloads_body_save": "只有在應用程式中，TMPlayer 才能離線播放。這個瀏覽器可以儲存單一影片：開啟它的頁面，選擇「儲存到裝置」。",
     "downloads_title": "下載在應用程式中",

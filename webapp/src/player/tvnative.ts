@@ -52,6 +52,9 @@ export function tvNativeOff(s: Store | null = store()): boolean {
     return misses(s) >= MAX_MISSES
 }
 
+/** The misses counted are of the Service Worker way: the .ipk's own service, when up, is tried all the same. */
+export const tvNativeAllowed = (serviceUp: boolean, s: Store | null = store()) => serviceUp || !tvNativeOff(s)
+
 /**
  * After a native play on a TV: `reached` says whether the worker was asked for the file's bytes.
  * Asked once resets the count (the route works here); never asked counts a miss.

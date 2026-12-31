@@ -156,3 +156,10 @@ export function copyDetails(line: string, support: string[], dc: number | undefi
     if (agent) rows.push(`Browser: ${agent}`)
     return rows.join('\n')
 }
+
+/** The format line's end for a picture a repack refused: where, and beside which sound. */
+export function refusedPart(at: string | undefined, sound: string | undefined): string {
+    if (!at) return ''
+    const named = clean(sound)
+    return `, refused at ${at}${named ? ` (${named})` : ''}`
+}

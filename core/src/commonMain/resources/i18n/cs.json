@@ -5131,6 +5131,7 @@
     "copy_link": "Kopírovat odkaz",
     "copy_refused": "Tento prohlížeč by to nezkopíroval. Podrobnosti jsou také ve GitHub a e-mailových odkazech.",
     "dolby_vision_only": "Toto video je pouze v Dolby Vision, takže se zde barvy mohou zobrazit špatně. Aplikace TMPlayer nebo jiný přehrávač je může zobrazit správně.",
+    "dolby_vision_only_tv": "Toto video je pouze v Dolby Vision, takže na této televizi se barvy mohou zobrazit špatně. Kopie HDR10 nebo SDR se přehraje.",
     "downloads_body": "Prohlížeč nemůže uchovávat videa ve vašem zařízení. Aplikace může, takže se můžete dívat bez připojení.",
     "downloads_body_save": "Bez připojení TMPlayer přehrává jen v aplikaci. Tento prohlížeč umí uložit jedno video: otevřete jeho stránku a zvolte Uložit do zařízení.",
     "downloads_title": "Stažená videa jsou v aplikaci",
