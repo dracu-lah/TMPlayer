@@ -131,11 +131,11 @@ async function matroska(sound: Sound) {
 }
 
 /** Runs the remux engine over the whole file and returns the MP4 it appended. */
-async function remux(bytes: ArrayBuffer): Promise<Uint8Array> {
+async function remux(bytes: ArrayBuffer, silent = false): Promise<Uint8Array> {
     const input = new Input({ source: new BufferSource(bytes), formats: ALL_FORMATS })
     const video = await input.getPrimaryVideoTrack()
     const audios = await input.getAudioTracks()
-    const p = { input, video, audios, duration: SECONDS, base: 0, videoCodec: 'H.264', transcode: false, hevcAs: null, hevcTrusted: false, tryNames: [] } as unknown as Probe
+    const p = { input, video, audios, duration: SECONDS, base: 0, videoCodec: 'H.264', transcode: false, hevcAs: null, hevcTrusted: false, tryNames: [], facts: { videoParams: null }, container: 'Matroska' } as unknown as Probe
     written = []
     let engine: InstanceType<typeof RemuxEngine> | undefined
     let limit: ReturnType<typeof setTimeout> | undefined
@@ -143,7 +143,7 @@ async function remux(bytes: ArrayBuffer): Promise<Uint8Array> {
         await new Promise<void>((resolve, reject) => {
             finish = resolve
             limit = setTimeout(() => reject(new Error('the run did not end')), 10_000)
-            engine = new RemuxEngine(new FakeVideo() as unknown as HTMLVideoElement, p, audios[0], 0, { onError: (e) => reject(e) })
+            engine = new RemuxEngine(new FakeVideo() as unknown as HTMLVideoElement, p, silent ? null : audios[0], 0, { onError: (e) => reject(e) })
         })
     } finally {
         clearTimeout(limit)
@@ -222,3 +222,9 @@ for (const [name, sound] of [
         assert.ok(Math.abs(total - file.end) < TOLERANCE, `${total} s of frame durations for ${file.end} s of sound`)
     })
 }
+
+// No sound this browser can play (TrueHD alone, say): the engine is given no track.
+test('a file whose sound cannot be played is repacked without it, not refused', async () => {
+    const out = await remux((await matroska(opus)).bytes, true)
+    assert.equal(all(one(out, 'moov'), 'trak').length, 1)
+})

@@ -393,13 +393,31 @@ html[data-form=tv] .tv-rail-item {
 /* The page the pane shows stays marked while the remote is in the pane, so Left comes back to a place it can see. */
 html[data-form=tv] .tv-rail-item[aria-current=page] { background: var(--surface-high); font-weight: 600; }
 html[data-form=tv][data-tv-keys] .tv-rail-item:focus { outline: none; background: var(--focus-fill); color: var(--on-focus-fill); }
-html[data-form=tv] .tv-pane { display: grid; gap: calc(var(--dp) * 12); align-content: start; min-width: 0; }
+html[data-form=tv] .tv-pane { display: grid; grid-gap: calc(var(--dp) * 6); gap: calc(var(--dp) * 6); align-content: start; min-width: 0; }
 html[data-form=tv] .panel { padding: calc(var(--dp) * 16) calc(var(--dp) * 20); gap: calc(var(--dp) * 10); border-radius: calc(var(--dp) * 16); }
+/* A group's heading in the pane: 24 dp above it, 8 below, as the television app's. */
+html[data-form=tv] .tv-pane .set-group-title { margin: calc(var(--dp) * 18) 0 calc(var(--dp) * 2); padding: 0 calc(var(--dp) * 20); font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 20); }
+html[data-form=tv] .tv-pane .set-group-title:first-child { margin-top: 0; }
 html[data-form=tv] .panel-title { font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 24); }
-html[data-form=tv] .segmented { padding: calc(var(--dp) * 4); gap: calc(var(--dp) * 4); }
-html[data-form=tv] .segmented label { min-height: calc(var(--dp) * 40); font-size: calc(var(--dp) * 14); transition: background-color var(--focus-in) var(--settle), color var(--focus-in) var(--settle), transform var(--focus-in) var(--settle); }
+html[data-form=tv] .segmented { grid-gap: calc(var(--dp) * 4); gap: calc(var(--dp) * 4); overflow: visible; border-radius: 0; }
+html[data-form=tv] .segmented label { min-height: calc(var(--dp) * 48); padding: calc(var(--dp) * 10) calc(var(--dp) * 12); border-radius: calc(var(--dp) * 8); grid-auto-flow: column; column-gap: calc(var(--dp) * 6); font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 20); transition: background-color var(--focus-in) var(--settle), color var(--focus-in) var(--settle), transform var(--focus-in) var(--settle); }
+/* The group's outer corners, without a clip (the focused answer grows out of it); right to left mirrors them. */
+html[data-form=tv] .segmented label:first-child { border-top-left-radius: calc(var(--dp) * 12); border-bottom-left-radius: calc(var(--dp) * 12); }
+html[data-form=tv] .segmented label:last-child { border-top-right-radius: calc(var(--dp) * 12); border-bottom-right-radius: calc(var(--dp) * 12); }
+html[data-form=tv][dir=rtl] .segmented label:first-child { border-radius: calc(var(--dp) * 8) calc(var(--dp) * 12) calc(var(--dp) * 12) calc(var(--dp) * 8); }
+html[data-form=tv][dir=rtl] .segmented label:last-child { border-radius: calc(var(--dp) * 12) calc(var(--dp) * 8) calc(var(--dp) * 8) calc(var(--dp) * 12); }
+/* The tick says which answer is chosen, on every row alike; the icons stay with the phones and the desktop. */
+html[data-form=tv] .segmented label .icon { display: none; }
+/* At rest the chosen answer is a dim tone, never the white of focus (the accent on the dark themes is nearly --fg), so
+   it cannot pass for where the remote is: 3:1 against the other answers and against the focus fill. */
+html[data-form=tv] .segmented label.on { background-color: color-mix(in srgb, var(--fg) 42%, var(--choice-rest)); color: var(--bg); }
+html[data-form=tv][data-theme=light] .segmented label.on { background-color: color-mix(in srgb, var(--fg) 62%, var(--choice-rest)); }
+html[data-form=tv] .segmented label.on::before, html[data-form=tv] .segmented.measure label::before {
+  content: ''; width: calc(var(--dp) * 18); height: calc(var(--dp) * 18); background: currentColor;
+  -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat;
+}
 html[data-form=tv] .segmented label:has(input:focus-visible) { outline: none; }
-html[data-form=tv][data-tv-keys] .segmented label:has(input:focus) { background: var(--focus-fill); color: var(--on-focus-fill); transform: scale(var(--focus-scale)); }
+html[data-form=tv][data-tv-keys] .segmented label:has(input:focus) { background-color: var(--focus-fill); color: var(--on-focus-fill); transform: scale(var(--focus-scale)); }
 html[data-form=tv][data-tv-keys] .segmented input:focus { outline: none; }
 html[data-form=tv] .install-steps { padding-inline-start: calc(var(--dp) * 20); }
 
@@ -407,6 +425,20 @@ html[data-form=tv] .install-steps { padding-inline-start: calc(var(--dp) * 20); 
 html[data-form=tv] .confirm { width: min(calc(var(--dp) * 480), 90vw); padding: calc(var(--dp) * 24); border-radius: calc(var(--dp) * 28); gap: calc(var(--dp) * 16); }
 html[data-form=tv] .confirm h2 { font-size: calc(var(--dp) * 24); line-height: calc(var(--dp) * 32); }
 html[data-form=tv] .confirm-buttons { gap: calc(var(--dp) * 16); }
+/* The video's menu (CardMenu) on a TV: 4 dp between a group's cards, 16 between groups. */
+html[data-form=tv] .confirm.card-menu.grouped { padding: calc(var(--dp) * 20) calc(var(--dp) * 16); }
+html[data-form=tv] .card-menu.grouped > * + * { margin-top: calc(var(--dp) * 16); }
+html[data-form=tv] .card-menu .menu-group > * + * { margin-top: calc(var(--dp) * 4); }
+html[data-form=tv] .card-menu .menu-group .menu-row { padding: calc(var(--dp) * 8) calc(var(--dp) * 16); border-radius: calc(var(--dp) * 4); }
+html[data-form=tv] .card-menu .menu-group .menu-row:first-child { border-top-left-radius: calc(var(--dp) * 16); border-top-right-radius: calc(var(--dp) * 16); }
+html[data-form=tv] .card-menu .menu-group .menu-row:last-child { border-bottom-left-radius: calc(var(--dp) * 16); border-bottom-right-radius: calc(var(--dp) * 16); }
+/* A chosen chip at rest is a dim tone, never the white or the accent of focus, so it cannot pass for where the remote
+   is: 3:1 against the other chips and against the focus fill. Plain hex, as Chromium 68 has no color-mix. The player
+   names its own, being dark in every theme. */
+html[data-form=tv] { --chip-on: #7c8083; }
+html[data-form=tv][data-theme=light] { --chip-on: #676c6f; }
+html[data-form=tv] .player { --chip-on: #7c8083; }
+html[data-form=tv] .season-chip.on small { opacity: 1; }
 /* A held heading's or card's menu and the row order list: ten foot text and targets, not the phone's. */
 html[data-form=tv] .card-menu .menu-row { min-height: calc(var(--dp) * 48); padding: calc(var(--dp) * 8) calc(var(--dp) * 12); border-radius: calc(var(--dp) * 12); font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 24); }
 html[data-form=tv] .order-row { min-height: calc(var(--dp) * 48); font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 24); }

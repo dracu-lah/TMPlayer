@@ -35,8 +35,8 @@ export function SubtitlesPage() {
                     <MsoneRow />
                 </div>
             </Show>
+            <h2 class="set-group-title">{t('online.title')}</h2>
             <div class="set-card set-blocks">
-                <h3 class="set-card-title">{t('online.title')}</h3>
                 <SubmakerBlock />
             </div>
         </>
@@ -95,7 +95,9 @@ function TrackLanguageRows() {
             </div>
             {row('subtitleLanguage', 'subtitle_language', t('settings.subtitle_language'), () => t('settings.subtitle_language_auto'), t('settings.subtitle_language_off'))}
             {row('audioLanguage', 'audio_language', t('settings.audio_language'), () => t('settings.audio_language_auto'))}
-            <p class="muted small">{t('settings.track_languages_note')}</p>
+            <div class="set-block">
+                <p class="muted small">{t('settings.track_languages_note')}</p>
+            </div>
         </>
     )
 }

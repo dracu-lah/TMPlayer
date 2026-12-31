@@ -899,13 +899,12 @@ private class PickScreen(
                     contentPadding = PaddingValues(top = if (form == DeviceForm.Phone) 16.dp else 0.dp, bottom = 8.dp),
                 ) {
                     CountingScope(this).run {
-                        val divider = 16.dp + (if (tv) 52.dp else 44.dp) + 12.dp
                         topItems(shortWindow, bigFont)
                         partialItem()
                         emptyItem()
                         folderItems()
-                        bandItems(divider)
-                        heldItem(divider)
+                        bandItems()
+                        heldItem()
                     }
                 }
             }
@@ -1096,7 +1095,7 @@ private class PickScreen(
         }
     }
 
-    private fun CountingScope.bandItems(divider: Dp) {
+    private fun CountingScope.bandItems() {
         for ((band, inBand) in bands) {
             if (holding && band != ChatPicking.Band.Saved) continue
             val label = if (bands.size > 1 || holding) bandLabel(band, inBand.size, s) else null
@@ -1150,24 +1149,24 @@ private class PickScreen(
             // One content type, so a jump of the remote reuses the rows it scrolls away
             // rather than building a screenful from nothing in one frame.
             itemsIndexed(inBand, key = { _, entry -> itemRow(entry).id }, contentType = { _, _ -> ROW_TYPE }) { index, item ->
-                RowEntry(item, index, index == inBand.lastIndex, divider)
+                RowEntry(item, index, index == inBand.lastIndex)
             }
         }
     }
 
-    private fun CountingScope.heldItem(divider: Dp) {
+    private fun CountingScope.heldItem() {
         if (holding) {
             item(key = "band-recommended-held") {
                 Column {
                     BandLabel(s.pickerBandRecommended)
-                    PickSkeleton(rows = HELD_ROWS, tv = tv, divider = divider)
+                    PickSkeleton(rows = HELD_ROWS, tv = tv)
                 }
             }
         }
     }
 
     @Composable
-    fun RowEntry(item: ChatPicking.Item, index: Int, last: Boolean, divider: Dp) {
+    fun RowEntry(item: ChatPicking.Item, index: Int, last: Boolean) {
         val row = itemRow(item)
         // Only a row on screen is counted: this effect leaves with the row. It
         // waits for the list to stop (a fling, a held Down), so the rows run past
@@ -1187,7 +1186,7 @@ private class PickScreen(
             onDispose { if (ui.rowFocus[row.id] === requester) ui.rowFocus.remove(row.id) }
         }
         val card = rowModifier(row.id, requester)
-            .groupedCard(GroupPlace(first = index == 0, last = last), divider)
+            .groupedCard(GroupPlace(first = index == 0, last = last))
         if (item is ChatPicking.Item.Folded) {
             FoldRow(
                 label = s.pickerFold(item.count),
@@ -2039,7 +2038,7 @@ private fun BandLabel(label: String) {
  * already given.
  */
 @Composable
-private fun PickSkeleton(rows: Int, tv: Boolean, divider: Dp) {
+private fun PickSkeleton(rows: Int, tv: Boolean) {
     val shimmer = rememberShimmer()
     val avatar = if (tv) 52.dp else 44.dp
     val words = LocalStrings.current.pickerLoading
@@ -2048,7 +2047,7 @@ private fun PickSkeleton(rows: Int, tv: Boolean, divider: Dp) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .groupedCard(GroupPlace(first = index == 0, last = index == rows - 1), divider)
+                    .groupedCard(GroupPlace(first = index == 0, last = index == rows - 1), enabled = false)
                     .padding(horizontal = ROW_INSET, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,

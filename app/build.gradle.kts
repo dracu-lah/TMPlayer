@@ -297,7 +297,8 @@ android {
     //
     // The universal APK is unchanged and stays the file the site links to, because "works
     // everywhere" is the right default for something people sideload onto a television with a
-    // remote control. The split files are for anyone who knows what their device is.
+    // remote control. The release publishes the splits beside it (release.yml) for the in-app
+    // updater, which knows what its device is (UpdateFeed.androidAsset).
     splits {
         abi {
             // Release only. Enabled unconditionally this would package five APKs on every debug
@@ -522,6 +523,7 @@ android {
                         "com/tmplayer/ui/auth/QrPaneShots*",
                         "com/tmplayer/ui/settings/SupportCardsRenderTest*",
                         "com/tmplayer/ui/settings/SettingsSectionShots*",
+                        "com/tmplayer/ui/settings/SettingsPagesShots*",
                         "com/tmplayer/ui/settings/PhoneSettingsShots*",
                         "com/tmplayer/ui/settings/AppearanceRenderTest*",
                         "com/tmplayer/ui/settings/SettingsRootRenderTest*",

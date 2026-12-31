@@ -62,6 +62,13 @@ private const val MAX_QUERY = 80
 
 internal const val SEARCH_TAG = "settings-search"
 
+/**
+ * "Reduce blur" is left out on a television itself: no glass and no blurred backdrop is drawn there
+ * ([Frost.allowed][com.tmplayer.ui.theme.Frost.allowed] and each picture's own television check),
+ * so it would change nothing. The stored choice stays.
+ */
+internal fun reduceBlurShown(): Boolean = !com.tmplayer.ui.theme.Motion.television
+
 /** What a phone or a television can show of [row], from what this build and device have. */
 internal class SettingsNeeds(
     private val vlc: Boolean,
@@ -74,6 +81,7 @@ internal class SettingsNeeds(
     fun met(row: SettingsRow): Boolean {
         // No Notifications page on a build that posts no notices (iOS, WP-38): its rows are not searched for either.
         if (row.group == com.tmplayer.data.SettingsGroup.Notifications && !com.tmplayer.data.BackgroundChecks.postsNotices) return false
+        if (row.id == "reduce_blur" && !reduceBlurShown()) return false
         return needMet(row)
     }
 

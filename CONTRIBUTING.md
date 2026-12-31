@@ -51,7 +51,7 @@ something new there, say so in the pull request so it gets a Mac build. iOS bugs
   - Every async surface has a loading state and an error state (a page of chats, a grid, a
     thumbnail, buffering, sign in), never a blank screen.
   - No typing after sign in is required: everything works with the D-pad alone.
-- **Low-spec first:** minSdk 23 (Android 6.0), `armeabi-v7a` must keep working, watch RAM (around 180 MB or less during playback) and the universal APK's size, since it is the only one published.
+- **Low-spec first:** minSdk 23 (Android 6.0), `armeabi-v7a` must keep working, watch RAM (around 180 MB or less during playback) and the APK's size, the universal one above all: it is the file people download first.
 - **Tests for core logic.** The auth state machine, the streaming `TdDataSource` (including the seek matrix in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#seek-matrix)), and storage-cap policy are unit-tested with fakes, and PRs touching them must keep/extend the tests. UI is verified on-device instead.
 
 ## Style

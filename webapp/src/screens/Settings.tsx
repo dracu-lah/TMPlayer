@@ -21,7 +21,7 @@ import { SubtitlesPage } from './settings/Subtitles'
 import { Privacy } from './settings/Privacy'
 import { SignOut } from './settings/SignOut'
 import { ProfileMenuButton, RemoveAllButton } from '../ui/Profiles'
-import { LayoutChoices, LookChoices, ThemeChoices } from './settings/shared'
+import { ContrastBlock, LayoutChoices, SpeedBlocks, ThemeChoices } from './settings/shared'
 import { StoragePage } from './settings/Storage'
 import { Support } from './settings/Support'
 import { paymentsOff } from '../ui/sponsor'
@@ -289,26 +289,33 @@ function MovedRows(props: { page: PageId }) {
     )
 }
 
+/** The apps' order (plan settings-expressive): Language, then Theme and colours, Text, size and layout, Speed and effects. */
 function Appearance() {
     return (
         <>
             <div class="set-card set-blocks">
                 <LanguageBlock />
             </div>
+            <h2 class="set-group-title">{t('settings.section_theme_colours')}</h2>
             <div class="set-card set-blocks">
                 <div class="set-block" id={rowDomId('theme')}>
                     <h3 class="set-block-title" id="theme-label">{t('settings.theme')}</h3>
                     <ThemeChoices />
                 </div>
-                <Show when={(form() !== 'phone' || tabletClass()) && !layoutFixed()}>
+                <ContrastBlock />
+            </div>
+            <Show when={(form() !== 'phone' || tabletClass()) && !layoutFixed()}>
+                <h2 class="set-group-title">{t('settings.section_text_layout')}</h2>
+                <div class="set-card set-blocks">
                     <div class="set-block" id={rowDomId('layout')}>
                         <h3 class="set-block-title" id="layout-label">{t('settings.layout')}</h3>
                         <LayoutChoices />
                     </div>
-                </Show>
-            </div>
+                </div>
+            </Show>
+            <h2 class="set-group-title">{t('settings.section_speed_effects')}</h2>
             <div class="set-card set-blocks">
-                <LookChoices />
+                <SpeedBlocks />
             </div>
         </>
     )

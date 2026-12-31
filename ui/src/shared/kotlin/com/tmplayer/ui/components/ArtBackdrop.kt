@@ -81,7 +81,7 @@ fun ArtBackdrop(
                 // A picture too small to fill the frame: shown at its own size, never upscaled,
                 // over a blurred copy of itself that fills the rest.
                 step.picture != null && step.field != null -> Box(Modifier.fillMaxSize()) {
-                    StandInField(step.field)
+                    StandInField(step.field, step.privacy)
                     Image(
                         painter = remember(step) { step.painter!! },
                         contentDescription = null,
@@ -93,7 +93,7 @@ fun ArtBackdrop(
                 // The field alone, full size: a low-res picture reads as a loading placeholder
                 // blurred whole, not as a small sharp inset over a blurred field (user, 2026-10-31:
                 // the inset read as its own, oddly small picture rather than part of the backdrop).
-                step.field != null -> StandInField(step.field)
+                step.field != null -> StandInField(step.field, step.privacy)
                 // The colours alone: the cover's big number and chat initial sit in its top
                 // corners, where a page's Close or Back floats, and the page already says both.
                 else -> GeneratedCover(
@@ -109,10 +109,13 @@ fun ArtBackdrop(
     }
 }
 
-/** The small stand-in across the whole frame, blurred, or stretched as it is on a television. */
+/**
+ * The small stand-in across the whole frame, blurred, or stretched as it is on a television and
+ * with "Reduce blur", unless it stands for an 18+ picture ([privacy]).
+ */
 @Composable
-private fun StandInField(field: ImageBitmap) {
-    if (com.tmplayer.ui.theme.Motion.television) {
+private fun StandInField(field: ImageBitmap, privacy: Boolean) {
+    if (com.tmplayer.ui.theme.Motion.television || (!privacy && !com.tmplayer.ui.theme.Frost.softPictures)) {
         Image(
             bitmap = field,
             contentDescription = null,
@@ -182,7 +185,7 @@ fun rememberBackdropArt(source: BackdropSource, drawn: Int): BackdropArt? {
 @Composable
 private fun rememberHiddenBackdropArt(source: BackdropSource): BackdropArt? {
     val art by produceState<BackdropArt?>(null, source.miniThumbnail) {
-        value = BackdropArt(field = Thumbnails.backdrop(0, source.miniThumbnail))
+        value = BackdropArt(field = Thumbnails.backdrop(0, source.miniThumbnail), privacy = true)
     }
     return art
 }
@@ -306,6 +309,8 @@ class BackdropArt(
     /** Rows of black bar at the top and the foot of [picture] that are not drawn ([LetterboxTrim]). */
     val cropTop: Int = 0,
     val cropFoot: Int = 0,
+    /** [field] stands for an 18+ picture: its blur stays whatever "Reduce blur" says. */
+    val privacy: Boolean = false,
 ) {
     /** The part of [picture] that is drawn, as a painter; null with no picture. */
     val painter: androidx.compose.ui.graphics.painter.Painter?

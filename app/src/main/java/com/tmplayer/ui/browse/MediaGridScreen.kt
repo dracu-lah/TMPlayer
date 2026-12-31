@@ -2950,12 +2950,39 @@ private fun Pill(
  * The strip at the foot of a television page ([com.tmplayer.ui.components.TileStrip]): the focused
  * video's whole [name], and after it the [hint] on how to reach its options. The page keeps
  * [tvFootRoom] free for it, so it lies over nothing and no row moves as it comes and goes.
+ *
+ * With a [ground] (Home, whose rows run to the screen's foot) the strip is the full width of the
+ * page, holds its own safe area, and while it has words dims the rows behind them toward the
+ * ground: clear [FOOT_FADE] over the pill, [FOOT_DIM] of the ground at the screen's foot, so the
+ * cards stay in sight around the pill. The words' contrast is the pill's own.
  */
 @Composable
-internal fun TvFootStrip(name: () -> String?, hint: () -> String?, modifier: Modifier = Modifier) {
+internal fun TvFootStrip(name: () -> String?, hint: () -> String?, modifier: Modifier = Modifier, ground: Color? = null) {
     val named = name()
     val hinted = hint()
     if (named == null && hinted == null) return
+    if (ground == null) {
+        TvFootPill(named, hinted, modifier)
+        return
+    }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .drawWithCache {
+                // One rectangle. No layer, no blur.
+                val fade = Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground.copy(alpha = FOOT_DIM)))
+                onDrawBehind { drawRect(fade) }
+            }
+            .padding(start = Tv.SafeH, top = FOOT_FADE, end = Tv.SafeH, bottom = Tv.SafeV),
+        contentAlignment = Alignment.BottomEnd,
+    ) {
+        TvFootPill(named, hinted, Modifier)
+    }
+}
+
+/** The pill itself, black on every theme, so its words are white on every theme. */
+@Composable
+private fun TvFootPill(named: String?, hinted: String?, modifier: Modifier) {
     val style = tvCardName(MaterialTheme.typography.bodyMedium).copy(textDirection = TextDirection.Content)
     Row(
         modifier
@@ -2968,10 +2995,10 @@ internal fun TvFootStrip(name: () -> String?, hint: () -> String?, modifier: Mod
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (named != null) {
-            Text(named, style = style, color = Tone.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(named, style = style, color = Tone.onArt, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         }
         if (hinted != null) {
-            Text(hinted, style = style, color = Tone.muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = FOOT_HINT_WIDTH))
+            Text(hinted, style = style, color = Tone.onArtMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = FOOT_HINT_WIDTH))
         }
     }
 }
@@ -2998,6 +3025,8 @@ private const val FOOT_SAMPLE = "\u0d2e\u0d4d\u0d32 \u0627\u0644 \u1019\u103c \u
 
 internal const val TV_FOOT_STRIP = "tv-foot-strip"
 private val FOOT_PAD = 6.dp
+private val FOOT_FADE = 32.dp
+private const val FOOT_DIM = 0.6f
 private val FOOT_HINT_WIDTH = 360.dp
 
 /**

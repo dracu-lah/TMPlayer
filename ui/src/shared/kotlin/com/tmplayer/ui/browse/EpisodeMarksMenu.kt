@@ -67,15 +67,15 @@ fun EpisodeMarksMenu(
                 },
             )
         }
-        download?.let { d ->
-            if (d.running) {
-                d.onCancel?.let { cancel -> add(MenuLine(s.seriesCancelDownload, TmIcons.Close, null) { onDismiss(); cancel() }) }
-            } else {
-                add(MenuLine(s.seriesDownloadEpisode, TmIcons.Download, s.seriesDownloadEpisodeDetail) { onDismiss(); d.onDownload() })
-            }
+        download?.takeUnless { it.running }?.let { d ->
+            add(MenuLine(s.seriesDownloadEpisode, TmIcons.Download, s.seriesDownloadEpisodeDetail) { onDismiss(); d.onDownload() })
         }
         onSelect?.let { select -> add(MenuLine(s.gridSelectVideos, TmIcons.Checklist, s.gridSelectVideosDetail) { onDismiss(); select() }) }
         onMore?.let { more -> add(MenuLine(s.commonMoreOptions, TmIcons.Info, null) { onDismiss(); more() }) }
+        // Cancel download throws away what has arrived, so it is a card of its own, under the others.
+        download?.takeIf { it.running }?.onCancel?.let { cancel ->
+            add(MenuLine(s.seriesCancelDownload, TmIcons.Close, null, CANCEL_DOWNLOAD_GROUP) { onDismiss(); cancel() })
+        }
     }
     MenuCard(
         title = EpisodeLabel.of(s, episode.season, episode.episode, SeriesShelf.episodeOf(episode.item).lastEpisode, episode.partLetter),
@@ -86,6 +86,8 @@ fun EpisodeMarksMenu(
         cancel = s.commonCancel,
     )
 }
+
+private const val CANCEL_DOWNLOAD_GROUP = 1
 
 /**
  * Whether an episode's hold has something of its own to open: the marks the show offers, and a

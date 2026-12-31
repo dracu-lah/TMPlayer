@@ -66,7 +66,7 @@ export function SizeLimits() {
     const choices = useSizeChoices()
     return (
         <>
-            <h3 class="set-block-title set-card-title">{t('settings.size_limits')}</h3>
+            <h3 class="set-group-title">{t('settings.size_limits')}</h3>
             <div class="set-card">
                 <ToggleRow
                     id="hide_small_clips"

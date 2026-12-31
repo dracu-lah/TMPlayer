@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +21,7 @@ import com.tmplayer.data.SyncConflict
 import com.tmplayer.data.SyncSide
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.components.LocalRemoteArrows
+import com.tmplayer.ui.components.SyncConflictChoices
 import com.tmplayer.ui.components.SyncConflictDialog
 import com.tmplayer.ui.components.SyncConflictTags
 import com.tmplayer.ui.i18n.ProvideStrings
@@ -53,9 +55,11 @@ class SyncConflictDialogTest {
         }
         waitUntilExactlyOneExists(hasTestTag(SyncConflictTags.MERGE), 10_000)
         onNodeWithText(L.syncplaceConflictTitle).assertExists()
-        onNodeWithText(L.syncplaceConflictMessageFirst).assertExists()
+        onNodeWithText(L.syncplaceConflictMessage).assertExists()
         onNodeWithText(L.syncplaceConflictThere("Mi TV")).assertExists()
-        onNodeWithText(L.syncplaceConflictCounts(3, 1, 2), substring = true).assertExists()
+        onNodeWithText(L.syncplaceConflictHereDetail(L.syncplaceConflictShortCounts(3, 1, 2))).assertExists()
+        onNodeWithText(L.syncplaceConflictShortCounts(4, 0, 1), substring = true).assertExists()
+        onNodeWithText(L.syncplaceConflictMergeDetail).assertExists()
         // "Use Mi TV" takes what only this device has from every device: it asks once more, with the
         // counts, and Back goes back to the three answers (HX96 review).
         onNodeWithTag(SyncConflictTags.THERE).performClick()
@@ -73,6 +77,7 @@ class SyncConflictDialogTest {
         waitForIdle()
         onNodeWithTag(SyncConflictTags.THERE).performClick()
         waitForIdle()
+        mainClock.advanceTimeBy(400)
         onNodeWithTag(SyncConflictTags.CONFIRM).performClick()
         waitForIdle()
         assertEquals(SyncChoice.TakeThere, chosen)
@@ -93,6 +98,62 @@ class SyncConflictDialogTest {
         waitForIdle()
         assertNull(chosen)
         assertEquals(1, later)
+    }
+
+    /** The answers stay on screen until the stored question is gone: a second press there does nothing. */
+    @Test
+    fun anAnswerIsHandedBackOnce() = runComposeUiTest {
+        val chosen = mutableListOf<SyncChoice>()
+        setContent {
+            ProvideStrings {
+                Column { SyncConflictChoices(asked, onChoose = { chosen += it }) }
+            }
+        }
+        onNodeWithTag(SyncConflictTags.HERE).performClick()
+        waitForIdle()
+        mainClock.advanceTimeBy(400)
+        onNodeWithTag(SyncConflictTags.CONFIRM).performClick()
+        onNodeWithTag(SyncConflictTags.CONFIRM).performClick()
+        waitForIdle()
+        assertEquals(listOf(SyncChoice.KeepHere), chosen)
+    }
+
+    /** A double tap on an answer lands its second tap where "Remove them" is drawn: it must remove nothing. */
+    @Test
+    fun removeThemIgnoresAPressTheMomentItAppears() = runComposeUiTest {
+        val chosen = mutableListOf<SyncChoice>()
+        setContent {
+            ProvideStrings {
+                Column { SyncConflictChoices(asked, onChoose = { chosen += it }) }
+            }
+        }
+        onNodeWithTag(SyncConflictTags.THERE).performClick()
+        onNodeWithTag(SyncConflictTags.CONFIRM).performClick()
+        waitForIdle()
+        assertEquals(emptyList<SyncChoice>(), chosen)
+        mainClock.advanceTimeBy(400)
+        onNodeWithTag(SyncConflictTags.CONFIRM).performClick()
+        waitForIdle()
+        assertEquals(listOf(SyncChoice.TakeThere), chosen)
+    }
+
+    /** The question still up a while after an answer means the answer was not stored: it can be given again. */
+    @Test
+    fun anAnswerThatDidNotTakeCanBeGivenAgain() = runComposeUiTest {
+        val chosen = mutableListOf<SyncChoice>()
+        setContent {
+            ProvideStrings {
+                Column { SyncConflictChoices(asked, onChoose = { chosen += it }) }
+            }
+        }
+        onNodeWithTag(SyncConflictTags.MERGE).performClick()
+        onNodeWithTag(SyncConflictTags.MERGE).performClick()
+        waitForIdle()
+        assertEquals(listOf(SyncChoice.Merge), chosen)
+        mainClock.advanceTimeBy(2_500)
+        onNodeWithTag(SyncConflictTags.MERGE).performClick()
+        waitForIdle()
+        assertEquals(listOf(SyncChoice.Merge, SyncChoice.Merge), chosen)
     }
 
     @Test
@@ -146,6 +207,7 @@ class SyncConflictDialogTest {
         onNodeWithTag(SyncConflictTags.BACK).performKeyInput { pressKey(Key.DirectionDown) }
         waitForIdle()
         onNodeWithTag(SyncConflictTags.CONFIRM).assertIsFocused()
+        mainClock.advanceTimeBy(400)
         onNodeWithTag(SyncConflictTags.CONFIRM).performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
         assertEquals(SyncChoice.KeepHere, chosen)

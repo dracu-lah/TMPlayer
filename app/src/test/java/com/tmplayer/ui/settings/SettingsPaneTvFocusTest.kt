@@ -390,14 +390,17 @@ class SettingsPaneTvFocusTest {
         settle(1_500)
         rail(SettingsPage.Storage).press(Key.DirectionRight)
         settle()
-        // Clear, Choose videos and Remove after watching come first.
-        repeat(3) {
+        // Clear and Choose videos come first.
+        repeat(2) {
             rule.onNode(isFocused()).press(Key.DirectionDown)
             settle()
         }
         assertTrue("on Storage location: ${focusedText()}", focusedText().contains("Storage location"))
-        rule.onNode(isFocused()).press(Key.DirectionDown)
-        settle()
+        // Download the whole video first, then the tabs.
+        repeat(2) {
+            rule.onNode(isFocused()).press(Key.DirectionDown)
+            settle()
+        }
         rule.onNodeWithTag(STREAM_SWITCH_TAG).assertIsFocused()
         val list = paneList()
         val density = rule.density.density
@@ -437,13 +440,13 @@ class SettingsPaneTvFocusTest {
         rail(SettingsPage.Storage).press(Key.DirectionRight)
         settle()
         assertTrue("the first visit lands on Clear: ${focusedText()}", focusedText().contains("Clear"))
-        // Down to Choose videos, then Remove after watching, then out to the rail and in again.
+        // Down to Choose videos, then Storage location, then out to the rail and in again.
         rule.onNode(isFocused()).press(Key.DirectionDown)
         settle()
         assertTrue("Down from Clear is Choose videos: ${focusedText()}", focusedText().contains("Choose videos"))
         rule.onNode(isFocused()).press(Key.DirectionDown)
         settle()
-        assertTrue("Down from Choose videos is Remove after watching: ${focusedText()}", focusedText().contains("Remove after watching"))
+        assertTrue("Down from Choose videos is Storage location: ${focusedText()}", focusedText().contains("Storage location"))
         rule.onNode(isFocused()).press(Key.DirectionLeft)
         settle()
         rail(SettingsPage.Storage).assertIsFocused()
@@ -460,18 +463,15 @@ class SettingsPaneTvFocusTest {
         rail(SettingsPage.Storage).press(Key.DirectionRight)
         settle()
         assertTrue("back from another page, Clear again: ${focusedText()}", focusedText().contains("Clear"))
-        // Down to Storage location, then Up retraces: Remove after watching, Choose videos, Clear.
-        repeat(3) {
+        // Down to Storage location, then Up retraces: Choose videos, Clear.
+        repeat(2) {
             rule.onNode(isFocused()).press(Key.DirectionDown)
             settle()
         }
         assertTrue(focusedText().contains("Storage location"))
         rule.onNode(isFocused()).press(Key.DirectionUp)
         settle()
-        assertTrue("Up from Storage location is Remove after watching: ${focusedText()}", focusedText().contains("Remove after watching"))
-        rule.onNode(isFocused()).press(Key.DirectionUp)
-        settle()
-        assertTrue("Up from Remove after watching is Choose videos: ${focusedText()}", focusedText().contains("Choose videos"))
+        assertTrue("Up from Storage location is Choose videos: ${focusedText()}", focusedText().contains("Choose videos"))
         rule.onNode(isFocused()).press(Key.DirectionUp)
         settle()
         assertTrue("Up from Choose videos is Clear: ${focusedText()}", focusedText().contains("Clear"))

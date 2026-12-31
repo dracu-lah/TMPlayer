@@ -493,6 +493,15 @@ open class TextView(context: Context?, attrs: AttributeSet?, defStyleAttr: Int) 
             invalidate()
         }
 
+    /** Android's getFontFeatureSettings and setFontFeatureSettings, shaped by the paint. */
+    var fontFeatureSettings: String?
+        get() = paint.fontFeatureSettings
+        set(value) {
+            paint.fontFeatureSettings = value
+            requestLayout()
+            invalidate()
+        }
+
     /** The text's size in pixels. */
     /** Java's pair, as Kotlin sees it: reads in pixels, writes in sp (setTextSize(float)). */
     var textSize: Float
@@ -573,6 +582,7 @@ open class TextView(context: Context?, attrs: AttributeSet?, defStyleAttr: Int) 
         if (attrs != null) {
             attrs?.android("textSize")?.let { ResourceFiles.dimension(it) }?.let { paint.textSize = it }
             attrs?.android("textColor")?.let { ResourceFiles.colorStateList(it) }?.let { colors = it }
+            attrs?.android("fontFeatureSettings")?.let { paint.fontFeatureSettings = it }
             val family = attrs?.android("fontFamily")
             val bold = attrs?.android("textStyle")?.contains("bold") == true
             val italic = attrs?.android("textStyle")?.contains("italic") == true

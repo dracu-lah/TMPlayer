@@ -10,19 +10,19 @@ async function choose(page: Page, group: RegExp | string, word: string) {
 }
 
 // The row is one switch over three stored words: a word saved by an older version shows, and a press writes a new one.
-async function save(page: Page, effects: string | undefined) {
+async function save(page: Page, effects: string | undefined, theme?: string) {
     await page.evaluate(
-        (effects) =>
+        ([effects, theme]) =>
             new Promise<void>((resolve, reject) => {
                 const open = indexedDB.open('tmplayer-app')
                 open.onerror = () => reject(open.error)
                 open.onsuccess = () => {
                     const tx = open.result.transaction('kv', 'readwrite')
-                    tx.objectStore('kv').put(effects === undefined ? {} : { effects }, 'settings')
+                    tx.objectStore('kv').put({ ...(effects ? { effects } : {}), ...(theme ? { theme, sizeChosen: true } : {}) }, 'settings')
                     tx.oncomplete = () => (open.result.close(), resolve())
                 }
             }),
-        effects,
+        [effects, theme],
     )
     await page.reload()
 }
@@ -120,3 +120,141 @@ test('Subtitles and audio holds the player look, kept over a reload, with a way 
     // The online subtitles row lives here now, and Settings' list names the page.
     await expect(page.getByRole('heading', { name: /SubMaker|Online subtitles/ }).first()).toBeVisible()
 })
+
+// The chosen answer of a row of choices is one solid accent to its edges (user, 2026-12-31: "the fill after
+// selection is not pure fill"), in every theme.
+test('the chosen theme is filled with the accent in light, dark and black', async ({ page }) => {
+    await page.goto('/settings/appearance')
+    const row = page.getByRole('radiogroup').filter({ has: page.locator('input[name="theme"]') })
+    for (const word of ['Light', 'Dark', 'Black']) {
+        // The radio itself takes no pointer: its label does.
+        await row.locator('label', { hasText: new RegExp(`^${word}$`) }).click()
+        const chosen = row.locator('label.on')
+        await expect(chosen).toHaveText(word)
+        // Read after the colours' fade, both as the browser computes them.
+        await expect.poll(() => chosen.evaluate((el) => {
+            const probe = el.appendChild(document.createElement('i'))
+            probe.style.cssText = 'background: var(--accent); color: var(--on-accent)'
+            const want = getComputedStyle(probe)
+            const have = getComputedStyle(el)
+            const got = have.backgroundColor === want.backgroundColor && have.color === want.color
+                ? 'accent'
+                : `${have.backgroundColor} / ${have.color}`
+            probe.remove()
+            return got
+        })).toBe('accent')
+    }
+    if (process.env.WRITE_SHOTS) await row.screenshot({ path: '../design/settings-expressive-2026-12-31/fill/web-theme.png' })
+})
+
+// The page that is open stays marked among the list's tiles, and on a television its rail item also differs from the
+// one under the remote.
+for (const theme of ['light', 'dark', 'black']) {
+    test.describe(`the open page in ${theme}`, () => {
+        test.use({ viewport: { width: 1280, height: 800 } })
+        const paint = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundColor)
+
+        for (const layout of ['desktop', 'tv']) {
+            test(`is marked on ${layout}`, async ({ page }) => {
+                await page.addInitScript((layout) => localStorage.setItem('tmplayer-layout', layout), layout)
+                await page.goto('/settings')
+                await save(page, undefined, theme)
+                await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+                const item = layout === 'tv' ? '.tv-rail-item' : '.set-list .set-card > a.set-row'
+                if (layout === 'desktop') await page.locator('.set-list a.set-row[href="/settings/playback"]').click()
+                else await page.locator('.tv-rail-item[data-rail=playback]').click()
+                await page.mouse.move(1270, 790)
+                await expect(page.locator(`${item}[aria-current=page]`)).toContainText('Playback')
+                const marked = await paint(page, `${item}[aria-current=page]`)
+                expect(marked).not.toBe(await paint(page, `${item}:not([aria-current])`))
+                await expect(page.locator(`${item}[aria-current=page]`).locator(layout === 'tv' ? 'xpath=.' : '.set-title')).toHaveCSS('font-weight', '600')
+                if (layout === 'tv') {
+                    // The remote rests on the next page's item for a moment too short to open it.
+                    await page.keyboard.press('ArrowDown')
+                    const focused = await page.evaluate(() => getComputedStyle(document.activeElement!).backgroundColor)
+                    expect(focused).not.toBe(marked)
+                }
+            })
+        }
+    })
+}
+
+test('the # anchors of Appearance land on their rows', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.addInitScript(() => localStorage.setItem('tmplayer-layout', 'desktop'))
+    for (const id of ['theme', 'layout', 'fast_mode', 'high_contrast']) {
+        await page.goto('/__e2e/sizes')
+        await page.goto(`/settings/appearance#${id}`)
+        await expect(page.locator(`#row-${id}`)).toHaveClass(/set-found/)
+    }
+})
+
+// A row of choices takes two rows or one answer a line before it cuts a word (plan settings-expressive 4b).
+test.describe('choices on a 320 px phone', () => {
+    test.use({ viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true, locale: 'de-DE' })
+    test('no sideways scroll and no word past its cell', async ({ page }) => {
+        await page.goto('/settings/appearance')
+        await expect(page.locator('input[name=theme]').first()).toBeAttached()
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+        await expect
+            .poll(() =>
+                page.evaluate(() =>
+                    [...document.querySelectorAll('.segmented label')]
+                        .filter((cell) => {
+                            const a = cell.getBoundingClientRect()
+                            const b = cell.querySelector('span')!.getBoundingClientRect()
+                            return b.left < a.left + 4 || b.right > a.right - 4
+                        })
+                        .map((cell) => cell.textContent),
+                ),
+            )
+            .toEqual([])
+    })
+})
+
+// On a television the chosen answer at rest is a dim tone, not a second white pill beside the focused one.
+for (const theme of ['light', 'dark', 'black']) {
+    test(`a television's chosen answer at rest is apart from the others and from focus in ${theme}`, async ({ page }) => {
+        await page.addInitScript(() => localStorage.setItem('tmplayer-layout', 'tv'))
+        await page.goto('/settings/appearance')
+        await save(page, undefined, theme)
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        // A television's Settings opens on Account: the rail, not the address, names the page.
+        await page.locator('.tv-rail-item[data-rail=appearance]').click()
+        const row = page.getByRole('radiogroup').filter({ has: page.locator('input[name="theme"]') })
+        await expect(row).toBeVisible()
+        // The first key shows the focus; the focused answer is not the chosen one.
+        await page.keyboard.press('Shift')
+        await page.keyboard.press('ArrowRight')
+        await row.locator('input:not(:checked)').first().focus()
+        await page.mouse.move(0, 0)
+        const ratios = () => row.evaluate((group) => {
+            const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+            const light = (color: string) => {
+                context.clearRect(0, 0, 1, 1)
+                context.fillStyle = color
+                context.fillRect(0, 0, 1, 1)
+                const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+                return 0.2126 * r + 0.7152 * g + 0.0722 * b
+            }
+            const ratio = (a: string, b: string) => {
+                const [low, high] = [light(a), light(b)].sort((x, y) => x - y)
+                return (high + 0.05) / (low + 0.05)
+            }
+            const style = (selector: string) => getComputedStyle(group.querySelector(selector)!)
+            const chosen = style('label.on')
+            const rest = style('label:not(.on):not(:focus-within)')
+            const focus = style('label:focus-within')
+            return {
+                others: ratio(chosen.backgroundColor, rest.backgroundColor),
+                focus: ratio(chosen.backgroundColor, focus.backgroundColor),
+                words: ratio(chosen.backgroundColor, chosen.color),
+            }
+        })
+        // Read after the colours' fade.
+        await expect.poll(async () => {
+            const { others, focus, words } = await ratios()
+            return others >= 3 && focus >= 3 && words >= 4.5 ? 'apart' : JSON.stringify({ others, focus, words })
+        }).toBe('apart')
+    })
+}

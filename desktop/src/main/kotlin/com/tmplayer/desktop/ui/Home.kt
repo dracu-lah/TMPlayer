@@ -2,6 +2,7 @@ package com.tmplayer.desktop.ui
 
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.TmMenuItem
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.joinMotion
 import com.tmplayer.ui.browse.homeSecondaryClick
@@ -1018,7 +1019,7 @@ internal fun LaterCell(
     val show = remember(record) { record.stubSeries() }
     if (show == null) {
         val removeLine: (@Composable (close: () -> Unit) -> Unit)? = onRemove?.let { remove ->
-            { close -> androidx.compose.material3.DropdownMenuItem(text = { Text(LocalStrings.current.listsRemove) }, onClick = { close(); remove() }) }
+            { close -> TmMenuItem(text = { Text(LocalStrings.current.listsRemove) }, onClick = { close(); remove() }) }
         }
         val offlineHome = com.tmplayer.ui.browse.LocalOfflineHome.current
         OnHome { MediaTile(state, item, record.chatTitle, outsideChat = true, extraMenu = removeLine, needsInternet = offlineHome.needsInternet(item)) }
@@ -1039,11 +1040,11 @@ internal fun LaterCell(
         fileMenu = false,
         onOpen = { onOpenShow(show) },
         extraMenu = { close ->
-            androidx.compose.material3.DropdownMenuItem(text = { Text(LocalStrings.current.detailOpenDetails) }, onClick = { close(); onOpenShow(show) })
+            TmMenuItem(text = { Text(LocalStrings.current.detailOpenDetails) }, onClick = { close(); onOpenShow(show) })
             if (onRemove != null) {
-                androidx.compose.material3.DropdownMenuItem(text = { Text(LocalStrings.current.listsRemove) }, onClick = { close(); onRemove() })
+                TmMenuItem(text = { Text(LocalStrings.current.listsRemove) }, onClick = { close(); onRemove() })
             } else if (laterLine) {
-                androidx.compose.material3.DropdownMenuItem(text = { Text(LocalStrings.current.detailWatchLaterRemove) }, onClick = {
+                TmMenuItem(text = { Text(LocalStrings.current.detailWatchLaterRemove) }, onClick = {
                     close()
                     com.tmplayer.platform.Background.scope.launch { val _ = runCatching { state.watched.watchLater.remove(record) } }
                 })

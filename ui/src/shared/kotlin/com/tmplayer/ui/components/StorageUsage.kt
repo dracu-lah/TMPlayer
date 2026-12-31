@@ -62,6 +62,7 @@ import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.Tabular
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusRing
@@ -500,7 +501,7 @@ private fun PartRow(
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
     val lit = tv && focused
-    val shape = RoundedCornerShape(Corner.Medium)
+    val shape = groupedCardShape(place)
     val state = when (tick) {
         FreeUpReview.Tick.On -> ToggleableState.On
         FreeUpReview.Tick.Off -> ToggleableState.Off
@@ -515,9 +516,9 @@ private fun PartRow(
             .fillMaxWidth()
             .testTag("usage-row")
             .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
-            .groupedCard(place, dividerStart = 56.dp)
+            .groupedCard(place, enabled = enabled)
             .focusRing(focused, shape)
-            .then(if (lit) Modifier.background(Tone.focusFill) else Modifier)
+            .then(if (lit) Modifier.background(Tone.focusFill, shape) else Modifier)
             .tvPressScale(interactions)
             .triStateToggleable(
                 state = state,
@@ -631,7 +632,7 @@ private fun MeasuringRows(onRetry: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("usage-skeleton")) {
         repeat(3) { index ->
             Row(
-                Modifier.fillMaxWidth().groupedCard(GroupPlace(first = index == 0, last = index == 2), dividerStart = 56.dp).heightIn(min = ROW_HEIGHT).padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().groupedCard(GroupPlace(first = index == 0, last = index == 2), enabled = false).heightIn(min = ROW_HEIGHT).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SkeletonBox(shimmer, Modifier.size(24.dp), CircleShape)

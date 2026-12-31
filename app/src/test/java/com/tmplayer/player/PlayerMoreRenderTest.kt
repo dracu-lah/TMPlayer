@@ -166,6 +166,21 @@ class PlayerMoreRenderTest {
             }
         }
         RuntimeEnvironment.setFontScale(1.0f)
+        // The cards of More (X3): a tablet, a television at 540 pixels, German and Arabic.
+        for ((mode, theme) in listOf("night" to "dark", "notnight" to "light")) {
+            RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land-$mode-mdpi")
+            panel(tv = false, shapes = false, name = "more-tablet-$theme.png")
+            RuntimeEnvironment.setQualifiers("$television-$mode-mdpi")
+            panel(tv = true, shapes = false, name = "more-tv540-$theme.png")
+        }
+        for ((tag, qualifiers) in listOf("de" to "de", "ar" to "ar-ldrtl")) {
+            com.tmplayer.i18n.Translator.use(tag)
+            RuntimeEnvironment.setQualifiers("$qualifiers-$phoneUpright-night-xhdpi")
+            panel(tv = false, shapes = false, name = "more-phone-port-$tag.png", sideways = false)
+            RuntimeEnvironment.setQualifiers("$qualifiers-$television-night-xhdpi")
+            panel(tv = true, shapes = false, name = "more-tv-$tag.png")
+        }
+        com.tmplayer.i18n.Translator.use(com.tmplayer.i18n.Languages.ENGLISH)
         // Rotate picture (#34) and Player volume (#33), dark only: the same frame as the shapes'.
         val pages = listOf<Pair<String, (PlayerMorePanel) -> Unit>>(
             "rotate" to { it.openOnRotation() },

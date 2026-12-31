@@ -1,5 +1,10 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ColumnScope
@@ -165,4 +170,35 @@ fun TmDropdownMenu(
         border = floatingBorder(),
         content = content,
     )
+}
+
+/**
+ * One row of a menu: Material's item stood [Floating.MenuInset] in from the edge, so its hover and
+ * keyboard focus fill a rounded shape of its own. The words stay where Material puts them.
+ */
+@Composable
+fun TmMenuItem(
+    text: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+) {
+    DropdownMenuItem(
+        text = text,
+        onClick = onClick,
+        modifier = modifier.padding(horizontal = Floating.MenuInset).clip(Floating.MenuItemShape),
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        contentPadding = PaddingValues(horizontal = MenuItemPadding),
+    )
+}
+
+/** Material's own 12 dp beside an item's words, less the inset the item already stands in by. */
+private val MenuItemPadding = 8.dp
+
+/** Between two groups of a menu: a 1 dp line that stops short of both edges. */
+@Composable
+fun MenuGap() {
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 }

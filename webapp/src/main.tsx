@@ -1,3 +1,5 @@
+// First: it marks the start before the app's modules run.
+import { mark } from './ui/startMark'
 import { render } from 'solid-js/web'
 import { App } from './App'
 import { serveStreams, streams } from './stream/reader'
@@ -58,6 +60,9 @@ if (!document.documentElement.dataset.old) {
         root.dataset.started = '1'
         root.textContent = ''
         render(() => <App />, root)
+        mark('shown')
+        // Two frames: the first one is on the screen, under the loader or without it.
+        requestAnimationFrame(() => requestAnimationFrame(() => mark('drawn')))
     }
     // The viewer's language first (WB12), so the page does not paint in English and then change: from
     // the service worker's copy that takes a moment. A slow line gets the page in English after

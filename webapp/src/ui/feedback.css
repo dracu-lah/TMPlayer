@@ -5,6 +5,9 @@
 .fb-layout { display: flex; gap: 24px; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .fb-main { display: flex; flex-direction: column; gap: 16px; flex: 1; min-width: 0; }
 .fb-main p { margin: 0; overflow-wrap: anywhere; }
+/* Nothing here gives up its height: .fb-layout scrolls. A child that clips (.segmented) has no minimum of its own,
+   so the column squeezed it to nothing whenever the form was taller than the window. */
+.fb-main > * { flex-shrink: 0; }
 .fb-kind { grid-template-columns: repeat(2, 1fr); }
 .fb-field { display: flex; flex-direction: column; gap: 6px; }
 .fb-field > label { font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; }

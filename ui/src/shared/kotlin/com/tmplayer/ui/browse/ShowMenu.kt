@@ -1,6 +1,10 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.GroupPlace
 import com.tmplayer.ui.components.deviceForm
+import com.tmplayer.ui.components.groupPlaces
+import com.tmplayer.ui.components.groupedCard
+import com.tmplayer.ui.components.groupedCardShape
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.components.tvPressScale
@@ -107,18 +111,18 @@ fun ShowMenu(
             actions.watchLater?.let { on ->
                 add(
                     if (on) {
-                        MenuLine(s.detailWatchLaterRemove, TmIcons.Close, null) { onDismiss(); actions.onWatchLater(false) }
+                        MenuLine(s.detailWatchLaterRemove, TmIcons.Close, null, KEEP_GROUP) { onDismiss(); actions.onWatchLater(false) }
                     } else {
-                        MenuLine(s.detailWatchLaterAdd, TmIcons.Clock, s.detailWatchLaterAddDetail.unless(oneLine)) { onDismiss(); actions.onWatchLater(true) }
+                        MenuLine(s.detailWatchLaterAdd, TmIcons.Clock, s.detailWatchLaterAddDetail.unless(oneLine), KEEP_GROUP) { onDismiss(); actions.onWatchLater(true) }
                     },
                 )
             }
-            actions.onAddToList?.let { pick -> add(MenuLine(s.listsAddTo, TmIcons.List, s.listsAddToDetail.unless(oneLine)) { onDismiss(); pick() }) }
+            actions.onAddToList?.let { pick -> add(MenuLine(s.listsAddTo, TmIcons.List, s.listsAddToDetail.unless(oneLine), KEEP_GROUP) { onDismiss(); pick() }) }
             if (actions.onMark != null && choices.isNotEmpty()) {
-                add(MenuLine(s.seriesMarkTitle, TmIcons.Check, null) { marks = true })
+                add(MenuLine(s.seriesMarkTitle, TmIcons.Check, null, KEEP_GROUP) { marks = true })
             }
             actions.onOpenChat?.let { chat ->
-                add(MenuLine(s.detailOpenChat(actions.chatTitle), TmIcons.ArrowForward, s.detailOpenChatDetail.unless(oneLine)) { onDismiss(); chat() })
+                add(MenuLine(s.detailOpenChat(actions.chatTitle), TmIcons.ArrowForward, s.detailOpenChatDetail.unless(oneLine), CHAT_GROUP) { onDismiss(); chat() })
             }
         }
     }
@@ -146,7 +150,8 @@ internal fun markLabel(choice: ShowMarks.Choice, s: Messages): String = when (ch
 /** True in a test that draws [MenuCard] in place of its dialog, so a remote's focus can be read. */
 val LocalMenuCardInline = androidx.compose.runtime.staticCompositionLocalOf { false }
 
-internal class MenuLine(val label: String, val icon: ImageVector, val detail: String?, val onSelect: () -> Unit)
+/** One line of a [MenuCard]; lines with the same [group] share a card. */
+internal class MenuLine(val label: String, val icon: ImageVector, val detail: String?, val group: Int = 0, val onSelect: () -> Unit)
 
 @Composable
 internal fun MenuCard(
@@ -185,11 +190,13 @@ internal fun MenuCard(
             empty?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
             }
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // Cancel is a card of its own, under the lines' cards.
+            val places = groupPlaces(lines.map { it.group } + CANCEL_GROUP)
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 lines.forEachIndexed { index, line ->
-                    MenuRow(line.label, line.icon, line.detail, line.onSelect, if (index == 0) Modifier.focusRequester(first) else Modifier)
+                    MenuRow(line.label, line.icon, line.detail, line.onSelect, if (index == 0) Modifier.focusRequester(first) else Modifier, places[index])
                 }
-                MenuRow(cancel, null, null, onDismiss, if (lines.isEmpty()) Modifier.focusRequester(first) else Modifier)
+                MenuRow(cancel, null, null, onDismiss, if (lines.isEmpty()) Modifier.focusRequester(first) else Modifier, places.last())
             }
         }
     }
@@ -207,17 +214,28 @@ internal fun MenuCard(
 }
 
 @Composable
-internal fun MenuRow(label: String, icon: ImageVector?, detail: String?, onClick: () -> Unit, modifier: Modifier) {
+internal fun MenuRow(
+    label: String,
+    icon: ImageVector?,
+    detail: String?,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    /** The row's share of a card in a [MenuCard]; null draws a bare row. */
+    place: GroupPlace? = null,
+) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
-    val shape = RoundedCornerShape(Corner.Medium)
+    val shape = if (place == null) RoundedCornerShape(Corner.Medium) else groupedCardShape(place)
+    val card = if (place == null) Modifier else Modifier.groupedCard(place, color = Tone.cardOnDialog)
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = if (isTouch()) 52.dp else 56.dp)
+            .then(card)
+            .heightIn(min = 56.dp)
             .tvPressScale(interactions)
+            // A television too, unlike a long list's rows: without the ripple the remote's first Down was lost.
             .clip(shape)
-            .background(if (focused) Tone.focusFill else androidx.compose.ui.graphics.Color.Transparent)
+            .background(if (focused) Tone.focusFill else androidx.compose.ui.graphics.Color.Transparent, shape)
             .clickable(interactionSource = interactions, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -231,6 +249,10 @@ internal fun MenuRow(label: String, icon: ImageVector?, detail: String?, onClick
         }
     }
 }
+
+private const val KEEP_GROUP = 1
+private const val CHAT_GROUP = 2
+private const val CANCEL_GROUP = 3
 
 private const val FOCUS_TRIES = 6
 private const val FOCUS_TRY_MS = 60L

@@ -1,6 +1,9 @@
 package com.tmplayer.desktop.player
 
+import androidx.compose.material3.LocalTextStyle
+import com.tmplayer.ui.components.MenuGap
 import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.TmMenuItem
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.player.HoldRail
 import com.tmplayer.player.TouchPrefs
@@ -14,6 +17,7 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.ui.graphics.TransformOrigin
 import com.tmplayer.data.Effects
 import com.tmplayer.ui.components.SwapIcon
+import com.tmplayer.ui.theme.Tabular
 import com.tmplayer.ui.theme.rememberMotion
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.input.key.onKeyEvent
@@ -81,8 +85,6 @@ import com.tmplayer.ui.theme.floatingBorder
 import com.tmplayer.ui.components.TmDropdownMenu
 import com.tmplayer.ui.components.scrimDismiss
 import com.tmplayer.ui.components.swallowClicks
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -907,14 +909,14 @@ internal fun Chip(text: String, modifier: Modifier = Modifier) {
  * or a bare frame it keeps the soft dark shadow the phone's status lines use (BareText.kt).
  */
 @Composable
-internal fun StatusText(text: String, modifier: Modifier = Modifier) {
+internal fun StatusText(text: String, modifier: Modifier = Modifier, figures: TextStyle = TextStyle.Default) {
     Text(
         text,
         modifier,
         color = OnPlayerTonal,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
-        style = TextStyle(shadow = with(LocalDensity.current) { Shadow(Color(0xB0000000), Offset(0f, 1.dp.toPx()), 6.dp.toPx()) }),
+        style = TextStyle(shadow = with(LocalDensity.current) { Shadow(Color(0xB0000000), Offset(0f, 1.dp.toPx()), 6.dp.toPx()) }).merge(figures),
     )
 }
 
@@ -1016,7 +1018,8 @@ private fun TimesAndBar(
     val s = LocalStrings.current
     val position = positionMs()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(SeekMath.clock(position), color = OnArtMuted, fontSize = 13.sp)
+        // Figures of one width, so the chapter beside the running time holds still.
+        Text(SeekMath.clock(position), color = OnArtMuted, fontSize = 13.sp, style = LocalTextStyle.current.merge(Tabular))
         // The chapter playing, as YouTube names it beside the time.
         val chapter = Chapters.at(chapters, position)
         if (chapter >= 0) {
@@ -1032,6 +1035,7 @@ private fun TimesAndBar(
             StatusText(
                 loop.endMs?.let { s.playerLoopChip(SeekMath.clock(loop.startMs), SeekMath.clock(it)) }
                     ?: s.playerLoopStartChip(SeekMath.clock(loop.startMs)),
+                figures = Tabular,
             )
             Spacer(Modifier.weight(1f))
         }
@@ -1042,6 +1046,7 @@ private fun TimesAndBar(
                 if (showRemaining) SeekMath.remaining(position, durationMs) else SeekMath.clock(durationMs),
                 color = OnArtMuted,
                 fontSize = 13.sp,
+                style = LocalTextStyle.current.merge(Tabular),
                 modifier = Modifier.clip(RoundedCornerShape(4.dp))
                     .overlayFocusRing(toggleInteractions, RoundedCornerShape(4.dp))
                     // no-press: the running time, text
@@ -1238,7 +1243,7 @@ internal fun PlayerMenu(
 
     @Composable
     fun Entry(text: String, checked: Boolean = false, trailing: String? = null, icon: ImageVector? = null, detail: String? = null, service: com.tmplayer.ui.components.Service? = null, onClick: () -> Unit) {
-        DropdownMenuItem(
+        TmMenuItem(
             // Two lines rather than an ellipsis: Material caps a menu item at 280 dp, which a
             // Malayalam or German line outgrows, and shrinking the type would go under the floor.
             text = {
@@ -1299,7 +1304,7 @@ internal fun PlayerMenu(
                 // First, under its own divider, with the lock the phone's and the television's
                 // menus draw beside the same words (user, 2026-10-18).
                 Entry(s.playerLockScreen, icon = TmIcons.Lock) { pick(MenuAction.LockScreen) }
-                HorizontalDivider()
+                MenuGap()
                 // A video posted more than once: which copy is playing, and the way to another.
                 if (copies.copies.size > 1 || copies.qualities.isNotEmpty()) {
                     val playing = copies.copies.firstOrNull { it.id == copies.playing }
@@ -1367,7 +1372,7 @@ internal fun PlayerMenu(
                 }
 
                 // What few reach for is a page at the end (UX-E).
-                HorizontalDivider()
+                MenuGap()
                 Entry(s.playerMorePictureSound) { page(MenuPage.More) }
 
                 Group(s.playerMenuGroupHelp)
@@ -1406,7 +1411,7 @@ internal fun PlayerMenu(
                 val list = tracks.filter { it.type == TrackType.Audio }
                 if (list.isEmpty()) Entry(noSoundLine(status.opened, s)) { onClose() }
                 list.forEach { t -> Entry(t.label, checked = t.selected) { pick(MenuAction.Track(TrackType.Audio, t)) } }
-                HorizontalDivider()
+                MenuGap()
                 Nudge(s.playerDelay, SyncDelays.label(status.audioDelayMs), s.playerEarlier, s.playerLater,
                     { onAction(MenuAction.AudioDelay(-1)) }, { onAction(MenuAction.AudioDelay(1)) })
                 if (status.audioDelayMs != 0L) Entry(s.playerResetDelay) { onAction(MenuAction.AudioDelay(0)) }
@@ -1424,7 +1429,7 @@ internal fun PlayerMenu(
                 if (com.tmplayer.online.OnlineSubtitles.current?.msoneShown == true) Entry(s.msoneSearch, service = com.tmplayer.ui.components.Service.MSone) { pick(MenuAction.SearchMsone) }
                 if (com.tmplayer.online.OnlineSubtitles.current?.submakerOn == true) Entry(s.submakerSearch, service = com.tmplayer.ui.components.Service.SubMaker) { pick(MenuAction.SearchSubMaker) }
                 Entry(s.playerLoadSubtitleFile) { pick(MenuAction.LoadSubtitleFile) }
-                HorizontalDivider()
+                MenuGap()
                 Entry(s.playerSubtitleStyleAndTiming) { page(MenuPage.SubtitleStyle) }
             }
             MenuPage.ChatSubtitles -> {
@@ -1436,7 +1441,7 @@ internal fun PlayerMenu(
                 Nudge(s.playerDelay, SyncDelays.label(status.subtitleDelayMs), s.playerEarlier, s.playerLater,
                     { onAction(MenuAction.SubtitleDelay(-1)) }, { onAction(MenuAction.SubtitleDelay(1)) })
                 if (status.subtitleDelayMs != 0L) Entry(s.playerResetDelay) { onAction(MenuAction.SubtitleDelay(0)) }
-                HorizontalDivider()
+                MenuGap()
                 // The look, previewed on the picture as it changes; the ends of each scale stop.
                 val style = status.subtitleStyle
                 val sizes = SubtitleSize.entries
@@ -1464,7 +1469,7 @@ internal fun PlayerMenu(
                 // Only here, never on the picture: the countdown stays off the screen (1.16.0).
                 if (sleepTimer != null) {
                     Entry(L.playerSleepTurnOff, trailing = sleepTimer) { pick(MenuAction.Sleep(null)) }
-                    HorizontalDivider()
+                    MenuGap()
                 }
                 SleepTimer.CHOICES.forEach { minutes ->
                     Entry(SleepTimer.label(minutes)) { pick(MenuAction.Sleep(minutes)) }
@@ -1532,7 +1537,7 @@ internal fun PlayerMenu(
                 Entry(s.playerStereoColumns, checked = now.layout == Stereo3d.Layout.ColumnInterleaved, detail = s.playerStereoColumnsDetail) {
                     choose(now.copy(layout = Stereo3d.Layout.ColumnInterleaved))
                 }
-                HorizontalDivider()
+                MenuGap()
                 StereoHeading(s.playerStereoGlasses)
                 Stereo3d.View.entries.forEach { view ->
                     Entry(
@@ -1545,19 +1550,19 @@ internal fun PlayerMenu(
                         },
                     ) { choose(now.copy(view = view)) }
                 }
-                HorizontalDivider()
+                MenuGap()
                 Entry(s.playerStereoSwap, checked = now.swapEyes, detail = s.playerStereoSwapDetail) { choose(now.copy(swapEyes = !now.swapEyes)) }
             }
             // In the panel a pick keeps it open, as 3D's do: the picture behind is the answer.
             MenuPage.Shape -> VideoScale.entries.forEach { shape ->
-                if (shape == VideoScale.Ratio16x9) HorizontalDivider()
+                if (shape == VideoScale.Ratio16x9) MenuGap()
                 Entry(shape.label, checked = shape == status.scale, icon = shapeIcon(shape)) {
                     if (panel) onAction(MenuAction.Shape(shape)) else pick(MenuAction.Shape(shape))
                 }
             }
             MenuPage.Bookmarks -> {
                 Entry(s.playerAddBookmark, trailing = "B") { pick(MenuAction.AddBookmark) }
-                HorizontalDivider()
+                MenuGap()
                 val list = bookmarks.orEmpty()
                 if (list.isEmpty()) {
                     Text(
@@ -1610,13 +1615,13 @@ internal fun PlayerMenu(
             )
             com.tmplayer.ui.components.CloseButton(onClose)
         }
-        HorizontalDivider()
+        MenuGap()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) { body() }
     } else {
         TmDropdownMenu(expanded = true, onDismissRequest = onClose, modifier = Modifier.widthIn(min = 240.dp, max = 420.dp)) {
             if (parent != null) {
                 Entry(s.commonBack) { page(parent) }
-                HorizontalDivider()
+                MenuGap()
             }
             body()
         }
@@ -2496,7 +2501,7 @@ private fun PlayPauseButton(status: PlaybackStatus, onTogglePlay: () -> Unit, si
 /** A group's title over its rows in the menu, under a line. */
 @Composable
 private fun Group(text: String) {
-    HorizontalDivider()
+    MenuGap()
     StereoHeading(text)
 }
 

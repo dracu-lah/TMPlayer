@@ -135,13 +135,13 @@ fun rememberMetaExtrasState(info: MetaInfo?, infoSettled: Boolean): MetaState<Me
     val settings by online.settings.collectAsState()
     if (!settings.enabled) return MetaState(null, true)
     val language by Translator.active.collectAsState()
-    val known = remember(info.provider, info.kind, info.id, language.tag) { online.peekExtras(info) }
+    val known = remember(info.provider, info.kind, info.id, language.tag, settings.spanishTitles) { online.peekExtras(info) }
     val done = known?.scoresAsked == true
     // An anime AniList lists no seasons for: its run, counted straight through, comes from the
     // episode guide (T11) and is laid in the extras so every page lists it as it lists a TMDB show's.
     val anime = info.provider == MetaProvider.AniList && info.kind == MetaKind.Show
     val peeked = known?.let { if (anime) online.peekAnimeExtras(info, it) else it }
-    val extras by produceState(MetaState(peeked, done && (!anime || online.peekAnimeGuide(info) != null)), info.provider, info.kind, info.id, language.tag) {
+    val extras by produceState(MetaState(peeked, done && (!anime || online.peekAnimeGuide(info) != null)), info.provider, info.kind, info.id, language.tag, settings.spanishTitles) {
         value = MetaState(peeked, done && (!anime || online.peekAnimeGuide(info) != null))
         // An answer kept from before the scores were asked for is shown at once, then refreshed with them.
         // An unavailable answer counts as settled for layout while waiting for the next network epoch.

@@ -200,4 +200,5 @@ data class AppearanceSnapshot(
     val effects: String? = null,
     val reduceMotion: Boolean? = null,
     val lighterPictures: Boolean? = null,
+    val reduceBlur: String? = null,
 )

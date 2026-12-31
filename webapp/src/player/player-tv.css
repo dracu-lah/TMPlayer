@@ -114,8 +114,9 @@
 .pc[data-variant="tv"] .pc-panel-head { min-height: calc(var(--u) * 64); }
 .pc[data-variant="tv"] .pc-panel-head h2 { font-size: calc(var(--u) * 22); line-height: calc(var(--u) * 30); }
 .pc[data-variant="tv"] .pc-panel-back:focus { background: #fff; color: var(--on-focus); }
-.pc[data-variant="tv"] .pc-menu { min-width: calc(var(--u) * 280); max-width: calc(var(--u) * 460); padding: calc(var(--u) * 8) 0; border-radius: calc(var(--u) * 8); }
+.pc[data-variant="tv"] .pc-menu { min-width: calc(var(--u) * 280); max-width: calc(var(--u) * 460); padding: calc(var(--u) * 4) 0; border-radius: calc(var(--u) * 16); }
 .pc[data-variant="tv"] .pc-entry { min-height: calc(var(--u) * 52); padding: 0 calc(var(--u) * 16); gap: calc(var(--u) * 14); font-size: calc(var(--u) * 17); line-height: calc(var(--u) * 24); }
+.pc[data-variant="tv"] .pc-menu .pc-entry { width: calc(100% - var(--u) * 8); margin: 0 calc(var(--u) * 4); padding: 0 calc(var(--u) * 12); border-radius: calc(var(--u) * 12); }
 .pc[data-variant="tv"] .pc-entry-lead { width: calc(var(--u) * 22); height: calc(var(--u) * 22); }
 .pc[data-variant="tv"] .pc-entry-lead svg { width: calc(var(--u) * 22); height: calc(var(--u) * 22); }
 .pc[data-variant="tv"] .pc-entry-trail { font-size: calc(var(--u) * 15); }

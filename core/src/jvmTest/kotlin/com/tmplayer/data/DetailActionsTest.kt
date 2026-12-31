@@ -282,4 +282,23 @@ class DetailActionsTest {
         assertTrue(menu.main.containsAll(listOf(DetailAction.ResumeDownload, DetailAction.CancelDownload)))
         assertTrue(DetailActions.beforePageRemove(DetailAction.ResumeDownload))
     }
+
+    @Test
+    fun `a held menu reads in three groups and never steps back`() {
+        fun group(vararg actions: DetailAction, want: Int) =
+            actions.forEach { assertEquals("$it", want, DetailActions.heldGroup(it)) }
+        group(DetailAction.Resume, DetailAction.Play, DetailAction.SelectVideos, want = 0)
+        group(
+            DetailAction.MarkWatched, DetailAction.MarkUnwatched, DetailAction.AddWatchLater, DetailAction.RemoveWatchLater,
+            DetailAction.AddToList, DetailAction.Download, DetailAction.DownloadNotAllowed, DetailAction.SaveToDownloads,
+            DetailAction.InDownloads, DetailAction.RemoveDownload, DetailAction.ResumeDownload, DetailAction.CancelDownload,
+            want = 1,
+        )
+        group(DetailAction.RemoveFromHistory, DetailAction.StartOver, DetailAction.Share, DetailAction.Report, want = 2)
+        for (own in listOf(0, 8)) {
+            val menu = DetailActions.heldMenu(DetailAction.entries, own)
+            val groups = (menu.main + menu.more).map(DetailActions::heldGroup)
+            assertEquals(groups.sorted(), groups)
+        }
+    }
 }

@@ -65,6 +65,7 @@
          bar already shows it, so it is gone unless PlayerControls turns it on. -->
     <TextView
         android:id="@+id/controls_clock"
+        android:fontFeatureSettings="tnum"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|start"
@@ -480,6 +481,7 @@
 
             <TextView
                 android:id="@+id/times_position"
+                android:fontFeatureSettings="tnum"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
@@ -489,6 +491,7 @@
 
             <TextView
                 android:id="@+id/times_duration"
+                android:fontFeatureSettings="tnum"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="?android:attr/selectableItemBackground"
@@ -903,6 +906,7 @@
                  a white pill with the text turned dark (bg_tv_focus_pill), like the buttons. -->
             <TextView
                 android:id="@+id/controls_time"
+                android:fontFeatureSettings="tnum"
                 android:textDirection="ltr"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

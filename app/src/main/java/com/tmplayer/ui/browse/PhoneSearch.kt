@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.floatingBarFill
+import com.tmplayer.ui.components.floatingLift
 import com.tmplayer.ui.components.movesList
 import androidx.compose.foundation.layout.asPaddingValues
 import com.tmplayer.ui.components.TmButtonGlyph
@@ -80,7 +82,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -114,9 +115,7 @@ import com.tmplayer.ui.components.TmSwitch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
-import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.Tone
-import com.tmplayer.ui.theme.floatingBorder
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -583,10 +582,9 @@ private fun SearchField(
         modifier
             .onFocusChanged { focused = it.hasFocus }
             .height(BAR_HEIGHT)
-            .shadow(BAR_SHADOW, CircleShape)
+            .floatingLift(CircleShape)
             .clip(CircleShape)
-            .background(FloatingTone.menu)
-            .border(floatingBorder(), CircleShape)
+            .background(floatingBarFill())
             .border(1.5.dp, edge, CircleShape)
             // Clear and the microphone draw a 40 dp circle in a 48 dp target: 8 dp here puts it
             // 12 dp from the round end, as from the top and bottom of the 64 dp pill.

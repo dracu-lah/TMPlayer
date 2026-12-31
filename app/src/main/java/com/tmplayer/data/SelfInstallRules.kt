@@ -103,6 +103,7 @@ object SessionSteps {
         Installed,
         Confirm,
         Cancelled,
+        Blocked,
         SilentRefused,
         Conflict,
         Storage,
@@ -120,6 +121,7 @@ object SessionSteps {
     enum class Ending {
         Installed,
         Cancelled,
+        Blocked,
         NeedsViewer,
         Conflict,
         Storage,
@@ -135,12 +137,26 @@ object SessionSteps {
     ): Step = when (status) {
         PackageInstaller.STATUS_SUCCESS -> Step.Installed
         PackageInstaller.STATUS_PENDING_USER_ACTION -> Step.Confirm
+        PackageInstaller.STATUS_FAILURE_BLOCKED -> Step.Blocked
         PackageInstaller.STATUS_FAILURE_ABORTED ->
-            if (silent && !shown) Step.SilentRefused else Step.Cancelled
+            // Android reports its verifier's refusal as ABORTED too: only the message tells it from a "no".
+            if (isDeviceBlockMessage(message)) Step.Blocked
+            else if (silent && !shown) Step.SilentRefused else Step.Cancelled
         PackageInstaller.STATUS_FAILURE_CONFLICT -> Step.Conflict
         PackageInstaller.STATUS_FAILURE_STORAGE -> Step.Storage
-        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> Step.Incompatible
-        else -> if (isDeadSessionMessage(message)) Step.Dead else Step.Failed
+        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
+            // A device policy that forbids installs arrives as INCOMPATIBLE.
+            if (isDeviceBlockMessage(message)) Step.Blocked else Step.Incompatible
+        else -> when {
+            isDeviceBlockMessage(message) -> Step.Blocked
+            isDeadSessionMessage(message) -> Step.Dead
+            else -> Step.Failed
+        }
+    }
+
+    private fun isDeviceBlockMessage(message: String?): Boolean {
+        val text = message?.uppercase() ?: return false
+        return "INSTALL_FAILED_VERIFICATION_FAILURE" in text || "INSTALL_FAILED_USER_RESTRICTED" in text
     }
 
     private fun isDeadSessionMessage(message: String?): Boolean {
@@ -156,7 +172,7 @@ object SessionSteps {
     fun next(step: Step, foreground: Boolean, sdk: Int): Next = when (step) {
         Step.SilentRefused -> if (foreground) Next.AskInstead else Next.Finish
         Step.Dead -> if (foreground) Next.SystemInstaller else Next.Finish
-        Step.Failed, Step.Storage, Step.Incompatible ->
+        Step.Failed, Step.Blocked, Step.Storage, Step.Incompatible ->
             if (sdk < SilentUpdateRule.ANDROID_12 && foreground) Next.SystemInstaller else Next.Finish
         else -> Next.Finish
     }
@@ -166,6 +182,7 @@ object SessionSteps {
     fun result(step: Step): Ending = when (step) {
         Step.Installed -> Ending.Installed
         Step.Cancelled -> Ending.Cancelled
+        Step.Blocked -> Ending.Blocked
         Step.SilentRefused, Step.Confirm -> Ending.NeedsViewer
         Step.Conflict -> Ending.Conflict
         Step.Storage -> Ending.Storage

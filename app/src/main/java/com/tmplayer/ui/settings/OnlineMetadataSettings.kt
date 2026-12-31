@@ -22,11 +22,17 @@ import com.tmplayer.i18n.Translator
 import com.tmplayer.online.MetaWords
 import com.tmplayer.online.OmdbState
 import com.tmplayer.online.OnlineMetadata
+import com.tmplayer.online.SpanishTitles
 import com.tmplayer.online.TmdbState
 import com.tmplayer.ui.auth.PaneField
+import com.tmplayer.ui.components.ChoiceLine
+import com.tmplayer.ui.components.ChoiceList
+import com.tmplayer.ui.components.ChoiceSheet
+import com.tmplayer.ui.components.FocusOnOpen
 import com.tmplayer.ui.components.TvConfirm
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.i18n.spanishTitlesName
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
@@ -41,6 +47,8 @@ import kotlinx.coroutines.withContext
  */
 internal fun LazyListScope.onlineMetadataSection(
     toggleModifier: Modifier = Modifier,
+    /** Whether the app is in Spanish, which alone offers the choice of Spanish. */
+    spanish: Boolean = false,
     /** The row that opens Own keys and services, where the two keys are ([onlineMetadataKeys]). */
     ownKeys: @Composable () -> Unit = {},
 ) {
@@ -49,6 +57,7 @@ internal fun LazyListScope.onlineMetadataSection(
     // Keyed, so a row above that removes itself (Library's Clear history, WP-06) does not dispose
     // these with their positions and drop the remote it has just handed to the posters switch.
     switchItem(key = "metadata_toggle") { MetadataToggleRow(toggleModifier) }
+    if (spanish) item(key = "metadata_spanish_titles") { SpanishTitlesRow() }
     switchItem(key = "metadata_trailers") { TrailersInAppToggleRow() }
     switchItem(key = "metadata_skip_times") { SkipTimesToggleRow() }
     switchItem(key = "metadata_search_only_mine") { SearchOnlyMineToggleRow() }
@@ -78,6 +87,39 @@ private fun MetadataToggleRow(modifier: Modifier) {
         checked = settings.enabled,
         onToggle = { online.setEnabled(!settings.enabled) },
     )
+}
+
+/** Latin American or Spanish titles and posters ([SpanishTitles]); the row opens the three choices. */
+@Composable
+private fun SpanishTitlesRow() {
+    val s = LocalStrings.current
+    val online = OnlineMetadata.current ?: return
+    val settings by online.settings.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    ActionRow(
+        title = s.metadataSpanishTitles,
+        subtitle = s.spanishTitlesName(settings.spanishTitles),
+        icon = TmIcons.Language,
+        onClick = { open = true },
+    )
+    if (!open) return
+    val landing = remember { FocusRequester() }
+    ChoiceSheet(title = s.metadataSpanishTitles, onDismiss = { open = false }, onClose = { open = false }) {
+        ChoiceList {
+            SpanishTitles.entries.forEach { choice ->
+                val selected = choice == settings.spanishTitles
+                ChoiceLine(
+                    title = s.spanishTitlesName(choice),
+                    selected = selected,
+                    modifier = if (selected) Modifier.focusRequester(landing) else Modifier,
+                ) {
+                    online.setSpanishTitles(choice)
+                    open = false
+                }
+            }
+        }
+        FocusOnOpen(landing)
+    }
 }
 
 /**

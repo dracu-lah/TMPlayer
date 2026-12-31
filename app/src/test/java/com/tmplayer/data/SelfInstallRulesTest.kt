@@ -126,10 +126,24 @@ class SelfInstallRulesTest {
         assertEquals(SessionSteps.Step.Storage, step(PackageInstaller.STATUS_FAILURE_STORAGE))
         assertEquals(SessionSteps.Step.Incompatible, step(PackageInstaller.STATUS_FAILURE_INCOMPATIBLE))
         assertEquals(SessionSteps.Step.Failed, step(PackageInstaller.STATUS_FAILURE))
-        assertEquals(SessionSteps.Step.Failed, step(PackageInstaller.STATUS_FAILURE_BLOCKED))
+        assertEquals(SessionSteps.Step.Blocked, step(PackageInstaller.STATUS_FAILURE_BLOCKED))
         assertEquals(SessionSteps.Step.Failed, step(PackageInstaller.STATUS_FAILURE_INVALID, message = "INSTALL_PARSE_FAILED"))
         assertEquals(SessionSteps.Step.Dead, step(PackageInstaller.STATUS_FAILURE, message = "Session dead"))
         assertEquals(SessionSteps.Step.Dead, step(PackageInstaller.STATUS_FAILURE, message = "Session was abandoned"))
+    }
+
+    @Test
+    fun `a refusal by the device is read from the message, a cancel is not one`() {
+        val verifier = "INSTALL_FAILED_VERIFICATION_FAILURE: Install not allowed"
+        val policy = "INSTALL_FAILED_USER_RESTRICTED: Install canceled by user"
+        for (silent in listOf(true, false)) {
+            assertEquals(SessionSteps.Step.Blocked, step(PackageInstaller.STATUS_FAILURE_ABORTED, silent, shown = false, message = verifier))
+        }
+        assertEquals(SessionSteps.Step.Blocked, step(PackageInstaller.STATUS_FAILURE_INCOMPATIBLE, message = policy))
+        assertEquals(
+            SessionSteps.Step.Cancelled,
+            step(PackageInstaller.STATUS_FAILURE_ABORTED, silent = false, shown = true, message = "INSTALL_FAILED_ABORTED: User rejected permissions"),
+        )
     }
 
     @Test
@@ -173,7 +187,7 @@ class SelfInstallRulesTest {
         for (step in SessionSteps.Step.entries) {
             val handsOver = step in setOf(
                 SessionSteps.Step.Failed, SessionSteps.Step.Dead,
-                SessionSteps.Step.Storage, SessionSteps.Step.Incompatible,
+                SessionSteps.Step.Storage, SessionSteps.Step.Incompatible, SessionSteps.Step.Blocked,
             )
             val next = SessionSteps.next(step, foreground = true, sdk = 28)
             if (step != SessionSteps.Step.SilentRefused) {

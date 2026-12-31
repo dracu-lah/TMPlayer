@@ -189,25 +189,8 @@ object SettingsMap {
 
     val rows: List<SettingsRow> = buildList {
         val g = SettingsGroup.Playback
+        // What plays next, opening a video, the player's controls, then the engine and Advanced: the page's order.
         row("autoplay", g, "settings.autoplay", PTD, onOff("settings.autoplay"))
-        row("videos_open", g, "settings.videos_open", P, listOf("settings.videos_open_sideways", "settings.videos_open_follow", "settings.videos_open_upright"), SettingsNeed.Rotation)
-        row("default_player", g, "settings.default_player", PTD, listOf("settings.default_player_ask"))
-        row("player_engine", g, "settings.engine", PT, listOf("settings.engine_automatic_detail", "settings.engine_vlc_detail"), SettingsNeed.Vlc)
-        row("engine_switch", g, "settings.engine_switch", PT, onOff("settings.engine_switch"), SettingsNeed.Vlc)
-        row("decoder", g, "settings.decoder", PT)
-        row("detail_first", g, "settings.detail_first", PTD, onOff("settings.detail_first") + onOff("settings.detail_first_click"))
-        row("background_audio", g, "settings.background_audio", P, onOff("settings.background_audio"))
-        row("picture_in_picture", g, "settings.picture_in_picture_leave", P, onOff("settings.picture_in_picture_leave"), SettingsNeed.PictureInPicture)
-        // Preview pictures (TP1): real frames over the seek bar. Hidden on Android while
-        // Trickplay.ANDROID_PICTURES_SHOWN is false; desktop keeps its switch.
-        val previewForms = if (Trickplay.ANDROID_PICTURES_SHOWN) PTD else D
-        row("preview_pictures", g, "settings.trickplay", previewForms, listOf("settings.trickplay_on", "settings.trickplay_off", "settings.trickplay_low_memory"))
-        row("controls_timeout", g, "settings.controls_timeout", PTD, listOf("settings.controls_timeout_detail"), desktopTitle = "settings.hide_controls")
-        row("resume_rewind", g, "settings.resume_rewind", PTD, listOf("settings.resume_rewind_detail"))
-        // A held Left or Right scans a position and seeks once when let go (WP-79); a television's, off by default.
-        row("scan_then_jump", g, "settings.scan_then_jump", T, listOf("settings.scan_then_jump_detail"))
-        // A television's player row only; the phone's buttons beside play are another control.
-        row("tv_episode_buttons", g, "settings.tv_episode_buttons", T, listOf("settings.tv_episode_buttons_detail"))
         // One row for Recap, Intro, Credits and Preview, each Ask me, Skip by itself or Off (was four lines under
         // Skip intro buttons in Home and library; the switch and its privacy line stay in Online metadata, and
         // the row is there in the builds that have it).
@@ -216,8 +199,42 @@ object SettingsMap {
             listOf("settings.skip_buttons_summary", "settings.skip_recap", "settings.skip_intro", "settings.skip_credits", "settings.skip_preview", "settings.skip_mode_note"),
             SettingsNeed.OnlineMetadata,
         )
+        row("resume_rewind", g, "settings.resume_rewind", PTD, listOf("settings.resume_rewind_detail"))
+        row("detail_first", g, "settings.detail_first", PTD, onOff("settings.detail_first") + onOff("settings.detail_first_click"))
+        row("videos_open", g, "settings.videos_open", P, listOf("settings.videos_open_sideways", "settings.videos_open_follow", "settings.videos_open_upright"), SettingsNeed.Rotation)
+        row("default_player", g, "settings.default_player", PTD, listOf("settings.default_player_ask"))
         // For a TV that discovery never finds: opens the same address dialog as the Cast picker's last line. A television has no casting.
         row("add_tv", g, "cast.add_entry", PD, listOf("settings.add_tv_detail"))
+        row("controls_timeout", g, "settings.controls_timeout", PTD, listOf("settings.controls_timeout_detail"), desktopTitle = "settings.hide_controls")
+        // Preview pictures (TP1): real frames over the seek bar. Hidden on Android while
+        // Trickplay.ANDROID_PICTURES_SHOWN is false; desktop keeps its switch.
+        val previewForms = if (Trickplay.ANDROID_PICTURES_SHOWN) PTD else D
+        row("preview_pictures", g, "settings.trickplay", previewForms, listOf("settings.trickplay_on", "settings.trickplay_off", "settings.trickplay_low_memory"))
+        // A held Left or Right scans a position and seeks once when let go (WP-79); a television's, off by default.
+        row("scan_then_jump", g, "settings.scan_then_jump", T, listOf("settings.scan_then_jump_detail"))
+        // A television's player row only; the phone's buttons beside play are another control.
+        row("tv_episode_buttons", g, "settings.tv_episode_buttons", T, listOf("settings.tv_episode_buttons_detail"))
+        row("background_audio", g, "settings.background_audio", P, onOff("settings.background_audio"))
+        row("picture_in_picture", g, "settings.picture_in_picture_leave", P, onOff("settings.picture_in_picture_leave"), SettingsNeed.PictureInPicture)
+        // Touch only (a remote has a button for each), then the mouse where the phone has these: the player's
+        // own controls, after the rows about what plays. The decoder choice on a desktop comes last, under Advanced.
+        // One row for the player's touch gestures, opened in place: eight rows few people change (M13).
+        row("gestures", g, "settings.page_gestures", P, listOf("settings.page_gestures_summary"))
+        row("haptics", g, "settings.haptics", P, listOf("settings.haptics_detail"), SettingsNeed.Gestures)
+        row("tap_plays", g, "settings.tap_plays", P, onOff("settings.tap_plays"), SettingsNeed.Gestures)
+        row("double_tap", g, "settings.double_tap", P, listOf("settings.double_tap_detail"), SettingsNeed.Gestures)
+        row("hold_speed", g, "settings.hold_speed", P, listOf("settings.hold_speed_detail"), SettingsNeed.Gestures)
+        row("seek_gesture", g, "settings.seek_gesture", P, listOf("settings.seek_gesture_detail"), SettingsNeed.Gestures)
+        row("brightness_gesture", g, "settings.brightness_gesture", P, listOf("settings.brightness_gesture_detail"), SettingsNeed.Gestures)
+        row("remember_brightness", g, "settings.remember_brightness", P, listOf("settings.remember_brightness_detail"), SettingsNeed.Gestures)
+        row("volume_gesture", g, "settings.volume_gesture", P, listOf("settings.volume_gesture_detail"), SettingsNeed.Gestures)
+        row("mouse_hold_speed", g, "settings.hold_speed", D, listOf("settings.hold_speed_detail_desktop"))
+        row("wheel_seeks", g, "settings.wheel_seeks", D, onOff("settings.wheel_seeks"))
+        // Esc outside full screen leaves the video, or does nothing (WP-47): a stray Esc cannot close one.
+        row("esc_leaves_video", g, "settings.esc_leaves_video", D, onOff("settings.esc_leaves_video"))
+        row("player_engine", g, "settings.engine", PT, listOf("settings.engine_automatic_detail", "settings.engine_vlc_detail"), SettingsNeed.Vlc)
+        row("decoder", g, "settings.decoder", PT)
+        row("engine_switch", g, "settings.engine_switch", PT, onOff("settings.engine_switch"), SettingsNeed.Vlc)
         row("advanced", g, "settings.advanced", PT, listOf("settings.advanced_detail"))
         row("play_chat_order", g, "settings.play_chat_order", PTD, onOff("settings.play_chat_order"), SettingsNeed.Advanced)
         row("play_all_skip_watched", g, "settings.play_all_skip_watched", PTD, onOff("settings.play_all_skip_watched"), SettingsNeed.Advanced)
@@ -231,28 +248,8 @@ object SettingsMap {
         // in Playback's Advanced group, as the desktop does.
         row("picture_tone", g, "settings.picture_tone", PT, listOf("settings.picture_tone_detail"), SettingsNeed.Advanced)
         row("picture_range", g, "settings.picture_range", PT, listOf("settings.picture_range_detail"), SettingsNeed.Advanced)
-
-        // Touch only (a remote has a button for each), then the mouse where the phone has these: the player's
-        // own controls, after the rows about what plays. The decoder choice on a desktop comes last, under Advanced.
-        val m = g
-        // One row for the player's touch gestures, opened in place: eight rows few people change (M13).
-        row("gestures", m, "settings.page_gestures", P, listOf("settings.page_gestures_summary"))
-        row("haptics", m, "settings.haptics", P, listOf("settings.haptics_detail"), SettingsNeed.Gestures)
-        row("tap_plays", m, "settings.tap_plays", P, onOff("settings.tap_plays"), SettingsNeed.Gestures)
-        row("double_tap", m, "settings.double_tap", P, listOf("settings.double_tap_detail"), SettingsNeed.Gestures)
-        row("hold_speed", m, "settings.hold_speed", P, listOf("settings.hold_speed_detail"), SettingsNeed.Gestures)
-        row("seek_gesture", m, "settings.seek_gesture", P, listOf("settings.seek_gesture_detail"), SettingsNeed.Gestures)
-        row("brightness_gesture", m, "settings.brightness_gesture", P, listOf("settings.brightness_gesture_detail"), SettingsNeed.Gestures)
-        row("remember_brightness", m, "settings.remember_brightness", P, listOf("settings.remember_brightness_detail"), SettingsNeed.Gestures)
-        row("volume_gesture", m, "settings.volume_gesture", P, listOf("settings.volume_gesture_detail"), SettingsNeed.Gestures)
-
-        val mouse = g
-        row("picture_tone_desktop", mouse, "settings.picture_tone", D, listOf("settings.picture_tone_detail"), SettingsNeed.Advanced)
-        row("picture_range_desktop", mouse, "settings.picture_range", D, listOf("settings.picture_range_detail"), SettingsNeed.Advanced)
-        row("mouse_hold_speed", mouse, "settings.hold_speed", D, listOf("settings.hold_speed_detail_desktop"))
-        row("wheel_seeks", mouse, "settings.wheel_seeks", D, onOff("settings.wheel_seeks"))
-        // Esc outside full screen leaves the video, or does nothing (WP-47): a stray Esc cannot close one.
-        row("esc_leaves_video", mouse, "settings.esc_leaves_video", D, onOff("settings.esc_leaves_video"))
+        row("picture_tone_desktop", g, "settings.picture_tone", D, listOf("settings.picture_tone_detail"), SettingsNeed.Advanced)
+        row("picture_range_desktop", g, "settings.picture_range", D, listOf("settings.picture_range_detail"), SettingsNeed.Advanced)
         // The computer's default engine (Automatic or mpv) with the recommended line; the phone's row is player_engine.
         row("desktop_engine", g, "settings.engine", D, listOf("settings.engine_automatic_detail", "settings.engine_recommended_line"))
         row("software_decoding", g, "settings.software_decoding", D, listOf("settings.software_decoding_detail"))
@@ -283,16 +280,16 @@ object SettingsMap {
         val st = SettingsGroup.Storage
         row("free_up_space", st, "downloads.free_up_space", PTD, keywords = true)
         row("download_location", st, "storage.location", PTD)
-        row("cache_limit", st, "storage.cache_limit", D)
-        // Desktop only for now: the fact row under "Keeps itself tidy" (the phone and TV pages draw theirs with UR-07).
-        row("tidy_pictures", st, "storage.tidy_pictures", D)
         row("download_first", st, "settings.download_first", PTD, onOff("settings.download_first"))
-        row("remove_after_watching", st, "downloads.remove_after_watching", PTD, listOf("downloads.remove_after_watching_body"), keywords = true)
-        row("low_storage", st, "settings.stream_title", PTD, listOf("settings.stream_keep_detail", "settings.stream_save_detail"), keywords = true)
         // The twin switches Wi-Fi only and Save mobile data became one question (R2); the low space alert and
         // pausing downloads while playing are always on, so neither has a row.
         row("mobile_data", st, "settings.mobile_data_title", P, listOf("settings.mobile_data_ask_detail", "settings.mobile_data_never_detail", "settings.mobile_data_allow_detail"), keywords = true)
+        row("low_storage", st, "settings.stream_title", PTD, listOf("settings.stream_keep_detail", "settings.stream_save_detail"), keywords = true)
         row("scan_folder", st, "storage.scan", D)
+        // Desktop only for now: the fact row under "Keeps itself tidy" (the phone and TV pages draw theirs with UR-07).
+        row("tidy_pictures", st, "storage.tidy_pictures", D)
+        row("cache_limit", st, "storage.cache_limit", D)
+        row("remove_after_watching", st, "downloads.remove_after_watching", PTD, listOf("downloads.remove_after_watching_body"), keywords = true)
         // To a file the viewer keeps, and back (WP-08: was in About; it is the whole account's data, and
         // the one place people look for "where do my downloads and my settings go").
         row("back_up", st, "backup.back_up", PTD, listOf("backup.back_up_detail"))
@@ -314,23 +311,25 @@ object SettingsMap {
         row("appearance_preview", a, "settings.appearance_preview", D)
         row("theme", a, "settings.theme", PTD)
         row("pure_black", a, "settings.pure_black", PTD, listOf("theme.black_detail"))
+        row("wallpaper_colours", a, "settings.wallpaper_colours", P, onOff("settings.wallpaper_colours"), SettingsNeed.Android12)
         row("accent", a, "settings.accent", PTD, listOf("settings.accent_detail"))
-        row("typeface", a, "settings.typeface", PTD, listOf("settings.typeface_detail"), keywords = true)
         row("high_contrast", a, "settings.high_contrast", PTD, listOf("settings.high_contrast_detail"))
-        row("layout", a, "interface.layout", PTD, desktopTitle = "settings.layout")
+        row("high_contrast_focus", a, "settings.high_contrast_focus", T, listOf("settings.high_contrast_focus_detail"))
+        row("typeface", a, "settings.typeface", PTD, listOf("settings.typeface_detail"), keywords = true)
         row("interface_size", a, "interface.size", PTD, listOf("interface.size_detail"), keywords = true)
         // How large posters are on a television (user, 2026-12-06): Home, a chat's grid and a video's page.
         row("cover_size", a, "interface.cover_size", T, listOf("interface.cover_size_detail"))
+        row("layout", a, "interface.layout", PTD, desktopTitle = "settings.layout")
         // What the app costs to draw on this device ([FastMode]).
         row("fast_mode", a, "settings.fast_mode", PTD, listOf("settings.fast_mode_detail", "settings.fast_mode_on_device", "settings.fast_mode_on_slow", "settings.fast_mode_on_renderer", "settings.fast_mode_off_now"), keywords = true)
+        // Glass and blurred backdrops ([ReduceBlur]), never the blur over an 18+ picture.
+        row("reduce_blur", a, "settings.reduce_blur", PTD, listOf("settings.reduce_blur_detail", "settings.reduce_blur_on_device", "settings.reduce_blur_on_effects", "settings.reduce_blur_on_fast", "settings.reduce_blur_off_now"), keywords = true)
         // How much moves and is drawn ([Effects]): one switch for motion, effects and glass.
         row("effects", a, "settings.effects", PTD, listOf("settings.effects_full_detail", "settings.effects_subtle_detail", "settings.effects_off_detail"), keywords = true)
-        row("high_contrast_focus", a, "settings.high_contrast_focus", T, listOf("settings.high_contrast_focus_detail"))
         row("start_fullscreen", a, "settings.start_fullscreen", D, onOff("settings.start_fullscreen"))
         row("compact_nav", a, "settings.compact_nav", D)
         row("system_title_bar", a, "settings.system_title_bar", D, need = SettingsNeed.State)
         row("appearance_defaults", a, "settings.appearance_defaults", PTD, listOf("settings.appearance_defaults_detail"))
-        row("wallpaper_colours", a, "settings.wallpaper_colours", P, onOff("settings.wallpaper_colours"), SettingsNeed.Android12)
 
         // Account (WP-08): who is signed in, where, and how to leave. It was the end of Privacy and
         // lock, which keeps the lock, the privacy page and crash reports.
@@ -354,13 +353,13 @@ object SettingsMap {
         // lock asking when the app opens, and the sensor enrolled (else the row says what is missing).
         row("biometric_unlock", lock, "settings.biometric_unlock", P, listOf("lock.biometric_row_detail", "lock.biometric_none"), SettingsNeed.State)
         row("kids_lock", lock, "lock.kids", PTD)
+        row("allowed_chats", lock, "lock.allowed_chats", PTD)
         // Shown, asks for the PIN or hidden ([ChatsTab]). Its need goes once the apps draw the row:
         // until then the search must not offer a row that is not there.
         row("chats_tab", lock, "lock.chats_tab", PTD, listOf("lock.chats_tab_shown", "lock.chats_tab_pin", "lock.chats_tab_hidden", "lock.chats_tab_shown_detail", "lock.chats_tab_pin_detail", "lock.chats_tab_hidden_detail"))
+        row("remove_pin", lock, "lock.remove_pin", PTD, listOf("lock.remove_pin_detail"), SettingsNeed.State)
         // 18+ pictures (LG6): off on every build, per profile; the blur and the reveal are LG7's.
         row("show_sensitive", lock, "settings.show_sensitive", PTD, listOf("settings.show_sensitive_detail"))
-        row("allowed_chats", lock, "lock.allowed_chats", PTD)
-        row("remove_pin", lock, "lock.remove_pin", PTD, listOf("lock.remove_pin_detail"), SettingsNeed.State)
         row("privacy_page", lock, "about.privacy", PTD, listOf("settings.privacy_detail"), desktopTitle = "settings.privacy")
         row("crash_reports", lock, "settings.crash_reports", PTD, onOff("settings.crash_reports"), SettingsNeed.CrashReports)
 

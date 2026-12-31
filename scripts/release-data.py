@@ -54,7 +54,7 @@ OUT = ROOT / "site" / "src" / "data" / "releases.json"
 # The app files a person installs, the iPhone and iPad IPA included, never the source archives or
 # the IPA's debug symbols (TMPlayer-ios-<ver>-dSYMs.zip). The same files as APP_FILE in
 # site/src/lib/stats.ts and workers/download-mirror/src/index.ts.
-APP_FILE = re.compile(r"^tmplayer(?!.*-(?:source|dsyms)\.)(?:[-_.].*)?\.(apk|msi|dmg|ipa|appimage|deb|rpm|flatpak|zip|tar\.xz|tar\.gz)$", re.I)
+APP_FILE = re.compile(r"^tmplayer(?!.*-(?:source|dsyms)\.)(?:[-_.].*)?\.(apk|apkabi|msi|dmg|ipa|appimage|deb|rpm|flatpak|zip|tar\.xz|tar\.gz)$", re.I)
 
 # Lines git adds to a message that are not part of what the release says.
 TRAILER = re.compile(r"^(Co-Authored-By|Claude-Session|Signed-off-by|Change-Id):", re.I)

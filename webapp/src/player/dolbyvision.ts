@@ -43,7 +43,8 @@ function record(r: Uint8Array, box: 'dvcC' | 'dvvC'): DolbyVision | null {
     const two = (n: number) => String(n).padStart(2, '0')
     const raw = new Uint8Array(RECORD_BYTES)
     raw.set(r.subarray(0, RECORD_BYTES))
-    return { codec: `dvh1.${two(profile)}.${two(level)}`, profile, level, compatibility: r[4] >> 4, enhancement: !!((r[3] >> 1) & 1), raw, box, entry: null, at: null }
+    // Profile 10 is Dolby Vision over AV1.
+    return { codec: `${profile === 10 ? 'dav1' : 'dvh1'}.${two(profile)}.${two(level)}`, profile, level, compatibility: r[4] >> 4, enhancement: !!((r[3] >> 1) & 1), raw, box, entry: null, at: null }
 }
 
 /** No base picture of its own: a decoder that skips Dolby's data shows purple and green. */
@@ -111,7 +112,7 @@ async function mp4(file: MediaFile): Promise<DolbyVision | null> {
     return null
 }
 
-/** The answer of an `stsd` body's first HEVC or Dolby Vision entry (`at` within the body); undefined when it has neither. */
+/** The answer of an `stsd` body's first HEVC, AV1 or Dolby Vision entry (`at` within the body); undefined when it has neither. */
 function sampleEntry(b: Uint8Array): DolbyVision | null | undefined {
     // Version, flags and the entry count, then the entries.
     let pos = 8
@@ -119,8 +120,8 @@ function sampleEntry(b: Uint8Array): DolbyVision | null | undefined {
         const size = u32(b, pos)
         if (size < 8 || pos + size > b.length) return undefined
         const type = fourcc(b, pos + 4)
-        const own = type === 'dvh1' || type === 'dvhe'
-        if (own || type === 'hvc1' || type === 'hev1') {
+        const own = type === 'dvh1' || type === 'dvhe' || type === 'dav1'
+        if (own || type === 'hvc1' || type === 'hev1' || type === 'av01') {
             const end = pos + size
             const named = (dv: DolbyVision | null) => dv && { ...dv, entry: type, at: pos + 4 }
             let child = pos + 8 + VIDEO_ENTRY
@@ -131,7 +132,7 @@ function sampleEntry(b: Uint8Array): DolbyVision | null | undefined {
                 if (name === 'dvcC' || name === 'dvvC') return named(record(b.subarray(child + 8, child + length), name))
                 child += length
             }
-            return own ? named(UNKNOWN) : null
+            return own ? named(type === 'dav1' ? { ...UNKNOWN, codec: 'dav1.10.06', profile: 10 } : UNKNOWN) : null
         }
         pos += size
     }
@@ -208,7 +209,7 @@ async function tracks(file: MediaFile, e: El): Promise<DolbyVision | null> {
         if (entry.id !== TRACK_ENTRY) continue
         const fields = children(b, entry.data, entry.end)
         const codec = fields.find((f) => f.id === CODEC_ID)
-        if (!codec || !new TextDecoder().decode(b.subarray(codec.data, Math.min(codec.end, codec.data + 32))).startsWith('V_MPEGH/ISO/HEVC')) continue
+        if (!codec || !/^V_(MPEGH\/ISO\/HEVC|AV1)/.test(new TextDecoder().decode(b.subarray(codec.data, Math.min(codec.end, codec.data + 32))))) continue
         for (const mapping of fields.filter((f) => f.id === MAPPING)) {
             const inner = children(b, mapping.data, mapping.end)
             const type = inner.find((f) => f.id === MAPPING_TYPE)
@@ -220,16 +221,38 @@ async function tracks(file: MediaFile, e: El): Promise<DolbyVision | null> {
     return null
 }
 
+// ---- the details line ----------------------------------------------------------------------
+
+/** Whether the record was read, is not in the file, or had not arrived when the file was opened. */
+export type RecordState = 'found' | 'none' | 'late'
+
+const TEN_BIT = /^((hvc1|hev1)\.[abc]?2\.|av01\.\d\.\d+[MH]\.(10|12))/
+
+/** The profile and what became of it, e.g. `Dolby Vision 5.0 left out (name refused)`. */
+export const dolbyWords = (dv: Pick<DolbyVision, 'profile' | 'compatibility'>, how = '') => `Dolby Vision ${dv.profile}.${dv.compatibility}${how && ` ${how}`}`
+
+/**
+ * The details line's part on Dolby Vision, for MP4 and Matroska; '' when there is nothing to say. A
+ * missing record is said only of 10 bit HEVC and AV1, so ordinary files stay short.
+ */
+export function dolbyPart(dv: DolbyVision | null, state: RecordState, vcodec: string | null, container: string, how = ''): string {
+    if (!/MP4|QuickTime|Matroska/.test(container)) return ''
+    if (dv) return dolbyWords(dv, how)
+    if (!TEN_BIT.test(vcodec ?? '')) return ''
+    return `Dolby Vision: ${state === 'late' ? 'record came late' : 'no record in the file'}`
+}
+
 // ---- the note ------------------------------------------------------------------------------
 
 /**
  * Whether the picture on screen comes from a Dolby Vision decoder. Only the element playing the file
  * itself can: every other engine hands the decoder plain HEVC. There the browser says whether it has
- * one. An LG TV may say no and still show it, so nothing is claimed on webOS.
+ * one. An LG TV may say no and still show it, so nothing is claimed on webOS, save for AV1 (`dav1`),
+ * which no LG TV of these is known to decode as Dolby Vision.
  */
 export function decodesDolbyVision(dv: Pick<DolbyVision, 'codec'>, engine: string, canPlayType: (mime: string) => string, userAgent: string): boolean {
     if (engine !== 'native') return false
-    return /Web0S|webOS/.test(userAgent) || canPlayType(`video/mp4; codecs="${dv.codec}"`) !== ''
+    return (/Web0S|webOS/.test(userAgent) && !dv.codec.startsWith('dav1')) || canPlayType(`video/mp4; codecs="${dv.codec}"`) !== ''
 }
 
 /** True once for each video that needs the note; `shown` is the videos already told. */

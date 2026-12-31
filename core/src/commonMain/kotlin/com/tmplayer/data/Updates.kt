@@ -262,7 +262,8 @@ object Updates {
     }
 
     /**
-     * Fetches the APK into [dir], checks it against the hash the feed gave, and once it is whole
+     * Fetches the APK into [dir] (the universal one when the server refuses the device's own
+     * architecture's file), checks it against the hash the feed gave, and once it is whole
      * moves the state to [UpdateState.Ready] (or, with [installing], to [UpdateState.Installing],
      * for Android's installer session) and returns it for the platform to install. Null when it did
      * not arrive, with the state already saying why.
@@ -277,31 +278,50 @@ object Updates {
             _state.value = UpdateState.Failed(L.updateNoApk, release)
             return null
         }
+        _state.value = UpdateState.Downloading(release, null)
+        val universal = release.assets["android-universal"]?.takeIf { it != asset }
+        val hashes = listOfNotNull(asset.sha256, universal?.sha256)
+        // A download an install did not take is used again, if it is still the release's file.
+        val kept = withContext(Dispatchers.IO) { runCatching { keptApk(dir, release, hashes) }.getOrNull() }
+        if (kept != null) {
+            _state.value = if (installing) UpdateState.Installing(release) else UpdateState.Ready(release, kept)
+            return kept
+        }
         if (!canTryInternet()) {
             _state.value = UpdateState.Failed(UpdateWords.UNREACHABLE, release)
             return null
         }
-        _state.value = UpdateState.Downloading(release, null)
 
         val attempt = withContext(Dispatchers.IO) {
             runCatching {
                 dir.mkdirs()
                 // One file, overwritten: a half-finished download from last time is worthless.
                 dir.listFiles()?.forEach { it.delete() }
-                val target = File(dir, "TMPlayer-${release.version}.apk")
+                val target = File(dir, apkName(release))
 
-                val connection = (URI(asset.url).toURL().openConnection() as HttpURLConnection).apply {
+                fun open(from: ReleaseAsset) = (URI(from.url).toURL().openConnection() as HttpURLConnection).apply {
                     connectTimeout = UpdateFeed.CONNECT_TIMEOUT_MS
                     readTimeout = UpdateFeed.READ_TIMEOUT_MS
                     instanceFollowRedirects = true
                     setRequestProperty("User-Agent", userAgent)
+                }
+                var picked = asset
+                var connection = open(picked)
+                // A per-architecture file the server refuses (a mirror that does not know its name,
+                // a file that did not go up) must not stop the update: the universal APK is the
+                // same release, with a hash of its own.
+                if (universal != null && connection.responseCode >= 400) {
+                    Logger.w(TAG, "${picked.name}: HTTP ${connection.responseCode}, taking the universal APK")
+                    connection.disconnect()
+                    picked = universal
+                    connection = open(picked)
                 }
                 val digest = MessageDigest.getInstance("SHA-256")
                 try {
                     connection.inputStream.use { input ->
                         // Read from the header rather than contentLengthLong, which Android has
                         // only from 7.0; the app installs on Android 6.
-                        val total = connection.getHeaderField("Content-Length")?.toLongOrNull()?.takeIf { it > 0 } ?: asset.size
+                        val total = connection.getHeaderField("Content-Length")?.toLongOrNull()?.takeIf { it > 0 } ?: picked.size
                         target.outputStream().use { output ->
                             val buffer = ByteArray(64 * 1024)
                             var done = 0L
@@ -328,7 +348,7 @@ object Updates {
                     connection.disconnect()
                 }
                 val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                if (asset.sha256 != null && !actual.equals(asset.sha256, ignoreCase = true)) {
+                if (picked.sha256 != null && !actual.equals(picked.sha256, ignoreCase = true)) {
                     target.delete()
                     throw UpdateFailure(UpdateWords.DAMAGED)
                 }
@@ -348,6 +368,43 @@ object Updates {
 
         _state.value = if (installing) UpdateState.Installing(release) else UpdateState.Ready(release, file)
         return file
+    }
+
+    /** What [download] calls [release]'s APK. */
+    private fun apkName(release: Release): String = "TMPlayer-${release.version}.apk"
+
+    /**
+     * The free space an update to [release] still needs, asked before [download]. Other releases'
+     * APKs in [dir] go first, or one kept from a blocked install could leave no room for the next
+     * for good. Not while a download or an install is under way, which may be reading one. What
+     * is there of this release's own APK needs no room again: it is used, or overwritten.
+     */
+    suspend fun roomNeeded(release: Release, dir: File): Long = withContext(Dispatchers.IO) {
+        val name = apkName(release)
+        val now = _state.value
+        if (now !is UpdateState.Downloading && now !is UpdateState.Installing) {
+            dir.listFiles()?.filter { it.name != name }?.forEach { it.delete() }
+        }
+        AutoInstall.spaceNeeded(apkFor(release)?.size ?: 0L) - File(dir, name).length()
+    }
+
+    /** [release]'s APK already whole in [dir], by one of [hashes]; anything else there is removed. */
+    private fun keptApk(dir: File, release: Release, hashes: List<String>): File? {
+        val target = File(dir, apkName(release))
+        if (hashes.isEmpty() || !target.isFile) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+        target.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (hashes.none { it.equals(actual, ignoreCase = true) }) return null
+        dir.listFiles()?.filter { it.name != target.name }?.forEach { it.delete() }
+        return target
     }
 
     /**

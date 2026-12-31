@@ -1,6 +1,10 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.DetailAction
+import com.tmplayer.data.DetailActions
 import com.tmplayer.ui.components.CardNameRoom
+import com.tmplayer.ui.components.MenuGap
+import com.tmplayer.ui.components.TmMenuItem
 import com.tmplayer.ui.components.movesList
 import com.tmplayer.ui.browse.rememberLateShelf
 import com.tmplayer.ui.browse.CalmPage
@@ -76,7 +80,6 @@ import com.tmplayer.ui.components.ScrollToTop
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.TmAlertDialog
 import com.tmplayer.ui.components.TmDropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -1089,11 +1092,11 @@ private fun ContinueTile(
         subtitle = s.continueLeft(record.chatTitle, MediaMapper.formatDuration((record.remainingMs / 1000).toInt())),
         extraMenu = { close ->
             // Marking also forgets the position, so the card leaves this page with it.
-            DropdownMenuItem(text = { Text(WatchedWords.markLabel(onList = false)) }, onClick = {
+            TmMenuItem(text = { Text(WatchedWords.markLabel(onList = false)) }, onClick = {
                 close()
                 onMarkWatched()
             })
-            DropdownMenuItem(text = { Text(s.browseRemoveFromHistory) }, onClick = { close(); onForget() })
+            TmMenuItem(text = { Text(s.browseRemoveFromHistory) }, onClick = { close(); onForget() })
         },
         markToggle = false,
     )
@@ -1676,13 +1679,23 @@ internal fun TileMenu(
       if (!fileMenu) {
         extra?.invoke(onDismiss)
       } else {
-        DropdownMenuItem(text = { Text(s.playerPlay) }, onClick = { onDismiss(); state.openPlayer(item, startFromBeginning = false) })
-        DropdownMenuItem(text = { Text(s.playerPlayFromStart) }, onClick = { onDismiss(); state.openPlayer(item, startFromBeginning = true) })
-        if (onDetails != null) DropdownMenuItem(text = { Text(s.detailOpenDetails) }, onClick = { onDismiss(); onDetails() })
+        // A gap where the held menu's group changes (DetailActions.heldGroup); the lines above the
+        // first are about playing.
+        var group = DetailActions.heldGroup(DetailAction.Play)
+        @Composable
+        fun startGroupOf(action: DetailAction) {
+            val next = DetailActions.heldGroup(action)
+            if (next != group) MenuGap()
+            group = next
+        }
+        TmMenuItem(text = { Text(s.playerPlay) }, onClick = { onDismiss(); state.openPlayer(item, startFromBeginning = false) })
+        TmMenuItem(text = { Text(s.playerPlayFromStart) }, onClick = { onDismiss(); state.openPlayer(item, startFromBeginning = true) })
+        if (onDetails != null) TmMenuItem(text = { Text(s.detailOpenDetails) }, onClick = { onDismiss(); onDetails() })
+        startGroupOf(DetailAction.AddWatchLater)
         // Beside the play lines, because it is about watching rather than about the file. Marking
         // also forgets the saved position, so the video leaves Continue watching with it.
         if (watchedToggle != null) {
-            DropdownMenuItem(text = { Text(WatchedWords.markLabel(watchedToggle)) }, onClick = {
+            TmMenuItem(text = { Text(WatchedWords.markLabel(watchedToggle)) }, onClick = {
                 onDismiss()
                 val mark = !watchedToggle
                 if (mark) {
@@ -1697,7 +1710,7 @@ internal fun TileMenu(
             })
         }
         // Nothing is copied, so this stays for a chat that restricts saving.
-        DropdownMenuItem(text = { Text(if (later) s.detailWatchLaterRemove else s.detailWatchLaterAdd) }, onClick = {
+        TmMenuItem(text = { Text(if (later) s.detailWatchLaterRemove else s.detailWatchLaterAdd) }, onClick = {
             onDismiss()
             scope.launch {
                 val _ = runCatchingCancellable { setWatchLater(state.watched, item, title, add = !later) }.logFailure("MediaGrid", "setWatchLater")
@@ -1706,22 +1719,22 @@ internal fun TileMenu(
         })
         // One of the viewer's named lists (HX43): a name, never a copy, so a restricted chat keeps it too.
         com.tmplayer.ui.browse.LocalListPicker.current?.let { pick ->
-            DropdownMenuItem(text = { Text(s.listsAddTo) }, onClick = {
+            TmMenuItem(text = { Text(s.listsAddTo) }, onClick = {
                 onDismiss()
                 pick(com.tmplayer.data.WatchLaterRecord.of(item, title, System.currentTimeMillis()))
             })
         }
         when {
             record != null -> {
-                DropdownMenuItem(text = { Text(s.downloadsInDownloads) }, onClick = { onDismiss(); state.go(Destination.Downloads) })
-                DropdownMenuItem(text = { Text(s.downloadsRemove) }, onClick = {
+                TmMenuItem(text = { Text(s.downloadsInDownloads) }, onClick = { onDismiss(); state.go(Destination.Downloads) })
+                TmMenuItem(text = { Text(s.downloadsRemove) }, onClick = {
                     onDismiss()
                     confirmingRemove = record
                 })
             }
             row != null && row.busy -> {
-                DropdownMenuItem(text = { Text(s.downloadsDownloadingEllipsis) }, onClick = { onDismiss(); state.go(Destination.Downloads) })
-                DropdownMenuItem(text = { Text(s.downloadsCancel) }, onClick = {
+                TmMenuItem(text = { Text(s.downloadsDownloadingEllipsis) }, onClick = { onDismiss(); state.go(Destination.Downloads) })
+                TmMenuItem(text = { Text(s.downloadsCancel) }, onClick = {
                     onDismiss()
                     stopDownload(row)
                 })
@@ -1729,43 +1742,49 @@ internal fun TileMenu(
             // A chat with "restrict saving content" lets its videos be watched and nothing more,
             // so neither a download nor, below, a hand off to another app is offered.
             !item.canBeSaved -> Unit
-            item.onDevice -> DropdownMenuItem(text = { Text(withFree(s.downloadsSave, free)) }, onClick = {
+            item.onDevice -> TmMenuItem(text = { Text(withFree(s.downloadsSave, free)) }, onClick = {
                 onDismiss()
                 // Not said: the card shows the queue's state, and the Downloads button its count.
                 OfflineDownloads.start(state.downloads, item, title)
             })
-            else -> DropdownMenuItem(text = { Text(withFree(s.downloadsDownload, free)) }, onClick = {
+            else -> TmMenuItem(text = { Text(withFree(s.downloadsDownload, free)) }, onClick = {
                 onDismiss()
                 OfflineDownloads.start(state.downloads, item, title)
             })
         }
         if (state.external.external) {
-            DropdownMenuItem(text = { Text(s.externalPlayInTmplayer) }, onClick = {
+            startGroupOf(DetailAction.PlayInTmPlayer)
+            TmMenuItem(text = { Text(s.externalPlayInTmplayer) }, onClick = {
                 onDismiss()
                 state.openPlayer(item, startFromBeginning = false, here = true)
             })
         }
         if (item.canBeSaved && (!state.external.sandboxed || record != null || item.onDevice)) {
-            DropdownMenuItem(text = { Text(s.commonOpenElsewhere) }, onClick = {
+            startGroupOf(DetailAction.OpenElsewhere)
+            TmMenuItem(text = { Text(s.commonOpenElsewhere) }, onClick = {
                 onDismiss()
                 state.external.openWith(item, chatTitle)
             })
         }
         // A link is a copy too (DetailActions.keepsACopy): a restricted chat's video offers none, as its page.
-        if (item.canBeSaved) DropdownMenuItem(text = { Text(s.commonCopyLink) }, onClick = {
-            onDismiss()
-            scope.launch {
-                val link = runCatching {
-                    Td.client.getMessageLink(item.chatId, item.messageId, 0, 0, "", false, false).valueOrNull?.link
-                }.getOrNull()
-                if (link.isNullOrBlank()) {
-                    toast(s.commonNoLinks)
-                } else {
-                    Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(link), null)
-                    toast(s.commonLinkCopied, ToastKind.Success)
+        if (item.canBeSaved) {
+            startGroupOf(DetailAction.CopyLink)
+            TmMenuItem(text = { Text(s.commonCopyLink) }, onClick = {
+                onDismiss()
+                scope.launch {
+                    val link = runCatching {
+                        Td.client.getMessageLink(item.chatId, item.messageId, 0, 0, "", false, false).valueOrNull?.link
+                    }.getOrNull()
+                    if (link.isNullOrBlank()) {
+                        toast(s.commonNoLinks)
+                    } else {
+                        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(link), null)
+                        toast(s.commonLinkCopied, ToastKind.Success)
+                    }
                 }
-            }
-        })
+            })
+        }
+        if (extra != null) startGroupOf(DetailAction.RemoveFromHistory)
         extra?.invoke(onDismiss)
       }
     }

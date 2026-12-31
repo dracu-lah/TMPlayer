@@ -2,7 +2,7 @@
 // projects' own), and its Watch later and Watched marks, which are written in the background.
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { fakeCase, mockSplitShow, noSizeFloor, playsPast } from './helpers'
+import { fakeCase, mockSplitShow, noSizeFloor, openClips, openDetail, playsPast } from './helpers'
 import { shotsUrl, writeShots } from './shots'
 
 const PICTURE = readFileSync(new URL('./media/thumb.jpg', import.meta.url))
@@ -415,4 +415,31 @@ test('on a phone the chat name above Play is no link; the one under About still 
     else await expect(page).toHaveURL(/\/chat\//)
     await page.goto('/video/-1001/1')
     await expect(page.locator('.detail-chat-line a')).toBeVisible()
+})
+
+// X5: the chosen chip is filled with the page's text colour, and the card menu is groups of cards with Remove alone.
+test('a chosen chip is solid; the card menu is in groups, Remove from history a card of its own, no sideways scroll at 320 px', async ({ page }) => {
+    await openClips(page)
+    await openDetail(page, 'Matroska Clip')
+    await page.locator('.detail-round', { hasText: 'Watched' }).click()
+    await expect(page.locator('.detail-round', { hasText: 'Watched' })).toHaveAttribute('aria-pressed', 'true')
+    await page.locator('.detail-close').click()
+    await page.goto('/history/watched')
+    const chosen = page.locator('.history-tab[aria-current=page]')
+    await expect.poll(() => chosen.evaluate((el) => getComputedStyle(el).backgroundColor === getComputedStyle(document.body).color)).toBe(true)
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.locator('.card').first().dispatchEvent('contextmenu')
+    const menu = page.locator('dialog.card-menu[open]')
+    await expect(menu.locator('.menu-group').first().getByRole('button')).toHaveText(['Play', 'Details'])
+    const remove = menu.locator('.menu-group', { hasText: 'Remove from history' })
+    await expect(remove.locator('.menu-row')).toHaveCount(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+    expect(await menu.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    // Forced colors outlines every row of a card; the focused one keeps its own, wider ring.
+    await page.emulateMedia({ forcedColors: 'active' })
+    await page.keyboard.press('Shift')
+    const row = remove.locator('.menu-row')
+    await row.focus()
+    await expect(row).toHaveCSS('outline-width', '2px')
+    await expect(menu.locator('.menu-row').first()).toHaveCSS('outline-width', '1px')
 })

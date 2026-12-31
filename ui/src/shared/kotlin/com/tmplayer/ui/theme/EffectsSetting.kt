@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.tmplayer.data.BlurChoice
+import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.data.CardIds
 import com.tmplayer.data.DeviceMemory
 import com.tmplayer.data.Effects
@@ -46,6 +49,39 @@ object EffectsNotice {
 suspend fun followEffectsNotice(settings: SettingsStore) {
     combine(settings.effectsChoice, settings.cardDismissed(CardIds.EFFECTS_WEAK)) { choice, closed -> choice == null && !closed }
         .collect { EffectsNotice.due = it }
+}
+
+/** The words of one "Reduce blur" choice. */
+fun Strings.blurChoiceLabel(choice: BlurChoice): String = when (choice) {
+    BlurChoice.Automatic -> settingsLanguageAutomatic
+    BlurChoice.On -> commonOn
+    BlurChoice.Off -> commonOff
+}
+
+/**
+ * The line under "Reduce blur": what it does, or under Automatic what it is doing now and why.
+ * [fast] wins over every choice, so it is said first. [glass] is whether this device draws glass at
+ * all: reducing animations only takes that away.
+ */
+fun Strings.blurDetail(
+    choice: BlurChoice,
+    fast: Boolean = Motion.lowEnd,
+    deviceOff: Boolean = Frost.deviceOff,
+    effectsFull: Boolean = Motion.level == Effects.Full,
+    glass: Boolean = Frost.supported && !Motion.television,
+): String = when {
+    fast -> settingsReduceBlurOnFast
+    choice != BlurChoice.Automatic -> settingsReduceBlurDetail
+    deviceOff -> settingsReduceBlurOnDevice
+    glass && !effectsFull -> settingsReduceBlurOnEffects
+    else -> settingsReduceBlurOffNow
+}
+
+/** The icon beside each choice of Fast mode and "Reduce blur". */
+fun automaticOnOffIcon(at: Int): ImageVector = when (at) {
+    0 -> TmIcons.Chip
+    1 -> TmIcons.Check
+    else -> TmIcons.Close
 }
 
 /** The value on the Fast mode row. */

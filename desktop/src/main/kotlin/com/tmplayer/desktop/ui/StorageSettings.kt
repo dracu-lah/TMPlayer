@@ -161,23 +161,6 @@ internal fun StorageGroup(state: ShellState, jumps: Map<com.tmplayer.ui.onboardi
         Text(it, style = MaterialTheme.typography.bodySmall, color = Tone.muted, modifier = Modifier.padding(horizontal = 32.dp))
     }
 
-    // What looks after itself: the recent videos' room (a slider over the stepper's stops), the
-    // pictures' fixed rule and Remove after watching, here rather than among the downloads it acts on.
-    Group(s.storageTidyTitle)
-    val limitGb = desktop.cacheLimitBytes / GB
-    Setting(
-        s.storageCacheLimit,
-        s.storageCacheLimitDetail(s.formatSizeGb(s.messages.formatter.number(limitGb))),
-        icon = TmIcons.Archive,
-    ) {
-        CacheLimitSlider(desktop.cacheLimitBytes, s.storageCacheLimit) { setLimit(state, it) }
-    }
-    Setting(s.storageTidyPictures, s.storageTidyPicturesValue, icon = TmIcons.Image) {}
-    // On is asked first, since from then on files go without a press; off deletes nothing.
-    Toggle(REMOVE_AFTER_WATCHING, REMOVE_AFTER_WATCHING_DETAIL, removeAfterWatching, icon = TmIcons.Delete) { on ->
-        if (on) dialog = StorageDialog.RemoveAfterWatching else scope.launch { settings.setRemoveAfterWatching(false) }
-    }
-
     val root = desktop.storageRoot.takeIf { it.isNotBlank() }?.let(::File)
     val idle = busy == null && moving == null
     // What is left to do: downloads outside the Downloads folder (a stop, a cancel, a move made
@@ -189,6 +172,7 @@ internal fun StorageGroup(state: ShellState, jumps: Map<com.tmplayer.ui.onboardi
         waitingFor = DesktopStorage.relocation.pending()?.root?.takeIf { it.isNotBlank() }?.let(::File)
             ?.takeIf { DesktopPaths.unusableRoot?.path == it.path }?.let { StorageRelocationPlan.appFolder(it).path }
     }
+    Group(s.settingsStorageDownloads)
     StorageLocationRow(
         StorageLocationState(
             detail = when {
@@ -248,6 +232,23 @@ internal fun StorageGroup(state: ShellState, jumps: Map<com.tmplayer.ui.onboardi
                 state.go(Destination.Downloads)
             }
         }
+    }
+
+    // What looks after itself: the recent videos' room (a slider over the stepper's stops), the
+    // pictures' fixed rule and Remove after watching, here rather than among the downloads it acts on.
+    Group(s.storageTidyTitle)
+    val limitGb = desktop.cacheLimitBytes / GB
+    Setting(s.storageTidyPictures, s.storageTidyPicturesValue, icon = TmIcons.Image) {}
+    Setting(
+        s.storageCacheLimit,
+        s.storageCacheLimitDetail(s.formatSizeGb(s.messages.formatter.number(limitGb))),
+        icon = TmIcons.Archive,
+    ) {
+        CacheLimitSlider(desktop.cacheLimitBytes, s.storageCacheLimit) { setLimit(state, it) }
+    }
+    // On is asked first, since from then on files go without a press; off deletes nothing.
+    Toggle(REMOVE_AFTER_WATCHING, REMOVE_AFTER_WATCHING_DETAIL, removeAfterWatching, icon = TmIcons.Delete) { on ->
+        if (on) dialog = StorageDialog.RemoveAfterWatching else scope.launch { settings.setRemoveAfterWatching(false) }
     }
 
     when (val d = dialog) {

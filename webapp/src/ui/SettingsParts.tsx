@@ -1,4 +1,4 @@
-import { For, Show, type JSX } from 'solid-js'
+import { createEffect, For, onCleanup, onMount, Show, type JSX } from 'solid-js'
 import { useLocation } from '@solidjs/router'
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
@@ -101,14 +101,68 @@ export function ToggleRow(props: { id?: string; icon: IconData; service?: Servic
     )
 }
 
-export function Choices<T extends string | number>(props: { label: string; name: string; options: { value: T; label: string }[]; value: T; onPick: (v: T) => void; columns?: number }) {
+/**
+ * Lays a row of choices out by what its words need: one row while every answer fits in two lines
+ * without breaking a word, then two rows (four answers or more), then one answer a line. Measured
+ * with the tick counted in every cell, so picking another never changes the layout.
+ */
+function fitChoices(box: HTMLElement) {
+    const cells = [...box.children] as HTMLElement[]
+    if (!cells.length || !box.clientWidth) return
+    const last = cells[cells.length - 1]!
+    const lay = (columns: number) => {
+        box.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`
+        last.style.gridColumn = columns > 1 && cells.length % columns ? `span ${1 + columns - (cells.length % columns)}` : ''
+    }
+    const fits = () =>
+        cells.every((cell) => {
+            const words = cell.querySelector('span')!
+            const style = getComputedStyle(cell)
+            const around = cell.getBoundingClientRect()
+            const at = words.getBoundingClientRect()
+            // The words stay inside the cell's padding (a centred overflow does not show in scrollWidth); 1 px for rounding,
+            // and 2.5 lines, so two fit whatever the line height rounds to.
+            return (
+                at.left >= around.left + parseFloat(style.paddingLeft) - 1 &&
+                at.right <= around.right - parseFloat(style.paddingRight) + 1 &&
+                words.scrollWidth <= words.clientWidth + 1 &&
+                words.offsetHeight < 2.5 * (parseFloat(getComputedStyle(words).lineHeight) || 24)
+            )
+        })
+    box.classList.remove('stacked')
+    box.classList.add('measure')
+    lay(cells.length)
+    if (!fits() && cells.length >= 4) lay(Math.ceil(cells.length / 2))
+    if (!fits()) {
+        lay(1)
+        box.classList.add('stacked')
+    }
+    box.classList.remove('measure')
+}
+
+export function Choices<T extends string | number>(props: { label: string; name: string; options: { value: T; label: string; icon?: IconData }[]; value: T; onPick: (v: T) => void; columns?: number }) {
+    let box!: HTMLDivElement
+    onMount(() => {
+        if (props.columns) return
+        let width = 0
+        // Only a new width: the fit itself changes the height. Without ResizeObserver (old engines) one fit is made.
+        const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => box.clientWidth !== width && ((width = box.clientWidth), fitChoices(box))) : null
+        watch?.observe(box)
+        onCleanup(() => watch?.disconnect())
+        // Again when the words change (another language), after they are drawn.
+        createEffect(() => {
+            props.options.forEach((o) => o.label)
+            queueMicrotask(() => fitChoices(box))
+        })
+    })
     return (
-        <div class="segmented" role="radiogroup" aria-labelledby={props.label} style={{ 'grid-template-columns': `repeat(${props.columns ?? props.options.length}, 1fr)` }}>
+        <div ref={box} class="segmented" role="radiogroup" aria-labelledby={props.label} style={{ 'grid-template-columns': `repeat(${props.columns ?? props.options.length}, minmax(0, 1fr))` }}>
             <For each={props.options}>
                 {(o) => (
-                    <label classList={{ on: props.value === o.value }}>
+                    <label classList={{ on: props.value === o.value, iconed: !!o.icon }}>
                         <input type="radio" name={props.name} aria-label={o.label} checked={props.value === o.value} onChange={() => props.onPick(o.value)} />
-                        {o.label}
+                        <Show when={o.icon}>{(icon) => <Icon icon={icon()} size={18} />}</Show>
+                        <span>{o.label}</span>
                     </label>
                 )}
             </For>

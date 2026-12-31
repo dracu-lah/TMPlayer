@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -211,7 +212,7 @@ class StorageUsageDesktopShots {
 
     /** The real Storage page of Settings, with one download on disk so the rows and Clear exist. */
     @Test
-    fun `on the real Storage page Tab goes rows then Clear then Choose videos then the slider`() = runComposeUiTest {
+    fun `on the real Storage page Tab goes rows then Clear then Choose videos then on to the slider`() = runComposeUiTest {
         val dir = java.nio.file.Files.createTempDirectory("tm-storage-page").toFile()
         val video = dir.resolve("clip.mkv").apply { writeBytes(ByteArray(4096)) }
         val store = com.tmplayer.data.SettingsStore.openDataStore(dir.resolve(com.tmplayer.data.SettingsStore.FILE_NAME))
@@ -259,6 +260,10 @@ class StorageUsageDesktopShots {
         onNodeWithTag("usage-clear").performKeyInput { pressKey(Key.Tab) }
         onNodeWithTag("usage-choose").assertIsFocused()
         onNodeWithTag("usage-choose").performKeyInput { pressKey(Key.Tab) }
+        // The downloads rows (where the files live, how they arrive, the folder scan) stand between the figures and the tidying card.
+        val slider = { onNodeWithTag("cache-limit-slider").fetchSemanticsNode().config[SemanticsProperties.Focused] }
+        var presses = 0
+        while (!slider() && presses++ < 8) onNode(isFocused()).performKeyInput { pressKey(Key.Tab) }
         onNodeWithTag("cache-limit-slider").assertIsFocused()
     }
 }

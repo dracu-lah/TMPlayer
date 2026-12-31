@@ -23,9 +23,11 @@ import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithCache
@@ -33,9 +35,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -44,7 +50,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.Effects
+import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
+import com.tmplayer.ui.theme.contrastRatio
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.rememberMotion
 
@@ -218,12 +227,23 @@ fun TmFilterChip(
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     shape: Shape = FilterChipDefaults.shape,
-    selectedFill: Color = MaterialTheme.colorScheme.secondaryContainer,
+    selectedFill: Color = Tone.selectedFill,
     colors: SelectableChipColors = tmChipColors(selectedFill),
 ) {
     val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    // A television's chip answers the remote with the focus fill, as its other pills do: the chosen
+    // chip is solid at rest, so Material's faint focus layer would leave the two looking the wrong way round.
+    val focused by interactions.collectIsFocusVisibleAsState()
+    val underRemote = focused && LocalFocusStyle.current.tv
+    val focusFill = Tone.focusFill
+    val focusInk = Tone.onFocusFill
+    val ring = lookalikeRing().takeOrElse { if (LocalFocusStyle.current.highContrast) focusInk else Color.Unspecified }
     val fill = animateColorAsState(
-        if (selected) selectedFill else selectedFill.copy(alpha = 0f),
+        when {
+            underRemote -> focusFill
+            selected -> selectedFill
+            else -> selectedFill.copy(alpha = 0f)
+        },
         Motion.enter(Motion.Role.Fade, rememberMotion()),
         label = "chipFill",
     )
@@ -236,7 +256,21 @@ fun TmFilterChip(
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         shape = shape,
-        colors = colors,
+        colors = if (underRemote) {
+            FilterChipDefaults.filterChipColors(
+                containerColor = Color.Transparent,
+                selectedContainerColor = Color.Transparent,
+                labelColor = focusInk,
+                iconColor = focusInk,
+                selectedLabelColor = focusInk,
+                selectedLeadingIconColor = focusInk,
+                selectedTrailingIconColor = focusInk,
+            )
+        } else {
+            colors
+        },
+        // The focus fill needs no edge round it, and Material's would cross the focus line.
+        border = if (underRemote) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = selected),
         interactionSource = interactions,
         modifier = modifier
             .pressScale(interactions, Micro.PillPressScale)
@@ -244,9 +278,12 @@ fun TmFilterChip(
                 val height = maxOf(FilterChipDefaults.Height.toPx(), line.toPx()).coerceAtMost(size.height)
                 val top = (size.height - height) / 2
                 val outline = shape.createOutline(Size(size.width, height), layoutDirection, this)
+                // Inside the fill, so it follows the chip's own height as the fill does.
+                val inner = lineInside(shape, Size(size.width, height))
                 onDrawBehind {
                     drawContext.transform.translate(0f, top)
                     drawOutline(outline, fill.value)
+                    if (underRemote && ring.isSpecified) drawLineInside(inner, ring)
                     drawContext.transform.translate(0f, -top)
                 }
             },
@@ -269,6 +306,45 @@ fun tmChipColors(selectedFill: Color): SelectableChipColors {
         selectedTrailingIconColor = ink,
     )
 }
+
+/**
+ * The ring of a focused chip on a television where the focus fill looks like a chosen chip's fill
+ * (Monochrome: both near white, or near black): a line in the focus ink, so the chip under the remote
+ * is never taken for the chosen one. [Color.Unspecified], the plain fill swap, otherwise.
+ */
+@Composable
+@ReadOnlyComposable
+fun lookalikeRing(): Color =
+    if (LocalFocusStyle.current.tv && contrastRatio(Tone.focusFill, Tone.selectedFill) < LOOKALIKE) Tone.onFocusFill else Color.Unspecified
+
+/** The focus line's width on a chip. */
+private val RING = 2.dp
+
+private fun CacheDrawScope.lineInside(shape: Shape, box: Size): Outline {
+    val line = RING.toPx()
+    return shape.createOutline(Size(box.width - 2 * line, box.height - 2 * line), layoutDirection, this)
+}
+
+/** A rim of the fill stays outside the line, so it reads on a page of the line's own colour. */
+private fun DrawScope.drawLineInside(inner: Outline, color: Color) {
+    val line = RING.toPx()
+    drawContext.transform.translate(line, line)
+    drawOutline(inner, color, style = Stroke(line))
+    drawContext.transform.translate(-line, -line)
+}
+
+/** [lookalikeRing] drawn just inside [shape]; nothing while [color] is unspecified. */
+fun Modifier.focusLineInside(shape: Shape, color: Color): Modifier =
+    if (!color.isSpecified) this else drawWithCache {
+        val inner = lineInside(shape, size)
+        onDrawWithContent {
+            drawContent()
+            drawLineInside(inner, color)
+        }
+    }
+
+/** Two fills closer than this in contrast read as one. */
+internal const val LOOKALIKE = 1.2f
 
 /** A fill behind a button's face that fades between its states, read in the draw phase only. */
 @Composable

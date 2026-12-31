@@ -208,11 +208,11 @@ object SelfInstaller {
             Result.HandedOver
         } catch (e: ActivityNotFoundException) {
             Logger.w(TAG, "No activity available to install APK", e)
-            cleanupFailed(file, settings)
+            forgetInstall(settings)
             Result.Failed(L.updateNoInstaller)
         } catch (e: Throwable) {
             Logger.w(TAG, "Failed to hand off APK to system installer", e)
-            cleanupFailed(file, settings)
+            forgetInstall(settings)
             Result.Failed(L.updateNoInstaller)
         }
     }
@@ -289,7 +289,7 @@ object SelfInstaller {
             }
         }
 
-        cleanupFailed(file, settings)
+        forgetInstall(settings)
         return Result.Failed(L.updateDidNotFinish)
     }
 
@@ -344,6 +344,9 @@ object SelfInstaller {
             activeSessions[sessionId] = { intent ->
                 val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
                 val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                    Logger.i(TAG, "Install session status $status: $message")
+                }
                 val step = SessionSteps.step(
                     status = status,
                     silent = silent,
@@ -462,27 +465,33 @@ object SelfInstaller {
             Result.Installed
         }
         SessionSteps.Ending.Cancelled -> {
-            cleanupFailed(file, settings)
+            forgetInstall(settings)
             Result.Cancelled
         }
         SessionSteps.Ending.NeedsViewer -> {
-            cleanupFailed(file, settings)
+            forgetInstall(settings)
             Result.NeedsViewer
         }
+        SessionSteps.Ending.Blocked -> {
+            forgetInstall(settings)
+            Result.Failed(blockedMessage())
+        }
         SessionSteps.Ending.Conflict -> {
-            cleanupFailed(file, settings)
+            // Trying this file again cannot help.
+            deleteQuietly(file)
+            forgetInstall(settings)
             Result.Failed(L.updateConflict(page = L.updateTheReleasePage))
         }
         SessionSteps.Ending.Storage -> {
-            cleanupFailed(file, settings)
+            forgetInstall(settings)
             Result.Failed(spaceWords(app, apkSize))
         }
         SessionSteps.Ending.Incompatible -> {
-            cleanupFailed(file, settings)
+            forgetInstall(settings)
             Result.Failed(L.updateIncompatible)
         }
         SessionSteps.Ending.Failed -> {
-            cleanupFailed(file, settings)
+            forgetInstall(settings)
             val message = when {
                 outcome.timedOut -> L.updateTooLong
                 !outcome.message.isNullOrBlank() -> L.updateInstallFailed(reason = outcome.message)
@@ -492,8 +501,16 @@ object SelfInstaller {
         }
     }
 
-    private suspend fun cleanupFailed(file: File, settings: SettingsStore) {
-        deleteQuietly(file)
+    /** Auto Blocker is Samsung's own, so only a Samsung device is told about it. */
+    private fun blockedMessage(): String =
+        if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) {
+            L.updateBlockedDeviceSamsung
+        } else {
+            L.updateBlockedDevice
+        }
+
+    /** The install is over. The checked APK stays, so trying again does not download it twice. */
+    private suspend fun forgetInstall(settings: SettingsStore) {
         ignoreSuspendErrors { settings.setUpdateInstalling("") }
     }
 

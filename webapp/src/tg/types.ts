@@ -526,6 +526,8 @@ export interface EpisodeVersionRef {
     height: number | null
     /** A dub in another audio language: listed, but not counted by the chip. */
     otherLanguage: boolean
+    /** The version's quality, codec, range and source (WebRules' copyFacts), for the meanings of its labels. */
+    facts?: string[]
 }
 
 /** What the watch page shows round the player, from the chat's videos by the app's rules (WebRules' steps). */

@@ -245,8 +245,12 @@ class GarbageInputTest {
     fun flatCatalogsNeverThrow() {
         for (text in texts) {
             survive("FlatCatalog", text) {
-                com.tmplayer.i18n.FlatCatalog.read(text)
-                com.tmplayer.i18n.FlatCatalog.read("tmflat1\t1\n$text\n")
+                val flat = com.tmplayer.i18n.FlatCatalog
+                val keys = flat.readKeys(flat.writeKeys(listOf("a.b")))!!
+                flat.readKeys(text)
+                flat.readKeys("tmkeys1\t1\t0\n$text\n")
+                flat.read(keys, text)
+                flat.read(keys, "tmflat2\t${keys.stamp}\n$text\n")
             }
         }
     }

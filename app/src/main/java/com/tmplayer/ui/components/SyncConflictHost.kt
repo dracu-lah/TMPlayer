@@ -3,6 +3,7 @@ package com.tmplayer.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,7 @@ import com.tmplayer.data.SyncChoice
 import com.tmplayer.data.SyncConflict
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.theme.Space
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingSurface
 
@@ -47,7 +49,7 @@ fun SyncConflictHost(settings: SettingsStore, active: Boolean) {
 }
 
 /**
- * The television's panel: the remote starts on "Merge, newest wins", Down walks the answers and
+ * The television's panel: the remote starts on "Merge", Down walks the answers and
  * "Ask me next time", and Back is the same as that last one: this device's lists stay as they are
  * and the question comes back at the next start.
  */
@@ -68,13 +70,32 @@ fun TvSyncConflictPanel(conflict: SyncConflict, onChoose: (SyncChoice) -> Unit, 
                 Icon(TmIcons.Sync, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(28.dp))
                 Text(s.syncplaceConflictTitle, style = MaterialTheme.typography.headlineSmall, color = Tone.text)
             }
-            Text(SyncConflictWords.message(s, conflict), style = MaterialTheme.typography.bodyMedium, color = Tone.text)
-            SyncConflictChoices(conflict, onChoose, modifier = Modifier.fillMaxWidth(), takeFocus = true)
+            Text(s.syncplaceConflictMessage, style = MaterialTheme.typography.bodyMedium, color = Tone.text)
+            SyncConflictChoices(conflict, onChoose, modifier = Modifier.fillMaxWidth(), takeFocus = true) { TvSyncOption(it) }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
                 TmSecondaryButton(onClick = onLater, modifier = Modifier.heightIn(min = 48.dp).testTag(SyncConflictTags.LATER)) {
                     Text(s.syncplaceConflictLater)
                 }
             }
         }
+    }
+}
+
+/** An answer on the television: the app's own button, so focus and OK are the same as everywhere. */
+@Composable
+internal fun TvSyncOption(option: SyncOption) {
+    val detail = option.detail
+    val content: @Composable RowScope.() -> Unit = {
+        Icon(option.icon, contentDescription = null, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = Space.X2)) {
+            Text(option.title, style = MaterialTheme.typography.titleMedium)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall)
+        }
+        if (detail != null) Icon(TmIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(24.dp))
+    }
+    if (option.primary) {
+        TmButton(onClick = option.onClick, modifier = option.modifier, content = content)
+    } else {
+        TmSecondaryButton(onClick = option.onClick, modifier = option.modifier, content = content)
     }
 }

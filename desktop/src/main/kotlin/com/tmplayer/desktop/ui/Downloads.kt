@@ -1,8 +1,10 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.foundation.lazy.itemsIndexed
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ButtonGlyph
+import com.tmplayer.ui.components.GroupPlace
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
@@ -41,9 +43,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.unit.Dp
 import com.tmplayer.data.MediaItem
+import com.tmplayer.ui.components.groupPlaces
+import com.tmplayer.ui.components.groupedCard
+import com.tmplayer.ui.components.groupedCardShape
 import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Focus
+import com.tmplayer.ui.theme.GroupGap
+import com.tmplayer.ui.theme.Tabular
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -335,9 +342,10 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
         }
         rowOrderRef[0] = rowOrder
         LaunchedEffect(rowOrder) { rowHandoff.rowsChanged(rowOrder) }
-        val keptRow: @Composable (ResumeRecord) -> Unit = { record ->
+        val keptRow: @Composable (ResumeRecord, GroupPlace?) -> Unit = { record, place ->
             KeptRow(
                 record = record,
+                place = place,
                 fileState = DownloadIndex.state(record),
                 legacy = legacy[record.key],
                 picked = record.key in picked,
@@ -374,10 +382,11 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
             )
         }
         // Whatever the shelf lists: a download's row, or an auto-saved video's with Keep.
-        val listRow: @Composable (ResumeRecord) -> Unit = { record ->
+        val listRow: @Composable (ResumeRecord, GroupPlace?) -> Unit = { record, place ->
             if (record.key in cachedKeys) {
                 CachedRow(
                     record = record,
+                    place = place,
                     bytes = cachedBytes[record.key],
                     queued = active.values.any { it.request.chatId == record.chatId && it.request.messageId == record.messageId },
                     onPlay = {
@@ -399,7 +408,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                     },
                 )
             } else {
-                keptRow(record)
+                keptRow(record, place)
             }
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -504,7 +513,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                     shelf.forEach { entry ->
                         when (entry) {
                             is com.tmplayer.data.DownloadShelf.Entry.Single -> {
-                                item(key = "d${entry.key}") { listRow(entry.row) }
+                                item(key = "d${entry.key}") { listRow(entry.row, null) }
                             }
                             is com.tmplayer.data.DownloadShelf.Entry.Show -> {
                                 item(key = "s${entry.key}") {
@@ -516,7 +525,9 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                                         ).joinToString("  ·  "),
                                     )
                                 }
-                                items(entry.episodes, key = { "d${it.key}" }) { record -> listRow(record) }
+                                // The episodes are one grouped card under their heading.
+                                val places = groupPlaces(List(entry.episodes.size) { 0 })
+                                itemsIndexed(entry.episodes, key = { _, it -> "d${it.key}" }) { at, record -> listRow(record, places[at]) }
                             }
                         }
                     }
@@ -977,6 +988,9 @@ private fun VideoRow(
     /** Shift+click: the rows from the last one picked to this one. */
     onRange: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    /** Its place among a show's episodes, which are one grouped card. Null has no card at rest. */
+    place: GroupPlace? = null,
+    ticked: Boolean = false,
     content: @Composable RowScope.(lit: Boolean) -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
@@ -985,13 +999,27 @@ private fun VideoRow(
     var open by remember { mutableStateOf(false) }
     // Set by a Shift or Ctrl press just before the click it belongs to: that click picks, not plays.
     var chorded by remember { mutableStateOf(false) }
-    val shape = MaterialTheme.shapes.medium
-    Box {
+    // A ticked row is round all round, and keeps the gap it had so no row moves.
+    val corners = place?.let { if (ticked) GroupPlace.Alone else it }
+    val shape = corners?.let { groupedCardShape(it) } ?: MaterialTheme.shapes.medium
+    Box(
+        Modifier.padding(
+            top = if (ticked && place?.first == false) GroupGap.Between else 0.dp,
+            bottom = if (place?.last == true) 4.dp else 0.dp,
+        ),
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
+                .then(if (corners != null) Modifier.groupedCard(corners, color = Tone.surface) else Modifier)
                 .clip(shape)
-                .background(if (hovered || ring) Tone.surface else Color.Transparent)
+                .background(
+                    when {
+                        !hovered && !ring -> Color.Transparent
+                        corners != null -> Tone.surfaceHigh
+                        else -> Tone.surface
+                    },
+                )
                 .then(if (ring) Modifier.border(Focus.Edge, Tone.accent, shape) else Modifier)
                 .hoverable(interactions)
                 .onPointerEvent(PointerEventType.Press) { event ->
@@ -1106,10 +1134,18 @@ private class Pick(val picked: Boolean, val shown: Boolean, val onPick: (Boolean
 
 /** A row's words: the title over its details. */
 @Composable
-private fun RowScope.Words(title: String, detail: String, detailColor: Color = Tone.muted, extra: @Composable () -> Unit = {}) {
+private fun RowScope.Words(
+    title: String,
+    detail: String,
+    detailColor: Color = Tone.muted,
+    /** The detail line runs: a percentage or a speed, whose figures must not shift sideways. */
+    running: Boolean = false,
+    extra: @Composable () -> Unit = {},
+) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = Tone.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(detail, style = MaterialTheme.typography.bodySmall, color = detailColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val style = MaterialTheme.typography.bodySmall
+        Text(detail, style = if (running) style.merge(Tabular) else style, color = detailColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
         extra()
     }
 }
@@ -1163,6 +1199,7 @@ private fun ActiveRow(state: ShellState, row: OfflineDownloads.Progress, onFreeU
             name,
             status,
             detailColor = if (failed) Tone.danger else Tone.muted,
+            running = true,
         ) {
             if (!failed) {
                 val even by com.tmplayer.ui.theme.rememberEvenProgress(fraction)
@@ -1216,6 +1253,7 @@ private fun KeptRow(
     onDownloadAgain: () -> Unit = {},
     /** The folder is gone as well, as an unplugged drive looks ([DownloadIndex.folderGone]). */
     folderGone: Boolean = false,
+    place: GroupPlace? = null,
 ) {
     val s = LocalStrings.current
     val missing = fileState == DownloadIndex.FileState.Missing ||
@@ -1266,6 +1304,8 @@ private fun KeptRow(
         onToggle = { onPick(!picked) },
         onRange = onPickRange,
         modifier = rowModifier,
+        place = place,
+        ticked = picked,
     ) { lit ->
         Thumb(
             item.copy(title = correctedTitle(record.chatId, record.messageId, record.title)),
@@ -1298,6 +1338,7 @@ private fun CachedRow(
     queued: Boolean,
     onPlay: () -> Unit,
     onKeep: () -> Unit,
+    place: GroupPlace? = null,
 ) {
     val s = LocalStrings.current
     val size = bytes?.takeIf { it > 0 }?.let(MediaMapper::formatSize) ?: MediaMapper.formatSize(record.sizeBytes)
@@ -1309,7 +1350,7 @@ private fun CachedRow(
     }
     val item = remember(record) { record.toMediaItem() }
     val name = com.tmplayer.ui.browse.rememberVideoName(item)
-    VideoRow(onClick = onPlay, menu = menu, more = true) {
+    VideoRow(onClick = onPlay, menu = menu, more = true, place = place) {
         Thumb(item.copy(title = correctedTitle(record.chatId, record.messageId, record.title)))
         Words(
             name,

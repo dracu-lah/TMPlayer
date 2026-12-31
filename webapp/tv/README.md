@@ -147,6 +147,21 @@ apart, each named on the screen before it begins: ask for a photo of the screen,
 page dies, open it again: the first line says "Last time it stopped at step N" and nothing runs
 until OK is pressed. It never connects to Telegram and sends nothing.
 
+The address alone runs part 2 (steps 11 to 21: the loader, the styles, the fonts, the video element,
+the app's scripts, the worker with its storage, then all of them at once; step 22 is the end).
+`/libav/check?part=1` runs steps 1 to 10. A step's number never means two things.
+
+Above the steps, "The app's last start" and the two lines under it show what the app's own starts left
+in this browser (`src/ui/startMark.ts`): fixed words and yes or no, nothing is opened or written for
+them. The first word is where the last start got to: `load` (the app's modules), `script`,
+`language`, `shown` (the app is drawn under the loader), `drawn` (the app's first frame),
+`routed` (the page to show is chosen, such as sign in), `painted` (the loader is gone and the page
+drawn), `session` (the worker answered who is signed in), `connected` (the line to Telegram), `done`
+(10 seconds after `painted`; anything else is a start that did not finish). "TV screen parts" are
+`code` (the TV screen's script and style), `bar`, `keys` (the remote's handling) and `focus`. So ask
+for the app to be opened first, until it fails, and for this page after it.
+An app closed by hand within 10 seconds of `painted` also reads as unfinished: ask whether it crashed.
+
 - Give people the `/libav/check` address. It holds a copy (the deploy job makes it) that every
   service worker the site has ever installed leaves to the network, so it opens on the first try.
   `/tv/check.html` is the same page, but a browser still holding a worker from before the check

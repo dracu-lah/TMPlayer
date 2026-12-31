@@ -140,9 +140,6 @@ class PlayerSheets(
             val qualities: List<com.tmplayer.data.TelegramQuality> = emptyList(),
             val playingQuality: Int = 0,
             val onQuality: (Int) -> Unit = {},
-            /** The audio track playing ("Malayalam"), and the picker it opens: null when there is no audio to choose. */
-            val audio: String? = null,
-            val onAudio: (() -> Unit)? = null,
             /** Why a Telegram copy plays in place of the upload, or null while the upload plays. */
             val note: String? = null,
         ) : Sheet
@@ -245,11 +242,9 @@ class PlayerSheets(
         qualities: List<com.tmplayer.data.TelegramQuality> = emptyList(),
         playingQuality: Int = 0,
         onQuality: (Int) -> Unit = {},
-        audio: String? = null,
-        onAudio: (() -> Unit)? = null,
         note: String? = null,
     ) {
-        sheet.value = Sheet.Copies(copies, playing, chatOf, onPick, qualities, playingQuality, onQuality, audio, onAudio, note)
+        sheet.value = Sheet.Copies(copies, playing, chatOf, onPick, qualities, playingQuality, onQuality, note)
     }
 
     private fun close() {
@@ -327,8 +322,6 @@ class PlayerSheets(
                 qualities = shown.qualities,
                 playingQuality = shown.playingQuality,
                 onQuality = { close(); shown.onQuality(it) },
-                audio = shown.audio,
-                onAudio = shown.onAudio?.let { open -> { close(); open() } },
                 note = shown.note,
             )
             is Sheet.LowStorageOffer -> {
@@ -517,7 +510,11 @@ private fun SpeedFigure(speed: Float, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
         label = "fineSpeed",
     ) { shown ->
-        FitText(PlaybackSpeed.label(shown), MaterialTheme.typography.headlineSmall, color = Tone.text)
+        FitText(
+            PlaybackSpeed.label(shown),
+            MaterialTheme.typography.headlineSmall.merge(com.tmplayer.ui.theme.Tabular),
+            color = Tone.text,
+        )
     }
 }
 
@@ -1028,9 +1025,6 @@ internal fun CopiesSheet(
     qualities: List<com.tmplayer.data.TelegramQuality> = emptyList(),
     playingQuality: Int = 0,
     onQuality: (Int) -> Unit = {},
-    /** The audio playing and the picker for it, so the one chip on the player reaches the copies and the audio together. */
-    audio: String? = null,
-    onAudio: (() -> Unit)? = null,
     /** Why a Telegram copy plays: the first line, which a press answers with the upload. */
     note: String? = null,
 ) {
@@ -1066,6 +1060,7 @@ internal fun CopiesSheet(
         ignoreRelease = !touch,
         fullScreen = true,
         panelMax = 920.dp,
+        beforeClose = { com.tmplayer.ui.browse.CopyTagsInfo(notes) },
     ) {
         com.tmplayer.ui.browse.CopyCardList(
             rows = choices.rows,
@@ -1077,24 +1072,11 @@ internal fun CopiesSheet(
             selected = ::ticked,
             focusRequester = focus,
             focusOn = ::ticked,
-            leadingCount = (if (note != null) 1 else 0) + (if (onAudio != null) 1 else 0) + (if (notes.isNotEmpty()) 1 else 0),
+            leadingCount = if (note != null) 1 else 0,
             leading = {
                 if (note != null) {
                     item(key = "copies-why") {
                         ChoiceLine(title = note, detail = s.detailUploadQuality, selected = false) { onQuality(0) }
-                    }
-                }
-                if (onAudio != null) {
-                    item(key = "copies-audio") {
-                        ChoiceLine(title = s.playerAudio, detail = audio.orEmpty(), selected = false) { onAudio() }
-                    }
-                }
-                if (notes.isNotEmpty()) {
-                    item(key = "copies-notes") {
-                        Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(s.detailCopyTagsHeading, style = MaterialTheme.typography.labelLarge, color = Tone.text)
-                            notes.forEach { line -> Text(line, style = MaterialTheme.typography.bodyMedium, color = Tone.muted) }
-                        }
                     }
                 }
             },

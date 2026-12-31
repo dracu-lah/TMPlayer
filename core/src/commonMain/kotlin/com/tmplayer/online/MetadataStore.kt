@@ -45,6 +45,7 @@ class MetadataStore(private val file: File) : MetaSettingsStore {
             searchOnlyMine = p.getProperty(MINE_CHOSEN) != "true" || p.getProperty("search_only_mine") != "false",
             skipModes = SkipModes.decode(p.getProperty("skip_modes")),
             offByChoice = onAgain && p.getProperty("off_by_choice") == "true",
+            spanishTitles = SpanishTitles.of(p.getProperty("spanish_titles")),
         )
     }
 
@@ -62,6 +63,7 @@ class MetadataStore(private val file: File) : MetaSettingsStore {
         p[MINE_CHOSEN] = "true"
         p["skip_modes"] = s.skipModes.encode()
         p["off_by_choice"] = s.offByChoice.toString()
+        p["spanish_titles"] = s.spanishTitles.key
         p[ON_AGAIN] = "true"
         val _ = runCatching {
             file.parentFile?.mkdirs()

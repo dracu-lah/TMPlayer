@@ -76,6 +76,8 @@ for (const size of SIZES) {
                 await page.addStyleTag({ content: `html { font-size: ${size.text}% !important; }` })
                 // The row measures again when its width changes: turn the screen there and back.
                 await page.setViewportSize({ width: size.width + 2, height: size.height })
+                // A loaded machine folds both turns into one frame, and the row then sees no change: let one be drawn.
+                await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
                 await page.setViewportSize({ width: size.width, height: size.height })
             }
             const words = await check(page, size.lang === 'ar')

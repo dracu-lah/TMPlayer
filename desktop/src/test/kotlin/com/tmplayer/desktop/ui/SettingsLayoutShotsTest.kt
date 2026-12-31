@@ -7,6 +7,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
+import com.tmplayer.data.Accent
 import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.DownloadRunner
 import com.tmplayer.data.SettingsStore
@@ -105,6 +106,28 @@ class SettingsLayoutShotsTest {
         runBlocking { settings.setThemeChoice(ThemeChoice.System); settings.setPureBlack(false) }
     }
 
+    /** Appearance, Playback and Storage at 800 and 1280 wide: light, dark and dark at a 1.5 font. */
+    @Test
+    fun groupedPagesPictures() {
+        assumeShots()
+        val pages = listOf(SettingsCategory.Appearance, SettingsCategory.Playback, SettingsCategory.Storage)
+        for (width in listOf(800, 1280)) {
+            for (page in pages) {
+                for ((name, dark, font) in listOf(Triple("light", false, 1f), Triple("dark", true, 1f), Triple("dark-font1.5", true, 1.5f))) {
+                    val png = render(Size("grouped", width, if (font > 1f) 2800 else 2200, 1f), dark, font = font) {
+                        SettingsPage(shell, "2.0.0", initialCategory = page, initialAdvancedOpen = true)
+                    }
+                    save("${page.name.lowercase()}-$width-$name.png", png)
+                }
+            }
+        }
+        // The open page's mark in the list, on true black and in a colour of the viewer's own.
+        val appearance: @Composable () -> Unit = { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Appearance) }
+        val wide = Size("grouped", 1280, 900, 1f)
+        save("mark-1280-black.png", render(wide, dark = true, black = true, page = appearance))
+        save("mark-1280-custom.png", render(wide, dark = true, accent = Accent.Custom, custom = 0xFF00A86B.toInt(), page = appearance))
+    }
+
     @Test
     fun systemAppearanceWords() {
         assertEquals(true, SystemAppearance.portalScheme(org.freedesktop.dbus.types.UInt32(1)))
@@ -117,16 +140,27 @@ class SettingsLayoutShotsTest {
         assertNull(SystemAppearance.gsettingsScheme(null, null))
     }
 
-    private fun render(size: Size, dark: Boolean, black: Boolean = false, page: @Composable () -> Unit): ByteArray =
-        ImageComposeScene(size.width, size.height, Density(size.scale)) {
-            TmMaterialTheme(dark = dark, black = black) {
+    private fun render(
+        size: Size,
+        dark: Boolean,
+        black: Boolean = false,
+        font: Float = 1f,
+        accent: Accent = Accent.Default,
+        custom: Int? = null,
+        page: @Composable () -> Unit,
+    ): ByteArray =
+        ImageComposeScene(size.width, size.height, Density(size.scale, font)) {
+            TmMaterialTheme(dark = dark, black = black, accent = accent, customAccent = custom) {
                 Surface(Modifier.fillMaxSize(), color = Tone.background) { page() }
             }
         }.use { scene ->
             scene.render(0)
             Thread.sleep(300)
             scene.render(500_000_000)
-            scene.render(1_000_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes
+            // The open page's mark fades in over two more frames once the rows have their places.
+            scene.render(1_000_000_000)
+            scene.render(1_500_000_000)
+            scene.render(2_000_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes
         }
 
     private fun save(name: String, png: ByteArray) {

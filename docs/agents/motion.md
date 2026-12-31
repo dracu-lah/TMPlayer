@@ -36,8 +36,28 @@ no bounce. People notice where they are going, not the animation. Working exampl
 11. **Focus is final on the first frame,** in sight and at its place. The move only catches up.
 12. **Never the only sign.** What motion says, a resting picture, a word or a state says too.
 
-Not ours, on purpose: bounce (also after a throw), tilt and parallax on focus, blurring in or out, a ring
-on focus.
+A number that runs does not push its neighbours about: equal width digits (`Tabular`), not an animation.
+
+Not ours today, on purpose: bounce (also after a throw; the next section says what will change), tilt and
+parallax on focus, blurring in or out, a ring on focus.
+
+## Where we are going: Expressive springs
+
+**Not built yet.** Everything else on this page, the figures too, is what the code does today, and new work
+follows it until a step is built and this page is changed with it.
+
+The user chose Google's Material 3 Expressive motion as the direction (2026-12-31). In plain words: a small
+thing that changes place, size or corners may swing a little past its new place and settle back, so it feels
+alive. Colour and fading never swing. It comes one small move at a time, each judged on a phone before the next.
+
+- Official figures (damping, stiffness): place and shape 0.6 and 800 for small things, 0.8 and 380 for most,
+  0.8 and 200 for whole screens; colour 1 with 3800, 1600 and 800
+  ([how it works](https://m3.material.io/styles/motion/overview/how-it-works),
+  [figures for the web](https://m3.material.io/styles/motion/overview/specs)).
+- What stays: the first frame answers, a move can turn round halfway, draw and layer only, Subtle, Off and
+  weak televisions as below, no swing on television focus, on the video, on whole pages or on running text.
+- The steps, their order and how to try each: `private/plans/expressive-motion-2026-12-31.md` (on the
+  owner's machine, not in the repository).
 
 ## Full, Subtle, Off
 
@@ -132,6 +152,8 @@ Use the part; a screen writes no motion of its own.
 | `PressButton`, `PressTonalButton`, `PressOutlinedButton`, `PressIconButton`, `TmButton`, `Modifier.pressScale`, `tvPressScale`, `rememberPressSink`, `View.pressSinks`; web `:active` | `Press` |
 | `rememberFocusScale`, `FocusStyle`; web `.focused`; mouse on a card | `Focus` |
 | `TabHighlight`, phone bar and rail, desktop bar, `GlideMark` (`ChipSlider`, season tabs), `PillSwitch`, `TmSwitch`, `CarouselDots` | `Highlight` |
+| `ChoiceGroup`: the chosen cell's corners round in place (`Highlight`), its colour in `Fade`; nothing travels across the gaps. Below Full the corners are there at once | `Highlight`, `Fade` |
+| `Modifier.groupedCard`: a pressed or hovered row's corners, drawn only, none on a television | `Highlight` |
 | `TvMenu`, `ChoicePopover`, `Tips`, `ToastCard`, `SwapIcon`, `StarIcon`, `SelectableIcon`, player chips, web menus and toasts | `Small` |
 | `FloatingWindow`, `TvAccountSheet`, dialogs, `PlayerMorePanel`, `PlayerEpisodes`, `PlayerSheets`, `PlayerControls`, desktop `PlayerOverlay`, web `.pc-panel` and sheets | `Part` |
 | `SectionPager` in `PhoneBrowse`, `Modifier.arrive`, season change, `CarouselTurn` | `Beside` |

@@ -75,7 +75,11 @@ import kotlinx.coroutines.Dispatchers
 import com.tmplayer.platform.Background
 import kotlinx.coroutines.launch
 import com.tmplayer.data.Effects
+import com.tmplayer.data.BlurChoice
 import com.tmplayer.data.FastChoice
+import com.tmplayer.ui.theme.automaticOnOffIcon
+import com.tmplayer.ui.theme.blurChoiceLabel
+import com.tmplayer.ui.theme.blurDetail
 import com.tmplayer.desktop.os.DesktopFastMode
 import com.tmplayer.ui.theme.fastChoiceLabel
 import com.tmplayer.ui.theme.fastModeDetail
@@ -88,6 +92,13 @@ import kotlinx.coroutines.withContext
  * with the desktop's own rows where the phone has its touch ones.
  */
 
+/** The sun, the moon, and the automatic mark for System, as on the phone. */
+private fun themeIcon(choice: ThemeChoice) = when (choice) {
+    ThemeChoice.System -> automaticOnOffIcon(0)
+    ThemeChoice.Light -> TmIcons.Sun
+    ThemeChoice.Dark -> TmIcons.Theme
+}
+
 /** What the app costs to draw on this computer ([com.tmplayer.data.FastMode]); taste is the switch under it. */
 @Composable
 private fun FastModeRow(settings: SettingsStore) {
@@ -97,7 +108,7 @@ private fun FastModeRow(settings: SettingsStore) {
     val machine by DesktopFastMode.shared.machine.collectAsState()
     val verdict by remember(settings, machine) { settings.fastMode(machine.facts) }.collectAsState(initial = null)
     Setting(s.settingsFastMode, s.fastModeDetail(choice, verdict), icon = TmIcons.Flash) {
-        Segments(FastChoice.entries, choice, { s.fastChoiceLabel(it) }) { picked -> scope.launch { settings.setFastChoice(picked) } }
+        Segments(FastChoice.entries, choice, { s.fastChoiceLabel(it) }, choiceIcon = { automaticOnOffIcon(it.ordinal) }) { picked -> scope.launch { settings.setFastChoice(picked) } }
     }
 }
 
@@ -114,7 +125,20 @@ private fun EffectsRow(settings: SettingsStore) {
     }
 }
 
-/** Appearance and language: the theme, the language, the interface size and the window's title bar. */
+/** "Reduce blur": glass and blurred backdrops, never an 18+ picture's blur. */
+@Composable
+private fun ReduceBlurRow(settings: SettingsStore) {
+    val s = LocalStrings.current
+    val scope = rememberCoroutineScope()
+    val choice by settings.blurChoice.collectAsState(initial = BlurChoice.Automatic)
+    Setting(s.settingsReduceBlur, s.blurDetail(choice), icon = TmIcons.Layers) {
+        Segments(BlurChoice.entries, choice, { s.blurChoiceLabel(it) }, choiceIcon = { automaticOnOffIcon(it.ordinal) }) { picked ->
+            scope.launch { settings.setBlurChoice(picked) }
+        }
+    }
+}
+
+/** Appearance and language: the language, then theme and colours, text and layout, speed and the window. */
 @Composable
 internal fun AppearanceRows(state: ShellState) {
     val s = LocalStrings.current
@@ -139,6 +163,8 @@ internal fun AppearanceRows(state: ShellState) {
     val desktop by state.extras.prefs.state.collectAsState()
     var pickingLanguage by remember { mutableStateOf(false) }
 
+    Action(s.settingsLanguage, s.languageRowDetail(language), TmIcons.Language) { pickingLanguage = true }
+    Group(s.settingsSectionThemeColours)
     // The choices below, live: a card in the theme, colour, typeface and contrast as they stand.
     Setting(s.settingsAppearancePreview, "") {
         com.tmplayer.ui.components.AppearancePreview(Modifier.widthIn(max = 420.dp))
@@ -146,15 +172,20 @@ internal fun AppearanceRows(state: ShellState) {
     Setting(
         s.settingsTheme,
         if (theme == ThemeChoice.System) s.themeSystemDesktopDetail else theme.description,
+        // Folded away under Light, Pure black is found on this row, which brings it back.
+        modifier = if (theme.offersPureBlack) Modifier else Modifier.seekable(s.settingsPureBlack),
         icon = TmIcons.Theme,
     ) {
-        Segments(ThemeChoice.entries, theme, { it.label }) { scope.launch { settings.setThemeChoice(it) } }
+        Segments(ThemeChoice.entries, theme, { it.label }, choiceIcon = { themeIcon(it) }) { scope.launch { settings.setThemeChoice(it) } }
     }
     // Pure black, the usual switch under the theme: offered under System and Dark, folded away
     // under Light, where it would change nothing.
-    com.tmplayer.ui.components.RevealUnder(theme.offersPureBlack, Modifier.layoutId(SettingsPart.PlainRow)) {
-        Toggle(s.settingsPureBlack, s.themeBlackDetail, pureBlack, icon = TmIcons.PureBlack) { on ->
-            scope.launch { settings.setPureBlack(on) }
+    val blackRow = remember { RowState() }
+    com.tmplayer.ui.components.RevealUnder(theme.offersPureBlack, Modifier.layoutId(SettingsPart.Row(blackRow, switch = true))) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalRowState provides blackRow) {
+            Toggle(s.settingsPureBlack, s.themeBlackDetail, pureBlack, icon = TmIcons.PureBlack) { on ->
+                scope.launch { settings.setPureBlack(on) }
+            }
         }
     }
     // The accent colour as swatches, each named by its tooltip and to a screen reader.
@@ -167,9 +198,6 @@ internal fun AppearanceRows(state: ShellState) {
             onCustom = { argb -> scope.launch { settings.setCustomAccent(argb) } },
         )
     }
-    Setting(s.settingsTypeface, s.settingsTypefaceDetail, icon = TmIcons.TextSize) {
-        Segments(com.tmplayer.data.AppTypeface.entries, typeface, { it.label }) { scope.launch { settings.setTypeface(it) } }
-    }
     // Follow the system, On or Off (WP-50): the choice wins; a stored on counts as On. Choosing On or
     // Off also writes the shared flag, so a backup and the phone's row say the same; Follow leaves it.
     val systemChoices = listOf<Boolean?>(null, true, false)
@@ -180,13 +208,9 @@ internal fun AppearanceRows(state: ShellState) {
             if (picked != null) scope.launch { settings.setHighContrast(picked) }
         }
     }
-    FastModeRow(settings)
-    EffectsRow(settings)
-    Action(s.settingsLanguage, s.languageRowDetail(language), TmIcons.Language) { pickingLanguage = true }
-    // The big-screen mode for a computer on a television (plan 8.7). Desktop or TV, no Auto: a
-    // computer cannot tell a television from a monitor, so the viewer, or `--tv`, says so.
-    Setting(s.settingsLayout, s.settingsLayoutDetailDesktop, icon = TmIcons.Tv) {
-        Segments(DesktopLayout.entries, BigScreen.override ?: desktop.layout, { it.label }) { picked -> pickLayout(state, picked) }
+    Group(s.settingsSectionTextLayout)
+    Setting(s.settingsTypeface, s.settingsTypefaceDetail, icon = TmIcons.TextSize) {
+        Segments(com.tmplayer.data.AppTypeface.entries, typeface, { it.label }) { scope.launch { settings.setTypeface(it) } }
     }
     Setting(s.interfaceSize, s.interfaceSizeDetail, icon = TmIcons.TextSize) {
         // The shared sizes and the desktop's own Huge (WP-50); Ctrl+= and Ctrl+- step them, Ctrl+0 resets.
@@ -195,6 +219,16 @@ internal fun AppearanceRows(state: ShellState) {
             if (picked != DesktopSize.Huge) scope.launch { settings.setUiScale(picked.scale) }
         }
     }
+    // The big-screen mode for a computer on a television (plan 8.7). Desktop or TV, no Auto: a
+    // computer cannot tell a television from a monitor, so the viewer, or `--tv`, says so.
+    Setting(s.settingsLayout, s.settingsLayoutDetailDesktop, icon = TmIcons.Tv) {
+        Segments(DesktopLayout.entries, BigScreen.override ?: desktop.layout, { it.label }) { picked -> pickLayout(state, picked) }
+    }
+    Group(s.settingsSectionSpeedEffects)
+    FastModeRow(settings)
+    ReduceBlurRow(settings)
+    EffectsRow(settings)
+    Group(s.keysGroupWindow)
     Toggle(
         s.settingsStartFullscreen,
         if (desktop.startFullscreen) s.settingsStartFullscreenOn else s.settingsStartFullscreenOff,
@@ -221,6 +255,7 @@ internal fun AppearanceRows(state: ShellState) {
     LaunchAtLoginRow()
     AppMenuRow()
 
+    GroupBreak()
     // Back to the defaults, with Undo in its place for a few seconds after: one row, so the
     // keyboard stays on it through both presses.
     val taken = undo
@@ -256,8 +291,8 @@ internal fun pickLayout(state: ShellState, picked: DesktopLayout) {
 }
 
 /**
- * Playback: what plays next and how, the sound, the decoding and the controls, in the phone's
- * order. Low storage mode is on the Storage page.
+ * Playback: what plays next, opening a video, the player's controls and the mouse, under the
+ * phone's headings, then the Advanced fold. Low storage mode is on the Storage page.
  */
 @Composable
 internal fun PlaybackRows(
@@ -278,22 +313,37 @@ internal fun PlaybackRows(
     val resumeRewindMs by settings.resumeRewindMs.collectAsState(initial = ResumeRewind.DEFAULT_MS)
     val desktop by state.extras.prefs.state.collectAsState()
 
+    Group(s.settingsSectionPlaysNext)
     Toggle(s.settingsAutoplay, if (autoplay) s.settingsAutoplayOn else s.settingsAutoplayOff, autoplay, icon = TmIcons.Play) {
         scope.launch { settings.setAutoplayNext(it) }
     }
-    // Preview pictures (TP1): real frames over the seek bar, the same switch as the phone's and the TV's.
-    if (com.tmplayer.data.Trickplay.PICTURES_SHOWN) {
-        val previews by settings.trickplay.collectAsState(initial = true)
-        Toggle(s.settingsTrickplay, if (previews) s.settingsTrickplayOn else s.settingsTrickplayOff, previews, icon = TmIcons.Frames) {
-            scope.launch { settings.setTrickplay(it) }
+    // Four short choices, so all of them at once, as the theme row has them.
+    Setting(s.settingsResumeRewind, s.settingsResumeRewindDetail, icon = TmIcons.History) {
+        Segments(ResumeRewind.CHOICES_MS, resumeRewindMs, { ResumeRewind.label(it) }) {
+            scope.launch { settings.setResumeRewindMs(it) }
         }
     }
+    Group(s.settingsSectionOpeningVideo)
     Toggle(
         s.settingsDetailFirst,
         if (detailFirst) s.settingsDetailFirstClickOn else s.settingsDetailFirstClickOff,
         detailFirst,
         icon = TmIcons.Info,
     ) { on -> scope.launch { settings.setDetailFirst(on) } }
+    DefaultPlayerRow(state)
+    // A TV that discovery never finds: the same dialog as the player's Cast menu, reached without starting a cast.
+    var addingTv by remember { mutableStateOf(false) }
+    Action(s.castAddEntry, s.settingsAddTvDetail, TmIcons.Tv) { addingTv = true }
+    if (addingTv) {
+        val saved by com.tmplayer.desktop.cast.DesktopCast.discovery.saved.collectAsState()
+        com.tmplayer.ui.components.AddTvDialog(
+            saved = saved,
+            onAdd = com.tmplayer.desktop.cast.DesktopCast.discovery::add,
+            onRemove = com.tmplayer.desktop.cast.DesktopCast.discovery::remove,
+            onDismiss = { addingTv = false },
+        )
+    }
+    Group(s.settingsSectionPlayerControls)
     // Low storage mode and Download the whole video first are on Storage and downloads, with the
     // rest of what decides the room TMPlayer takes (user, 2026-10-22; U20); the sound and the
     // audio language are on Subtitles and audio.
@@ -312,24 +362,12 @@ internal fun PlaybackRows(
             )
         }
     }
-    // Four short choices, so all of them at once, as the theme row has them.
-    Setting(s.settingsResumeRewind, s.settingsResumeRewindDetail, icon = TmIcons.History) {
-        Segments(ResumeRewind.CHOICES_MS, resumeRewindMs, { ResumeRewind.label(it) }) {
-            scope.launch { settings.setResumeRewindMs(it) }
+    // Preview pictures (TP1): real frames over the seek bar, the same switch as the phone's and the TV's.
+    if (com.tmplayer.data.Trickplay.PICTURES_SHOWN) {
+        val previews by settings.trickplay.collectAsState(initial = true)
+        Toggle(s.settingsTrickplay, if (previews) s.settingsTrickplayOn else s.settingsTrickplayOff, previews, icon = TmIcons.Frames) {
+            scope.launch { settings.setTrickplay(it) }
         }
-    }
-    DefaultPlayerRow(state)
-    // A TV that discovery never finds: the same dialog as the player's Cast menu, reached without starting a cast.
-    var addingTv by remember { mutableStateOf(false) }
-    Action(s.castAddEntry, s.settingsAddTvDetail, TmIcons.Tv) { addingTv = true }
-    if (addingTv) {
-        val saved by com.tmplayer.desktop.cast.DesktopCast.discovery.saved.collectAsState()
-        com.tmplayer.ui.components.AddTvDialog(
-            saved = saved,
-            onAdd = com.tmplayer.desktop.cast.DesktopCast.discovery::add,
-            onRemove = com.tmplayer.desktop.cast.DesktopCast.discovery::remove,
-            onDismiss = { addingTv = false },
-        )
     }
     // The mouse where the phone has its gestures, then Advanced, ending in the decoder choice:
     // a first screen with "Force software decoding" on it read as jargon (Raju pass 2, 11.3).
@@ -762,16 +800,6 @@ internal fun PrivacyRows(state: ShellState, onPin: (DesktopPinFlow) -> Unit, onK
             }
         },
     )
-    // 18+ videos stay blurred unless this is on AND Telegram's own account allows it (LG7); disabled with the reason when the account decides.
-    val showSensitive by settings.showSensitive.collectAsState(initial = false)
-    val locked = com.tmplayer.ui.components.SensitiveGate.accountLocked
-    Toggle(
-        s.settingsShowSensitive,
-        if (locked) s.settingsShowSensitiveAccount else s.settingsShowSensitiveDetail,
-        showSensitive && !locked,
-        icon = TmIcons.VisibilityOff,
-        enabled = !locked,
-    ) { on -> scope.launch { settings.setShowSensitive(on) } }
     if (appLock.pinSet) {
         Action(
             s.lockRemovePin,
@@ -790,6 +818,16 @@ internal fun PrivacyRows(state: ShellState, onPin: (DesktopPinFlow) -> Unit, onK
     // What leaves this computer and what the privacy page says about it (moved from About and help
     // by U20): the one switch that sends anything, beside the page explaining it.
     Group(s.settingsPrivacy)
+    // 18+ videos stay blurred unless this is on AND Telegram's own account allows it (LG7); disabled with the reason when the account decides.
+    val showSensitive by settings.showSensitive.collectAsState(initial = false)
+    val locked = com.tmplayer.ui.components.SensitiveGate.accountLocked
+    Toggle(
+        s.settingsShowSensitive,
+        if (locked) s.settingsShowSensitiveAccount else s.settingsShowSensitiveDetail,
+        showSensitive && !locked,
+        icon = TmIcons.VisibilityOff,
+        enabled = !locked,
+    ) { on -> scope.launch { settings.setShowSensitive(on) } }
     Action(s.settingsPrivacy, s.settingsPrivacyComputer, TmIcons.Lock, end = RowEnd.External) {
         OpenExternal.browse(About.PRIVACY)
     }
@@ -827,6 +865,7 @@ internal fun AccountRows(state: ShellState) {
     Group(s.settingsAccountSignedIn)
     // Where the account is signed in, and ending a session (CP83): behind this page's PIN.
     Action(s.settingsDevices, s.settingsDevicesDetail, TmIcons.Phone) { com.tmplayer.ui.settings.DevicesScreenState.open = true }
+    Group(s.settingsSectionSync)
     // Keep my place on all my devices (FQ12, moved here from Library): the one switch for the sync
     // file in the viewer's own Saved Messages, the privacy line as its words. Turning it on is the
     // answer to the question, so it asks nothing more; off keeps the file, which the row below
@@ -963,10 +1002,12 @@ internal fun ProfileRows(state: ShellState) {
     }.collectAsState()
     val several = com.tmplayer.data.ProfilePicker.atLaunch(list)
     var confirmRemoveAll by remember { mutableStateOf(false) }
+    val canAdd = flow?.switcher?.listUnread != true && com.tmplayer.data.AccountRules.canAdd(list)
+    if (several || canAdd) Group(s.settingsSectionProfiles)
     if (several) {
         Action(s.profilesSwitchProfile, list.active?.shownName.orEmpty(), TmIcons.Person) { flow?.ask() }
     }
-    if (flow?.switcher?.listUnread != true && com.tmplayer.data.AccountRules.canAdd(list)) {
+    if (canAdd) {
         Action(s.profilesAdd, s.profilesAddDetail(count = com.tmplayer.data.AccountRules.MAX), TmIcons.PersonAdd) { flow?.add() }
     }
     if (several) {

@@ -1,7 +1,9 @@
 package com.tmplayer.ui.settings
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -22,8 +24,8 @@ import com.tmplayer.ui.theme.TileHue
 
 /**
  * Lays the items [build] adds out as grouped cards: every run of rows between two section titles
- * (or notes) becomes one card on a phone, its first and last rows rounded and the ones between
- * divided by an inset line.
+ * (or notes) becomes one card on a phone, its first and last rows rounded and the ones between a
+ * small gap apart. Only a heading or a note ends a card, whatever kinds of rows it holds.
  *
  * The pages add their rows with the plain `item { }` they always did; this scope collects them,
  * works out where each one sits in its run, and only then hands them to the list. A section title
@@ -69,23 +71,26 @@ internal fun LazyListScope.settingsGroups(pageHue: TileHue? = null, build: LazyL
         val sectionStart = starts.lastOrNull { it <= index } ?: index
         val nextSection = starts.firstOrNull { it > index } ?: -1
         val previousSection = starts.lastOrNull { it < sectionStart } ?: -1
-        // A switch row has no chip and a page row has one, so a run that mixes them is two cards
-        // (D16): the words would otherwise start at two different edges.
-        val place = GroupPlace(
-            first = collected.getOrNull(index - 1)?.let { it.breaks || it.isSwitch != entry.isSwitch } ?: true,
-            last = collected.getOrNull(index + 1)?.let { it.breaks || it.isSwitch != entry.isSwitch } ?: true,
-        )
+        // The rows of this card: from the break above to the break below. A folded row is skipped, so
+        // its neighbours take its corners.
+        var from = index
+        while (from > 0 && !collected[from - 1].breaks) from--
+        var to = index
+        while (to < collected.lastIndex && !collected[to + 1].breaks) to++
+        val shown = (from..to).filter { collected[it].shown }
+        val place = GroupPlace(first = index == shown.firstOrNull(), last = index == shown.lastOrNull())
+        // A switch has no chip and a page row has one: in a card with both, the switch shows its chip
+        // ([LocalMixedGroup]) so all the words start on one edge.
+        val mixed = shown.any { collected[it].isSwitch } && shown.any { !collected[it].isSwitch }
         // A key of its own for a row with none: the pane finds the row again by it (WP-75).
         item(entry.key ?: settingsRowKey(index), entry.contentType) {
-            CompositionLocalProvider(LocalGroupPlace provides place, LocalPageHue provides pageHue) { OutsidePaneSpec {
+            CompositionLocalProvider(LocalGroupPlace provides place, LocalMixedGroup provides mixed, LocalPageHue provides pageHue) { OutsidePaneSpec {
                 if (isTouch()) {
                     Box(
                         Modifier
                             .fillMaxWidth()
                             .padding(top = if (place.first) GROUP_GAP else 0.dp, bottom = if (place.last) GROUP_GAP else 0.dp)
-                            // Full width on a phone: a line that starts at the words and ends at the
-                            // card's edge read as a broken border (user, 2026-12-03).
-                            .groupedCard(place, dividerStart = 0.dp),
+                            .groupedCard(place),
                     ) {
                         entry.content(this@item)
                     }
@@ -134,11 +139,36 @@ internal fun LazyListScope.sectionTitle(text: @Composable () -> String) {
 }
 
 /**
+ * A section without a heading on screen, for a group whose first row already says its name: the card
+ * above closes with the same gap, and the breadcrumb and the Page keys still take [name] as a section.
+ */
+internal fun LazyListScope.sectionGap(name: @Composable () -> String) {
+    if (this is GroupCollector) {
+        gapEntry(name)
+    } else {
+        item(contentType = SectionBreak) { SectionGap() }
+    }
+}
+
+@Composable
+private fun SectionGap() {
+    Spacer(Modifier.height(if (isTouch()) 24.dp else 12.dp))
+}
+
+/**
  * A row that is a switch ([ToggleRow]): plain, without a chip. A run of them sits in a card of
  * its own, apart from the rows that open something.
  */
 internal fun LazyListScope.switchItem(key: Any? = null, content: @Composable LazyItemScope.() -> Unit) {
     item(key = key, contentType = SwitchRow, content = content)
+}
+
+/**
+ * A row that can fold away ([com.tmplayer.ui.components.RevealUnder]): while it is not [shown] it
+ * takes no corner of its card, and no height or gap.
+ */
+internal fun LazyListScope.foldingItem(shown: Boolean, key: Any? = null, content: @Composable LazyItemScope.() -> Unit) {
+    item(key = key, contentType = if (shown) null else FoldedRow, content = content)
 }
 
 /** Small print under a group, outside its card. */
@@ -158,8 +188,14 @@ internal val LocalGroupPlace = staticCompositionLocalOf { GroupPlace.Alone }
  */
 internal val LocalPageHue = staticCompositionLocalOf<TileHue?> { null }
 
-/** The content type of a switch row, which [settingsGroups] keeps in a card apart from the other rows. */
+/** Whether the card of the row being drawn holds both switches and rows that open something. */
+internal val LocalMixedGroup = staticCompositionLocalOf { false }
+
+/** The content type of a switch row ([switchItem]). */
 private object SwitchRow
+
+/** The content type of a row folded away ([foldingItem]). */
+private object FoldedRow
 
 /** The content type that marks an item as outside the cards: a note. */
 private object GroupBreak
@@ -183,6 +219,8 @@ private class Entry(
     val breaks: Boolean get() = contentType === GroupBreak || contentType === SectionBreak
 
     val isSwitch: Boolean get() = contentType === SwitchRow
+
+    val shown: Boolean get() = contentType !== FoldedRow
 }
 
 /**
@@ -196,6 +234,11 @@ private class GroupCollector(target: LazyListScope) : LazyListScope by target {
     /** A section title: a break like a note, which also names the rows under it. */
     fun sectionEntry(text: @Composable () -> String) {
         entries += Entry(null, SectionBreak, { SectionTitle(text()) }, section = text)
+    }
+
+    /** [sectionGap]. */
+    fun gapEntry(name: @Composable () -> String) {
+        entries += Entry(null, SectionBreak, { SectionGap() }, section = name)
     }
 
     override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {

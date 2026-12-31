@@ -2,7 +2,6 @@ package com.tmplayer.ui.browse
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -14,6 +13,7 @@ import androidx.compose.ui.geometry.Size
 import com.tmplayer.ui.components.GlideMark
 import com.tmplayer.ui.components.glideMark
 import com.tmplayer.ui.components.glideSlot
+import com.tmplayer.ui.theme.Tone
 
 internal val LocalChipSlider = staticCompositionLocalOf<GlideMark?> { null }
 
@@ -28,7 +28,7 @@ internal fun Modifier.chipSlot(selected: Boolean): Modifier = glideSlot(LocalChi
 @Composable
 internal fun ChipSliderBox(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val mark = remember { GlideMark() }
-    val fill = MaterialTheme.colorScheme.secondaryContainer
+    val fill = Tone.selectedFill
     Box(
         modifier.glideMark(mark) { rect, alpha ->
             // The chip's own height, not its touch target's, centred where the chip is.

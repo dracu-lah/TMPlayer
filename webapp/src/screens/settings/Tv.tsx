@@ -21,7 +21,7 @@ import { SignOut } from './SignOut'
 import { VersionFooter } from '../../ui/VersionFooter'
 import { PinRows, ProfileMenuButton, RemoveAllButton } from '../../ui/Profiles'
 import { Install, StorageBlock } from './Storage'
-import { chosenDetail, FastChoices, LayoutChoices, LICENCES, ThemeChoices } from './shared'
+import { BlurChoices, chosenDetail, FastChoices, LayoutChoices, LICENCES, ThemeChoices } from './shared'
 import { Icon } from '../../ui/Icon'
 import { ChatsTabRow } from '../../ui/ChatsTabRow'
 
@@ -152,9 +152,11 @@ export function TvSettings() {
                         </Show>
                     </Match>
                     <Match when={page() === 'playback'}>
+                        <h2 class="set-group-title">{t('settings.section_plays_next')}</h2>
                         <TvPanel title="" id="rewind-panel">
                             <Rewind />
                         </TvPanel>
+                        <h2 class="set-group-title">{t('settings.section_player_controls')}</h2>
                         <TvPreviewPictures />
                     </Match>
                     <Match when={page() === 'subtitles'}>
@@ -172,16 +174,22 @@ export function TvSettings() {
                         <div class="panel">
                             <LanguageBlock />
                         </div>
+                        <h2 class="set-group-title">{t('settings.section_theme_colours')}</h2>
                         <TvPanel title={t('settings.theme')} id="theme-label" anchor={rowDomId('theme')}>
                             <ThemeChoices />
                         </TvPanel>
                         <Show when={!layoutFixed()}>
+                            <h2 class="set-group-title">{t('settings.section_text_layout')}</h2>
                             <TvPanel title={t('settings.layout')} id="layout-label" anchor={rowDomId('layout')}>
                                 <LayoutChoices />
                             </TvPanel>
                         </Show>
+                        <h2 class="set-group-title">{t('settings.section_speed_effects')}</h2>
                         <TvPanel title={t('settings.fast_mode')} id="fast-label" anchor={rowDomId('fast_mode')}>
                             <FastChoices />
+                        </TvPanel>
+                        <TvPanel title={t('settings.reduce_blur')} id="blur-label" anchor={rowDomId('reduce_blur')}>
+                            <BlurChoices />
                         </TvPanel>
                     </Match>
                     <Match when={page() === 'home'}>

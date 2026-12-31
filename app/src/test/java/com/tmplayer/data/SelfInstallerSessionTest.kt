@@ -6,10 +6,12 @@ import android.content.IntentSender
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.Signature
+import android.os.Build
 import android.os.Looper
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import com.tmplayer.BuildConfig
+import com.tmplayer.i18n.L
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,6 +34,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowPackageInstaller
+import org.robolectric.util.ReflectionHelpers
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -352,6 +355,55 @@ class SelfInstallerSessionTest {
         assertTrue(finish(install) is SelfInstaller.Result.Failed)
         assertEquals(0, installerScreens())
     }
+
+    private fun endedOn(status: Int, message: String?): SelfInstaller.Result {
+        write()
+        val install = start()
+        committed()
+        answer(PackageInstaller.STATUS_PENDING_USER_ACTION)
+        answer(status, message)
+        val result = finish(install)
+        assertTrue("kept for another try", apk.exists())
+        assertEquals("", runBlocking { SettingsStore(context).updateInstallingNow() })
+        return result
+    }
+
+    private fun blockedOn(maker: String, status: Int, message: String?, words: () -> String) {
+        ReflectionHelpers.setStaticField(Build::class.java, "MANUFACTURER", maker)
+        assertEquals(SelfInstaller.Result.Failed(words()), endedOn(status, message))
+    }
+
+    @Test
+    @Config(sdk = [32])
+    fun `a blocked install says so and keeps the file`() =
+        blockedOn("Google", PackageInstaller.STATUS_FAILURE_BLOCKED, null) { L.updateBlockedDevice }
+
+    @Test
+    @Config(sdk = [32])
+    fun `on Samsung the block names Auto Blocker`() =
+        blockedOn("samsung", PackageInstaller.STATUS_FAILURE_BLOCKED, null) { L.updateBlockedDeviceSamsung }
+
+    @Test
+    @Config(sdk = [32])
+    fun `a verifier's refusal sent as aborted is a block`() = blockedOn(
+        "Google",
+        PackageInstaller.STATUS_FAILURE_ABORTED,
+        "INSTALL_FAILED_VERIFICATION_FAILURE: Install not allowed",
+    ) { L.updateBlockedDevice }
+
+    @Test
+    @Config(sdk = [32])
+    fun `a cancel is quiet and keeps the file`() = assertEquals(
+        SelfInstaller.Result.Cancelled,
+        endedOn(PackageInstaller.STATUS_FAILURE_ABORTED, "INSTALL_FAILED_ABORTED: User rejected permissions"),
+    )
+
+    @Test
+    @Config(sdk = [32])
+    fun `a failure says why and keeps the file`() = assertEquals(
+        SelfInstaller.Result.Failed(L.updateInstallFailed(reason = "INSTALL_FAILED_INTERNAL_ERROR")),
+        endedOn(PackageInstaller.STATUS_FAILURE, "INSTALL_FAILED_INTERNAL_ERROR"),
+    )
 
     @Test
     fun `Android 9 in the background makes no session`() {
