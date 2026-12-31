@@ -62,10 +62,8 @@ suspend fun Updates.downloadAndInstall(context: Context, release: Release) {
         return
     }
     val size = apkFor(release)?.size ?: 0L
-    // An APK kept from the last try already takes its share of that.
     val dir = File(context.cacheDir, "updates")
-    val have = File(dir, apkName(release)).length()
-    if (DiskSpace.read(context, context.cacheDir).freeBytes < AutoInstall.spaceNeeded(size) - have) {
+    if (DiskSpace.read(context, context.cacheDir).freeBytes < roomNeeded(release, dir)) {
         refuse(SelfInstaller.spaceWords(context, size))
         return
     }

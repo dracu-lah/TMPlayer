@@ -100,9 +100,8 @@ object AutoUpdater {
             }
             settings.setUpdateAutoTried(AutoInstall.Tried(offered.version, now).encode())
 
-            val size = Updates.apkFor(offered)?.size ?: 0L
             val dir = File(app.cacheDir, "updates")
-            if (DiskSpace.read(app, app.cacheDir).freeBytes < AutoInstall.spaceNeeded(size)) {
+            if (DiskSpace.read(app, app.cacheDir).freeBytes < Updates.roomNeeded(offered, dir)) {
                 Logger.i(TAG, "No automatic update: not enough space")
                 return false
             }

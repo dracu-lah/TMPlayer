@@ -371,7 +371,22 @@ object Updates {
     }
 
     /** What [download] calls [release]'s APK. */
-    fun apkName(release: Release): String = "TMPlayer-${release.version}.apk"
+    private fun apkName(release: Release): String = "TMPlayer-${release.version}.apk"
+
+    /**
+     * The free space an update to [release] still needs, asked before [download]. Other releases'
+     * APKs in [dir] go first, or one kept from a blocked install could leave no room for the next
+     * for good. Not while a download or an install is under way, which may be reading one. What
+     * is there of this release's own APK needs no room again: it is used, or overwritten.
+     */
+    suspend fun roomNeeded(release: Release, dir: File): Long = withContext(Dispatchers.IO) {
+        val name = apkName(release)
+        val now = _state.value
+        if (now !is UpdateState.Downloading && now !is UpdateState.Installing) {
+            dir.listFiles()?.filter { it.name != name }?.forEach { it.delete() }
+        }
+        AutoInstall.spaceNeeded(apkFor(release)?.size ?: 0L) - File(dir, name).length()
+    }
 
     /** [release]'s APK already whole in [dir], by one of [hashes]; anything else there is removed. */
     private fun keptApk(dir: File, release: Release, hashes: List<String>): File? {

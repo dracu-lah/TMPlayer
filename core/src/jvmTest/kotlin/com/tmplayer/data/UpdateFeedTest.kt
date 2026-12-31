@@ -567,6 +567,25 @@ class UpdateFeedTest {
     }
 
     @Test
+    fun `an older release's apk goes before room is asked for, this one's needs none again`() = runBlocking {
+        val dir = kotlin.io.path.createTempDirectory("updates").toFile()
+        try {
+            val size = 1000L
+            val release = Release("9.0.0", "page", assets = mapOf("android-universal" to ReleaseAsset("u", "a".repeat(64), size)))
+            Updates.configure(installedVersion = "1.19.1", abis = listOf("arm64-v8a"))
+            Updates.backToOffer()
+            val old = java.io.File(dir, "TMPlayer-8.0.0.apk").apply { writeText("old") }
+            assertEquals(AutoInstall.spaceNeeded(size), Updates.roomNeeded(release, dir))
+            assertFalse(old.exists())
+            val kept = java.io.File(dir, "TMPlayer-9.0.0.apk").apply { writeBytes(ByteArray(size.toInt())) }
+            assertEquals(AutoInstall.spaceNeeded(size) - size, Updates.roomNeeded(release, dir))
+            assertTrue(kept.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `the feed's changes are the popup's points, one each`() {
         val release = UpdateFeed.parseFeed(
             """{ "schema": 1, "version": "1.28.0", "notes": "One. Two.", "changes": ["Casting: MKV plays", " ", "Fixes"] }""",
