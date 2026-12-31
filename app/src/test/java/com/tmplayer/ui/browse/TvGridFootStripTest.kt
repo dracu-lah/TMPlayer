@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -205,6 +206,14 @@ class TvGridFootStripTest {
     private fun walk(name: String, last: Regex, arabic: Boolean) {
         check("start")
         shot("$name-first")
+        val image = rule.onRoot().captureToImage()
+        val pixels = image.toPixelMap()
+        val ground = pixels[2, image.height - 1]
+        // History's rows are boxless with gaps between them, so only the grid's foot is read.
+        if (name.startsWith("grid")) assertTrue(
+            "$name: a plain band at the foot",
+            (1..with(rule.density) { 27.dp.roundToPx() }).any { up -> (0 until image.width step 7).any { pixels[it, image.height - up] != ground } },
+        )
         var steps = 0
         var before = textsOf(focused())
         while (steps < 40) {
