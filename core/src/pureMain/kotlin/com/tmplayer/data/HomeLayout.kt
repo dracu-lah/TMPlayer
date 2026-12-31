@@ -16,6 +16,9 @@ package com.tmplayer.data
  * The viewer's order of the rows (2026-11-15) is [order]: Settings, Home, moves a row up or down,
  * and [HomeRows.build] puts the rows it built in that order.
  *
+ * New releases has no default of its own ([releases]): it starts on for a viewer who never arranged
+ * Home, and off for one who did.
+ *
  * Unwatched videos, Watch later and New episodes start off ([HomeOrder.OPTIONAL], [added]): Home
  * fills itself without them (2026-10-23), and a row that is off reads nothing.
  */
@@ -63,12 +66,22 @@ data class HomeLayout(
     val added: Set<String> = emptySet(),
     /** The settings could not be read, so this is not the viewer's Home: save no order from it. */
     val unread: Boolean = false,
+    /** New releases as stored (`home_releases`): on, off, or null when never said ([releasesOn]). */
+    val releases: Boolean? = null,
 ) {
+    /**
+     * Whether the viewer's Home has New releases. Not said reads as on when no order is stored and
+     * Recently added is on, or when the stored order names the row. So a Home somebody arranged, a
+     * backup of one, and an older version's order stay as they were.
+     */
+    val releasesOn: Boolean get() = releases ?: (HomeOrder.RELEASES in order || (order.isEmpty() && recentlyAdded))
+
     /** Whether the row, carousel or cards named [key] are switched on. */
     fun isOn(key: String): Boolean = when {
         key == HomeOrder.CAROUSEL -> carousel
         key == HomeOrder.CONTINUE -> continueWatching
         key == HomeOrder.RECENT -> recentlyAdded
+        key == HomeOrder.RELEASES -> releasesOn && !PlayPolicy.storeBuild
         key.startsWith(CHAT_KEY) -> starredRows && key !in off
         key in HomeOrder.OPTIONAL -> key in added
         else -> key !in off
@@ -80,11 +93,12 @@ data class HomeLayout(
      */
     fun drawnOnly(): HomeLayout = HomeLayout(carousel = carousel, order = order, off = off)
 
-    /** Whether Recently added's videos are wanted at all: for its row or for the carousel. */
-    val needsRecent: Boolean get() = carousel || recentlyAdded
+    /** Whether Recently added's videos are wanted at all: for its row, the carousel or New releases, which reads the same chats. */
+    val needsRecent: Boolean get() = carousel || recentlyAdded || isOn(HomeOrder.RELEASES)
 
     /** Every row off: Home says so and offers its settings, rather than standing blank. */
-    val allOff: Boolean get() = !carousel && !continueWatching && !recentlyAdded && !starredRows && folders.isEmpty() && added.isEmpty()
+    val allOff: Boolean get() = !carousel && !continueWatching && !recentlyAdded && !starredRows && folders.isEmpty() && added.isEmpty() &&
+        !isOn(HomeOrder.RELEASES)
 
     companion object {
         private val CHAT_KEY = HomeOrder.chatKey(0).dropLast(1)
@@ -146,6 +160,7 @@ data class HomeLayout(
             hidden: String? = null,
             openOn: Int? = null,
             added: String? = null,
+            releases: Boolean? = null,
         ): HomeLayout = HomeLayout(
             carousel = carousel ?: true,
             continueWatching = continueWatching ?: true,
@@ -163,6 +178,7 @@ data class HomeLayout(
             hidden = folderIds(hidden).toSet(),
             openOn = openOn?.takeIf { it == OPEN_CHATS || it > 0 } ?: OPEN_HOME,
             added = HomeOrder.parse(added).filterTo(LinkedHashSet()) { it in HomeOrder.OPTIONAL },
+            releases = releases,
         )
 
         const val OPEN_HOME = 0

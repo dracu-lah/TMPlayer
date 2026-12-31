@@ -160,6 +160,7 @@ private val TV_CHANNELS = booleanPreferencesKey("tv_channels")
 private val HOME_CAROUSEL = booleanPreferencesKey("home_carousel")
 private val HOME_CONTINUE = booleanPreferencesKey("home_continue")
 private val HOME_RECENT = booleanPreferencesKey("home_recent")
+private val HOME_RELEASES = booleanPreferencesKey("home_releases") // HomeLayout.releases: not set is read from the order
 private val HOME_STARRED_ROWS = booleanPreferencesKey("home_starred_rows")
 private val HOME_HIDE_WATCHED = booleanPreferencesKey("home_hide_watched")
 private val CARD_LANDSCAPE = booleanPreferencesKey("card_shape_landscape")
@@ -2855,6 +2856,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             hideWatched = it[HOME_HIDE_WATCHED],
             off = it[HOME_OFF],
             added = it[HOME_ADDED],
+            releases = it[HOME_RELEASES],
             channelOrder = it[HOME_CHANNELS_ORDER],
             channelsOff = it[HOME_CHANNELS_OFF],
             channelsName = it[HOME_CHANNELS_NAME],
@@ -2873,10 +2875,24 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun setHomeOrder(order: List<String>) {
         prefs.edit {
+            // Said before the order changes: what an unsaid New releases reads as depends on it.
+            keepReleases(it)
             // Keys the new order does not name (a newer version's) are kept; an empty one gives it up.
             val text = HomeOrder.encode(if (order.isEmpty()) order else HomeOrder.merge(HomeOrder.parse(it[HOME_ORDER]), order))
             if (text.isEmpty()) it.remove(HOME_ORDER) else it[HOME_ORDER] = text
         }
+    }
+
+    /** Writes New releases' present state where the viewer never said, before the order or Recently added changes. */
+    private fun keepReleases(prefs: MutablePreferences) {
+        if (prefs[HOME_RELEASES] != null) return
+        prefs[HOME_RELEASES] = HomeLayout.of(
+            carousel = null,
+            continueWatching = null,
+            recentlyAdded = prefs[HOME_RECENT],
+            starredRows = null,
+            order = prefs[HOME_ORDER],
+        ).releasesOn
     }
 
     /**
@@ -2888,7 +2904,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             when {
                 key == HomeOrder.CAROUSEL -> it[HOME_CAROUSEL] = on
                 key == HomeOrder.CONTINUE -> it[HOME_CONTINUE] = on
-                key == HomeOrder.RECENT -> it[HOME_RECENT] = on
+                key == HomeOrder.RECENT -> {
+                    keepReleases(it)
+                    it[HOME_RECENT] = on
+                }
+                key == HomeOrder.RELEASES -> it[HOME_RELEASES] = on
                 key in HomeOrder.OPTIONAL -> {
                     val added = LinkedHashSet(HomeOrder.parse(it[HOME_ADDED]))
                     if (on) added.add(key) else added.remove(key)
@@ -3037,7 +3057,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     suspend fun setHomeRecent(value: Boolean) {
-        prefs.edit { it[HOME_RECENT] = value }
+        prefs.edit {
+            keepReleases(it)
+            it[HOME_RECENT] = value
+        }
     }
 
     suspend fun setHomeStarredRows(value: Boolean) {

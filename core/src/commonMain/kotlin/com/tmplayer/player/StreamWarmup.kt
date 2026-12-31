@@ -541,6 +541,7 @@ object StreamWarmup {
         for (row in rows) {
             if (out.size >= MAX_DC_SCAN_ITEMS) break
             when (row) {
+                is HomeRow.Releases -> row.entries.forEach(::addEntry)
                 is HomeRow.Recent -> if (row.loaded) row.entries.forEach(::addEntry)
                 is HomeRow.Chat -> if (row.loaded) row.entries.forEach(::addEntry)
                 is HomeRow.FolderVideos -> if (row.loaded) row.entries.forEach(::addEntry)

@@ -19,6 +19,9 @@ object HomeOrder {
 
     const val CONTINUE = "continue"
     const val RECENT = "recent"
+
+    /** "New releases in your chats" ([HomeRow.Releases]). */
+    const val RELEASES = "new-releases"
     const val WATCH_LATER = "watch-later"
     const val NEW_EPISODES = "new-episodes"
 
@@ -155,7 +158,7 @@ object HomeOrder {
 
     /**
      * What Edit Home lists: all Home can draw, in the order Home draws it. The carousel, Continue
-     * watching, Recently added and My channels, Folders ([folders]: there is a row of them to show), the rows that start
+     * watching, New releases (not in the Play build), Recently added and My channels, Folders ([folders]: there is a row of them to show), the rows that start
      * off ([OPTIONAL]), then a row for each starred chat in the chat list's order
      * ([HomeRows.favouriteChats]). Each [Entry]'s [Entry.chatTitle] is set for a chat's row only.
      */
@@ -170,6 +173,7 @@ object HomeOrder {
         val defaults = buildList {
             add(Entry(CAROUSEL))
             add(Entry(CONTINUE))
+            if (!PlayPolicy.storeBuild) add(Entry(RELEASES))
             add(Entry(RECENT))
             add(Entry(MY_CHANNELS))
             if (folders) add(Entry(FOLDERS))

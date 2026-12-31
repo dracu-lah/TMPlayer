@@ -573,7 +573,7 @@ fun home(
                 "resumes" to emptyArray<String>(), "tiles" to row.entries.map(::tile).toTypedArray(),
             )
             // Watch later and New episodes are the page's own, as its lists' rows are (lists.ts).
-            is HomeRow.WatchLater, is HomeRow.NewEpisodes, is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.FolderVideos -> null
+            is HomeRow.WatchLater, is HomeRow.NewEpisodes, is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.FolderVideos, is HomeRow.Releases -> null
         }
     }.toTypedArray()
 }
@@ -625,6 +625,8 @@ private fun homeLayout(l: WebHomeLayout) = HomeLayout(
     hideWatched = l.hideWatched,
     order = HomeOrder.parse(l.order),
     added = HomeOrder.parse(l.added).filterTo(HashSet()) { it in HomeOrder.OPTIONAL },
+    // The web draws no New releases row yet, so nothing is read for it.
+    releases = false,
 )
 
 /**

@@ -2448,16 +2448,36 @@ internal object HomeLiveMerge {
                     } else {
                         val entries = row.entries.mapNotNull { filterEntry(it, ::recentItemOk) }
                         val chatIds = row.chatIds.filter { kidsOk(it) && com.tmplayer.data.AddedChats.shows(addedChats, it) }
+                        val beside = row.beside?.mapNotNull { filterEntry(it, ::recentItemOk) }?.ifEmpty { null }
                         when {
                             row.loaded && entries.isEmpty() -> {
                                 anyChanged = true
                                 null
                             }
-                            entries == row.entries && chatIds == row.chatIds -> row
+                            entries == row.entries && chatIds == row.chatIds && beside == row.beside -> row
                             else -> {
                                 anyChanged = true
-                                row.copy(entries = entries, chatIds = chatIds)
+                                row.copy(entries = entries, chatIds = chatIds, beside = beside)
                             }
+                        }
+                    }
+                }
+                is HomeRow.Releases -> {
+                    val entries = if (com.tmplayer.data.PlayPolicy.storeBuild) {
+                        emptyList()
+                    } else {
+                        row.entries.mapNotNull { filterEntry(it) { item -> !item.sensitive && recentItemOk(item) } }
+                    }
+                    val chatIds = row.chatIds.filter { kidsOk(it) && com.tmplayer.data.AddedChats.shows(addedChats, it) }
+                    when {
+                        entries.size < HomeRows.RELEASES_KEEP -> {
+                            anyChanged = true
+                            null
+                        }
+                        entries == row.entries && chatIds == row.chatIds -> row
+                        else -> {
+                            anyChanged = true
+                            row.copy(entries = entries, chatIds = chatIds)
                         }
                     }
                 }
@@ -2658,11 +2678,15 @@ internal object HomeLiveMerge {
                 is HomeRow.Recent -> {
                     if (prevRow is HomeRow.Recent && prevRow.loaded && prevRow.entries.isNotEmpty() && !nextRow.noneChosen) {
                         val validPrevEntries = keptEntries(prevRow.entries, recentItemAllowed, hidden)
+                        // What the row draws beside New releases is the carousel's business no more
+                        // than that row is: it follows the build even while the pages are held.
+                        val heldBeside = prevRow.beside?.let { keptEntries(it, recentItemAllowed, hidden) }?.ifEmpty { null }
+                        val held = if (heldBeside === prevRow.beside) prevRow else prevRow.copy(beside = heldBeside)
                         if (!nextRow.loaded && nextRow.entries.isEmpty() && validPrevEntries.isNotEmpty()) {
                             if (validPrevEntries === prevRow.entries && prevRow.asRow == nextRow.asRow) {
-                                prevRow
+                                held
                             } else {
-                                prevRow.copy(entries = validPrevEntries, asRow = nextRow.asRow)
+                                held.copy(entries = validPrevEntries, asRow = nextRow.asRow)
                             }
                         } else if (
                             nextRow.loaded &&
@@ -2672,12 +2696,9 @@ internal object HomeLiveMerge {
                         ) {
                             val stabilized = stabilizeEntries(nextRow.entries, prevRow.entries)
                             val candidate = if (stabilized === nextRow.entries) nextRow else nextRow.copy(entries = stabilized)
-                            if (candidate == prevRow) {
-                                prevRow
-                            } else {
-                                heroDeferred = true
-                                prevRow
-                            }
+                            val follow = if (nextRow.beside == prevRow.beside) prevRow else prevRow.copy(beside = nextRow.beside)
+                            if (candidate != follow) heroDeferred = true
+                            follow
                         } else if (nextRow.loaded) {
                             val withHero = if (retainHeroPicks) {
                                 retainDisplacedHeroEntries(nextRow.entries, validPrevEntries)
@@ -2781,6 +2802,7 @@ private fun PrefetchHomeArt(rows: List<HomeRow>, model: HomeViewModel) {
             val entries = when (row) {
                 is HomeRow.Chat -> row.entries
                 is HomeRow.Recent -> row.entries
+                is HomeRow.Releases -> row.entries
                 else -> emptyList()
             }
             // The carousel's pages want their title logos too.

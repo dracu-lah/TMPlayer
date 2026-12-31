@@ -182,6 +182,7 @@ object Backups {
         "home_carousel" to Kind.BOOL,
         "home_continue" to Kind.BOOL,
         "home_recent" to Kind.BOOL,
+        "home_releases" to Kind.BOOL,
         "home_starred_rows" to Kind.BOOL,
         "home_hide_watched" to Kind.BOOL,
         "card_shape_landscape" to Kind.BOOL,

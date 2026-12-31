@@ -391,6 +391,7 @@ fun rememberHomeOrderRows(layout: HomeLayout, starred: List<ChatSummary>, lists:
                 HomeOrder.CAROUSEL -> s.settingsHomeCarousel
                 HomeOrder.CONTINUE -> s.settingsHomeContinue
                 HomeOrder.RECENT -> s.settingsHomeRecent
+                HomeOrder.RELEASES -> s.homeRowNewReleases
                 HomeOrder.MY_CHANNELS -> layout.channelsName ?: s.homeRowMyChannels
                 HomeOrder.HINTS -> s.homeRowHints
                 HomeOrder.UNWATCHED -> s.homeRowUnwatched
