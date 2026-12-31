@@ -8,6 +8,8 @@
   --dialog: #23272a;
   --surface-high: #23272a;
   --fg: #f2f4f5;
+  /* The chosen chip's ink: --bg follows the page's theme, the player is always dark. */
+  --chip-on-ink: #0c0e10;
   --muted: #aeb5bb;
   --accent: #79d0f5;
   --on-accent: #003546;
@@ -304,11 +306,12 @@ html:not([dir=rtl]) :is(.pc-title, .pc-cluster-title):dir(rtl),
 .pc-dismiss { position: absolute; inset: 0; z-index: 3; }
 .pc-menu {
   position: absolute; z-index: 4; min-width: 240px; max-width: min(420px, calc(100% - 16px)); max-height: calc(100% - 24px); overflow-y: auto;
-  padding: 8px 0; border-radius: 4px; background: var(--menu); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.45);
+  padding: 4px 0; border-radius: 16px; background: var(--menu); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.45);
   transition: scale var(--small-in) var(--settle), opacity var(--small-in) var(--settle);
   @starting-style { scale: calc(1 - .1 * var(--travel)); opacity: 0; }
 }
-.pc-menu hr { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
+.pc-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 16px; }
+.pc-menu .pc-entry { width: calc(100% - 8px); margin: 0 4px; padding: 0 8px; border-radius: 12px; }
 .pc-entry {
   width: 100%; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; background: none;
   color: var(--fg); font: inherit; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; text-align: start; cursor: pointer;
@@ -393,7 +396,7 @@ html:not([dir=rtl]) :is(.pc-title, .pc-cluster-title):dir(rtl),
 }
 .pc-tiles.wide .pc-tile { min-height: 72px; }
 .pc-tile:active { scale: var(--sink); transition-duration: var(--press-in); }
-.pc-tile[aria-checked="true"] { background: var(--accent-container); color: var(--on-accent-container); }
+.pc-tile[aria-checked="true"] { background: var(--chip-on, var(--fg)); color: var(--chip-on-ink, var(--bg)); }
 .pc-fine { padding: 0 24px 8px; display: flex; flex-direction: column; align-items: center; }
 .pc-fine-head { align-self: stretch; color: var(--accent); font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; padding: 0 24px; }
 .pc-fine-detail { align-self: stretch; color: var(--muted); font-size: 0.75rem; line-height: 1rem; padding: 0 24px; }
@@ -428,8 +431,8 @@ html:not([dir=rtl]) :is(.pc-title, .pc-cluster-title):dir(rtl),
   background: none; color: var(--fg); font: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer; flex: none;
 }
 .pc-season small { font-size: 0.6875rem; color: var(--muted); font-weight: 400; }
-.pc-season[aria-selected="true"] { background: var(--accent-container); border-color: var(--accent); color: var(--on-accent-container); }
-.pc-season[aria-selected="true"] small { color: var(--on-accent-container); }
+.pc-season[aria-selected="true"] { background: var(--chip-on, var(--fg)); color: var(--chip-on-ink, var(--bg)); }
+.pc-season[aria-selected="true"] small { color: inherit; opacity: .8; }
 .pc-episode-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; overscroll-behavior: contain; }
 .pc-episode {
   width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px; border: 2px solid transparent;

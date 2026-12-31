@@ -295,114 +295,124 @@ export function CardMenu() {
     }
     return (
         <>
-        <dialog class="confirm card-menu" ref={dialog} aria-label={t('detail.open_details')} onClose={close} onClick={(e) => e.target === dialog && close()}>
+        <dialog class="confirm card-menu grouped" ref={dialog} aria-label={t('detail.open_details')} onClose={close} onClick={(e) => e.target === dialog && close()}>
             <Show when={view()}>
                 {(now) => (
                     <>
                         <h2>{now().item.name}</h2>
-                        <button class="menu-row" type="button" onClick={() => go(`/watch/${now().item.chatId}/${now().item.messageId}`)}>
-                            <Icon icon={PlayIcon} size={22} />
-                            <span>{t('common.play')}</span>
-                        </button>
-                        <button class="menu-row" type="button" onClick={() => go(`/video/${now().item.chatId}/${now().item.messageId}`)}>
-                            <Icon icon={InformationCircleIcon} size={22} />
-                            <span>{t('detail.open_details')}</span>
-                        </button>
-                        <button class="menu-row" type="button" onClick={toggleWatched}>
-                            <Icon icon={Tick02Icon} size={22} />
-                            <span>{watched() ? t('detail.round_unwatched') : t('detail.round_watched')}</span>
-                        </button>
-                        <button class="menu-row" type="button" onClick={toggleLater}>
-                            <Icon icon={Clock01Icon} size={22} />
-                            <span>{later() ? t('detail.watch_later_remove') : t('detail.watch_later_add')}</span>
-                        </button>
-                        <button class="menu-row" type="button" onClick={pickList}>
-                            <Icon icon={LeftToRightListBulletIcon} size={22} />
-                            <span>
-                                {t('lists.add_to')}
-                                <Show when={form() === 'tv'}><small>{t('lists.add_to_detail')}</small></Show>
-                            </span>
-                        </button>
-                        {/* Save to device (WP-86): the file itself, streamed to the browser's download; never for a chat that restricts saving, nor where the browser cannot. */}
-                        <Show when={canSaveToDevice(now().item)}>
-                            <button class="menu-row" type="button" onClick={() => saveFrom(now().item)}>
-                                <Icon icon={Download04Icon} size={22} />
+                        <div class="menu-group" role="group">
+                            <button class="menu-row" type="button" onClick={() => go(`/watch/${now().item.chatId}/${now().item.messageId}`)}>
+                                <Icon icon={PlayIcon} size={22} />
+                                <span>{t('common.play')}</span>
+                            </button>
+                            <button class="menu-row" type="button" onClick={() => go(`/video/${now().item.chatId}/${now().item.messageId}`)}>
+                                <Icon icon={InformationCircleIcon} size={22} />
+                                <span>{t('detail.open_details')}</span>
+                            </button>
+                        </div>
+                        <div class="menu-group" role="group">
+                            <button class="menu-row" type="button" onClick={toggleWatched}>
+                                <Icon icon={Tick02Icon} size={22} />
+                                <span>{watched() ? t('detail.round_unwatched') : t('detail.round_watched')}</span>
+                            </button>
+                            <button class="menu-row" type="button" onClick={toggleLater}>
+                                <Icon icon={Clock01Icon} size={22} />
+                                <span>{later() ? t('detail.watch_later_remove') : t('detail.watch_later_add')}</span>
+                            </button>
+                            <button class="menu-row" type="button" onClick={pickList}>
+                                <Icon icon={LeftToRightListBulletIcon} size={22} />
                                 <span>
-                                    {t('web.save_to_device')}
-                                    <Show when={form() === 'tv'}><small>{t('web.save_to_device_detail')}</small></Show>
+                                    {t('lists.add_to')}
+                                    <Show when={form() === 'tv'}><small>{t('lists.add_to_detail')}</small></Show>
                                 </span>
                             </button>
-                        </Show>
-                        {/* The apps' Copy link: not for a chat that restricts saving, nor a video played from pieces. */}
-                        <Show when={linkOffered(now().item) && !blocked()}>
-                            <button class="menu-row" type="button" onClick={copy}>
-                                <Icon icon={Copy01Icon} size={22} />
+                            {/* Save to device (WP-86): the file itself, streamed to the browser's download; never for a chat that restricts saving, nor where the browser cannot. */}
+                            <Show when={canSaveToDevice(now().item)}>
+                                <button class="menu-row" type="button" onClick={() => saveFrom(now().item)}>
+                                    <Icon icon={Download04Icon} size={22} />
+                                    <span>
+                                        {t('web.save_to_device')}
+                                        <Show when={form() === 'tv'}><small>{t('web.save_to_device_detail')}</small></Show>
+                                    </span>
+                                </button>
+                            </Show>
+                        </div>
+                        <div class="menu-group" role="group">
+                            {/* The apps' Copy link: not for a chat that restricts saving, nor a video played from pieces. */}
+                            <Show when={linkOffered(now().item) && !blocked()}>
+                                <button class="menu-row" type="button" onClick={copy}>
+                                    <Icon icon={Copy01Icon} size={22} />
+                                    <span>
+                                        {t('grid.copy_link')}
+                                        <Show when={form() === 'tv'}><small>{t('grid.copy_link_detail')}</small></Show>
+                                    </span>
+                                </button>
+                                <Show when={manual()}>
+                                    {(text) => <input class="link-field" type="text" readonly dir="ltr" value={text()} aria-label={t('grid.copy_link')} onFocus={(e) => e.currentTarget.select()} />}
+                                </Show>
+                                {/* Share: the same link, to the device's share sheet where the browser has one (WP-59). */}
+                                <Show when={canShare() && isTgLink(link()) && link()}>
+                                    {(href) => (
+                                        <button class="menu-row" type="button" onClick={() => share(href(), now().item.name)}>
+                                            <Icon icon={Share08Icon} size={22} />
+                                            <span>{t('common.share')}</span>
+                                        </button>
+                                    )}
+                                </Show>
+                                <Show when={isTgLink(link()) && link()}>
+                                    {(href) => (
+                                        <a class="menu-row" href={href()} target="_blank" rel="noopener noreferrer" onClick={close}>
+                                            <Icon icon={TelegramIcon} size={22} />
+                                            <span>{t('link.open_in_telegram')}</span>
+                                        </a>
+                                    )}
+                                </Show>
+                            </Show>
+                            {/* Repairs, last as in the apps' menu: a wrong group split, and put back. */}
+                            <Show when={apartNow()}>
+                                <button class="menu-row" type="button" onClick={() => apart(false)}>
+                                    <Icon icon={Link04Icon} size={22} />
+                                    <span>{t('grid.same_video_again')}</span>
+                                </button>
+                            </Show>
+                            <Show when={!apartNow() && now().versions > 1}>
+                                <button class="menu-row" type="button" onClick={() => apart(true)}>
+                                    <Icon icon={Unlink04Icon} size={22} />
+                                    <span>
+                                        {t('grid.not_same_video')}
+                                        <Show when={form() === 'tv'}><small>{t('grid.not_same_video_detail')}</small></Show>
+                                    </span>
+                                </button>
+                            </Show>
+                            {/* Fix this video (the apps' one sheet): the name, the poster match (automatic, a TMDB title, none) and the title report. */}
+                            <button class="menu-row" type="button" onClick={fix}>
+                                <Icon icon={Edit02Icon} size={22} />
                                 <span>
-                                    {t('grid.copy_link')}
-                                    <Show when={form() === 'tv'}><small>{t('grid.copy_link_detail')}</small></Show>
+                                    {t('fix.title')}
+                                    <Show when={form() === 'tv'}><small>{t('fix.detail')}</small></Show>
                                 </span>
                             </button>
-                            <Show when={manual()}>
-                                {(text) => <input class="link-field" type="text" readonly dir="ltr" value={text()} aria-label={t('grid.copy_link')} onFocus={(e) => e.currentTarget.select()} />}
-                            </Show>
-                            {/* Share: the same link, to the device's share sheet where the browser has one (WP-59). */}
-                            <Show when={canShare() && isTgLink(link()) && link()}>
-                                {(href) => (
-                                    <button class="menu-row" type="button" onClick={() => share(href(), now().item.name)}>
-                                        <Icon icon={Share08Icon} size={22} />
-                                        <span>{t('common.share')}</span>
-                                    </button>
-                                )}
-                            </Show>
-                            <Show when={isTgLink(link()) && link()}>
-                                {(href) => (
-                                    <a class="menu-row" href={href()} target="_blank" rel="noopener noreferrer" onClick={close}>
-                                        <Icon icon={TelegramIcon} size={22} />
-                                        <span>{t('link.open_in_telegram')}</span>
-                                    </a>
-                                )}
-                            </Show>
-                        </Show>
-                        {/* Repairs, last as in the apps' menu: a wrong group split, and put back. */}
-                        <Show when={apartNow()}>
-                            <button class="menu-row" type="button" onClick={() => apart(false)}>
-                                <Icon icon={Link04Icon} size={22} />
-                                <span>{t('grid.same_video_again')}</span>
-                            </button>
-                        </Show>
-                        <Show when={!apartNow() && now().versions > 1}>
-                            <button class="menu-row" type="button" onClick={() => apart(true)}>
-                                <Icon icon={Unlink04Icon} size={22} />
-                                <span>
-                                    {t('grid.not_same_video')}
-                                    <Show when={form() === 'tv'}><small>{t('grid.not_same_video_detail')}</small></Show>
-                                </span>
-                            </button>
-                        </Show>
-                        {/* Fix this video (the apps' one sheet): the name, the poster match (automatic, a TMDB title, none) and the title report. */}
-                        <button class="menu-row" type="button" onClick={fix}>
-                            <Icon icon={Edit02Icon} size={22} />
-                            <span>
-                                {t('fix.title')}
-                                <Show when={form() === 'tv'}><small>{t('fix.detail')}</small></Show>
-                            </span>
-                        </button>
+                        </div>
                         <Show when={now().history}>
-                            <button class="menu-row" type="button" onClick={remove}>
-                                <Icon icon={Delete02Icon} size={22} />
-                                <span>
-                                    {t('browse.remove_from_history')}
-                                    <small>{t('browse.remove_from_history_detail')}</small>
-                                </span>
-                            </button>
+                            <div class="menu-group" role="group">
+                                <button class="menu-row" type="button" onClick={remove}>
+                                    <Icon icon={Delete02Icon} size={22} />
+                                    <span>
+                                        {t('browse.remove_from_history')}
+                                        <small>{t('browse.remove_from_history_detail')}</small>
+                                    </span>
+                                </button>
+                            </div>
                         </Show>
                         {/* Named by its row: on a video's menu a bare "Remove" would read as removing the video (the TV app's TvMenu). */}
                         <Show when={row()}>
                             {(r) => (
-                                <button class="menu-row" type="button" onClick={removeFromHome}>
-                                    <Icon icon={ViewOffSlashIcon} size={22} />
-                                    <span dir="auto">{`${t('home.remove_row')}: ${r().title}`}</span>
-                                </button>
+                                <div class="menu-group" role="group">
+                                    <button class="menu-row" type="button" onClick={removeFromHome}>
+                                        <Icon icon={ViewOffSlashIcon} size={22} />
+                                        <span dir="auto">{`${t('home.remove_row')}: ${r().title}`}</span>
+                                    </button>
+                                </div>
                             )}
                         </Show>
                         <div class="confirm-buttons">
