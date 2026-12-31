@@ -1517,6 +1517,7 @@
     "yielding_detail": "Resumes when the video stops"
   },
   "home": {
+    "new_releases": "New releases",
     "add_folder": "Add a folder",
     "channel_recent": "Recently added",
     "choose_channels": "Choose channels",
@@ -1584,7 +1585,11 @@
     "see_all_filtered_so_far": "Newest added first. {filters}: {count, plural, one {# video} other {# videos}} so far.",
     "see_all_none": "No video in your chats fits these filters.",
     "see_all_none_fits": "{count, plural, one {The one video read so far does not fit.} other {None of the # videos read so far fits.}}",
+    "see_all_newest_added": "Newest added",
     "see_all_order": "Newest added first",
+    "see_all_released_filtered": "Release date, newest first. {filters}: {count, plural, one {# video} other {# videos}}.",
+    "see_all_released_filtered_so_far": "Release date, newest first. {filters}: {count, plural, one {# video} other {# videos}} so far.",
+    "see_all_released_order": "Release date, newest first",
     "see_all_row": "See all {row}",
     "see_all_type": "Type",
     "small_left_out": "Videos under {size} are left out. Change the smallest size in Settings."

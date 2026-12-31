@@ -38,6 +38,12 @@ enum class VideoSort {
         /** The orders a chat's Sort menu lists. */
         val inChats: List<VideoSort> = entries.filter { it != Released }
 
+        /** The orders Recently added's See all lists, where releases are offered. */
+        val onRecent: List<VideoSort> = listOf(Newest, Released)
+
+        /** The stored order of Recently added's See all: anything but [onRecent] is [DEFAULT]. */
+        fun decodeRecent(name: String?): VideoSort = onRecent.firstOrNull { it.name == name } ?: DEFAULT
+
         /** A stored name back to a sort; anything unknown is [DEFAULT]. */
         fun decode(name: String?): VideoSort = entries.firstOrNull { it.name == name } ?: DEFAULT
     }

@@ -55,6 +55,7 @@ private val SERIES_ONLY_MINE = booleanPreferencesKey("series_only_mine")
 private val GROUP_EPISODE_VERSIONS = booleanPreferencesKey("group_episode_versions")
 private val COMPACT_NAV = booleanPreferencesKey("compact_nav")
 private val VIDEO_LAYOUT = stringPreferencesKey("video_layout")
+private val RECENT_SORT = stringPreferencesKey("recent_sort")
 private val TV_COVER_SIZE = stringPreferencesKey("tv_cover_size")
 private val DOWNMIX_STEREO = booleanPreferencesKey("downmix_stereo")
 private val VOLUME_BOOST = booleanPreferencesKey("volume_boost")
@@ -1576,6 +1577,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setDetailFirst(value: Boolean) {
         prefs.edit { it[DETAIL_FIRST] = value }
+    }
+
+    /** The order of Recently added's See all page ([VideoSort.onRecent]). Its filters are not kept. */
+    val recentSort: Flow<VideoSort> = read { VideoSort.decodeRecent(it[RECENT_SORT]) }
+
+    suspend fun setRecentSort(sort: VideoSort) {
+        prefs.edit { prefs -> if (sort == VideoSort.DEFAULT) prefs.remove(RECENT_SORT) else prefs[RECENT_SORT] = sort.name }
     }
 
     /**

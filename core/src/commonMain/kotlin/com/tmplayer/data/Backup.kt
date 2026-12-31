@@ -258,6 +258,8 @@ object Backups {
         "video_decoder" to Kind.TEXT,
         // How video lists are drawn travels with the other look settings (ui_scale, compact_nav).
         "video_layout" to Kind.TEXT,
+        // The order of Recently added's See all; a name this build lacks reads as Newest added.
+        "recent_sort" to Kind.TEXT,
         // The television's cover size (CoverSize): a look setting like the two above; a name this build lacks reads as Normal.
         "tv_cover_size" to Kind.TEXT,
         // The default player is checked against what is installed when it is used, so a package
