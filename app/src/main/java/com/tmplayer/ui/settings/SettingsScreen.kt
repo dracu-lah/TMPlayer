@@ -412,9 +412,10 @@ private const val SUPPORTING_LINES = 4
 /**
  * How many lines a row's title may take on a phone. Two cut "Play the next episode autom..." at twice
  * the font while the description under it ran to four lines; a title is never worth an ellipsis
- * when the description beside it wraps in full (phone audit, 2026-11-25).
+ * when the description beside it wraps in full (phone audit, 2026-11-25). Six since a switch beside a chip
+ * leaves German at twice the font on a 320 dp phone room for one long word a line.
  */
-internal const val TITLE_LINES = 4
+internal const val TITLE_LINES = 6
 
 /** How long Telegram is out of reach before a television's Account page says so. */
 private const val OFFLINE_LINE_AFTER_MS = 2_000L
