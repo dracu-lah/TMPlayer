@@ -65,6 +65,46 @@ class MetaProxyTest {
         assertEquals(mapOf("Content-Type" to "application/json"), posted.headers)
     }
 
+    private val datedSearch = HttpRequest(
+        "POST",
+        AniListApi.BASE,
+        mapOf("Content-Type" to "application/json"),
+        """{"query":"{ id format seasonYear startDate { year month day } title { romaji } }","variables":{"search":"a"}}""",
+    )
+
+    /** The server as deployed before the release day: the search that asks for it is refused. */
+    private fun olderServer() {
+        cache = {
+            if ("month day" in it.body.orEmpty()) HttpResponse(400, marked, "{}".encodeToByteArray())
+            else HttpResponse(200, marked, """{"old":true}""".encodeToByteArray())
+        }
+    }
+
+    @Test
+    fun anOlderServerRefusingTheDatedSearchSendsItToAniList() {
+        olderServer()
+        assertSame(directAnswer, send(datedSearch))
+        assertEquals(listOf("https://web.tmplayer.org/tmdb/anilist", AniListApi.BASE), urls())
+        assertEquals(datedSearch.body, requests.last().body)
+    }
+
+    @Test
+    fun withAniListUnreachableTheOlderServerIsAskedTheSearchItKnows() {
+        olderServer()
+        val blocked = MetaProxy(
+            { request ->
+                requests += request
+                if (!request.url.startsWith(MetaProxy.BASE)) throw UnknownHostException()
+                cache(request)
+            },
+            MetaProxy.BASE,
+            { clock },
+        )
+        assertEquals("""{"old":true}""", runBlocking { blocked.send(datedSearch) }.text)
+        assertTrue("startDate { year } title" in requests.last().body.orEmpty())
+        assertEquals(3, requests.size)
+    }
+
     @Test
     fun aMarked404IsUpstreamsNoMatch() {
         cache = { HttpResponse(404, marked, "{}".encodeToByteArray()) }

@@ -71,6 +71,12 @@ data class MetaCandidate(
     val genreMask: Long = 0,
     /** A show's season names by number, as its own page lists them ([SeasonNames]); search answers have none. */
     val seasonNames: Map<Int, String> = emptyMap(),
+    /** The day it came out (a show's premiere), as days since 1970; the answer's [year] is its year. */
+    val released: Int? = null,
+    /** A show's seasons by number with the day each began, from its own page. */
+    val seasonDays: Map<Int, Int> = emptyMap(),
+    /** The newest aired episode, as a show's own page says. */
+    val lastAired: MetaAiring? = null,
 )
 
 private fun enc(text: String): String = formEncode(text)
@@ -244,6 +250,7 @@ class TmdbApi(
                 name = json.optString("name"),
                 overview = json.optString("overview"),
                 stillUrl = image(json, "still_path", STILL_SIZE),
+                airDate = json.optString("air_date").ifBlank { null },
             )
         }
 
@@ -479,6 +486,7 @@ class TmdbApi(
         id = it.get("id").toString(),
         names = listOf(it.optString("title"), it.optString("original_title")),
         year = yearOf(it.optString("release_date")),
+        released = releaseDay(it.optString("release_date")),
         overview = it.optString("overview"),
         posterUrl = image(it, "poster_path", POSTER_SIZE),
         backdropUrl = image(it, "backdrop_path", BACKDROP_SIZE),
@@ -495,6 +503,17 @@ class TmdbApi(
             id = it.get("id").toString(),
             names = listOf(it.optString("name"), it.optString("original_name")),
             year = yearOf(it.optString("first_air_date")),
+            released = releaseDay(it.optString("first_air_date")),
+            seasonDays = objects(it.optJSONArray("seasons")).take(SeasonNames.MAX_SEASON)
+                .mapNotNull { season ->
+                    val number = season.optInt("season_number", -1).takeIf { n -> n in 0..SeasonNames.MAX_SEASON }
+                    val day = releaseDay(season.optString("air_date"))
+                    if (number != null && day != null) number to day else null
+                }
+                .toMap(),
+            lastAired = it.optJSONObject("last_episode_to_air")?.let { last ->
+                MetaAiring(last.optInt("season_number"), last.optInt("episode_number"), last.optString("air_date"))
+            }?.takeIf { last -> last.season > 0 && last.episode > 0 && releaseDay(last.airDate) != null },
             overview = it.optString("overview"),
             posterUrl = image(it, "poster_path", POSTER_SIZE),
             backdropUrl = image(it, "backdrop_path", BACKDROP_SIZE),
@@ -611,6 +630,7 @@ class TvMazeApi(
                 id = json.get("id").toString(),
                 names = showNames(json),
                 year = yearOf(json.optString("premiered")),
+                released = releaseDay(json.optString("premiered")),
                 overview = metaPlain(json.optString("summary")),
                 posterUrl = json.optJSONObject("image")?.optString("medium")?.ifBlank { null },
                 backdropUrl = null,
@@ -647,6 +667,7 @@ class TvMazeApi(
                 name = json.optString("name"),
                 overview = metaPlain(json.optString("summary")),
                 stillUrl = json.optJSONObject("image")?.optString("medium")?.ifBlank { null },
+                airDate = json.optString("airdate").ifBlank { null },
             )
         }
     }
@@ -1114,6 +1135,10 @@ class AniListApi(
                     backdropUrl = media.optString("bannerImage").takeIf { it.startsWith("http") },
                     format = media.optString("format"),
                     genreMask = GenreBook.ofNames(texts(media.optJSONArray("genres"))),
+                    released = media.optJSONObject("startDate")?.let { d ->
+                        val month = d.optInt("month").toString().padStart(2, '0')
+                        releaseDay("${d.optInt("year")}-$month-${d.optInt("day").toString().padStart(2, '0')}")
+                    },
                 )
             }
         }
@@ -1218,7 +1243,7 @@ class AniListApi(
 
         private const val QUERY =
             "query (\$search: String) { Page(perPage: 5) { media(search: \$search, type: ANIME, isAdult: false) { " +
-                "id format seasonYear startDate { year } title { romaji english native } synonyms " +
+                "id format seasonYear startDate { year month day } title { romaji english native } synonyms " +
                 "description(asHtml: false) coverImage { large } bannerImage genres } } }"
 
         private const val EPISODES_QUERY =
@@ -1673,6 +1698,7 @@ class ResolveApi(
                 kind = kind,
                 title = title,
                 year = year,
+                released = releaseDay(obj.optString("released")),
                 overview = overview,
                 posterUrl = posterUrl,
                 backdropUrl = backdropUrl,

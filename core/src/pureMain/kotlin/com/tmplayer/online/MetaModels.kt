@@ -415,6 +415,37 @@ data class MetaEpisode(
     val source: String = "",
 )
 
+/** The first and last day an answer is believed for: 1 January 1880 and 31 December 2100, as days since 1970. */
+private const val FIRST_DAY = -32_872
+private const val LAST_DAY = 47_846
+
+/** [day] as days since 1970 when it can be a release's, else null. */
+fun validDay(day: Int): Int? = day.takeIf { it in FIRST_DAY..LAST_DAY }
+
+/** A provider's `YYYY-MM-DD` as days since 1970; null for anything that is not a real day written so. */
+fun releaseDay(text: String?): Int? {
+    if (text == null || text.length != 10 || text[4] != '-' || text[7] != '-') return null
+    if (text.indices.any { it != 4 && it != 7 && text[it] !in '0'..'9' }) return null
+    val year = text.substring(0, 4).toInt()
+    val month = text.substring(5, 7).toInt()
+    val day = text.substring(8).toInt()
+    if (month !in 1..12) return null
+    val leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+    val length = when (month) {
+        2 -> if (leap) 29 else 28
+        4, 6, 9, 11 -> 30
+        else -> 31
+    }
+    if (day !in 1..length) return null
+    // Howard Hinnant's days_from_civil: the year begins in March, so the leap day ends it.
+    val y = if (month <= 2) year - 1 else year
+    val era = y.floorDiv(400)
+    val yearOfEra = y - era * 400
+    val dayOfYear = (153 * ((month + 9) % 12) + 2) / 5 + day - 1
+    val dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+    return validDay(era * 146_097 + dayOfEra - 719_468)
+}
+
 /**
  * What the detail panel, the series page and the tiles show for a video: the provider's title,
  * year and overview in the UI language where it has one (English otherwise), a poster (2:3), a
@@ -456,6 +487,12 @@ data class MetaInfo(
     val genreMask: Long = 0,
     /** The season of this show the asked title is the name of ([SeasonNames]), else null. */
     val titleSeason: Int? = null,
+    /** The day the title came out (a show's premiere) as days since 1970 ([releaseDay]); null when unknown or kept from before. */
+    val released: Int? = null,
+    /** A show's seasons by number, each with the day it began, where its own page listed them. */
+    val seasonDays: Map<Int, Int> = emptyMap(),
+    /** The newest episode that had aired when the show's page was read. */
+    val lastAired: MetaAiring? = null,
 ) {
     /** The best picture for a 16:9 tile: the episode's own still, the show's backdrop, its poster. */
     val wideUrl: String? get() = episode?.stillUrl ?: backdropUrl
@@ -476,12 +513,18 @@ data class MetaInfo(
         .apply { if (incomplete) put("incomplete", true) }
         .apply { if (genreMask != 0L) put("genreMask", genreMask) }
         .apply { titleSeason?.let { put("titleSeason", it) } }
+        .apply { released?.let { put("released", it) } }
+        .apply {
+            if (seasonDays.isNotEmpty()) put("seasonDays", JSONObject().also { days -> seasonDays.forEach { (n, day) -> days.put(n.toString(), day) } })
+        }
+        .apply { lastAired?.let { put("lastAired", JSONObject().put("season", it.season).put("episode", it.episode).put("airDate", it.airDate)) } }
         .apply {
             episode?.let {
                 put(
                     "episode",
                     JSONObject().put("season", it.season).put("number", it.number).put("name", it.name)
-                        .put("overview", it.overview).put("still", it.stillUrl.orEmpty()).put("source", it.source),
+                        .put("overview", it.overview).put("still", it.stillUrl.orEmpty()).put("source", it.source)
+                        .apply { it.airDate?.let { date -> put("airDate", date) } },
                 )
             }
         }
@@ -503,6 +546,15 @@ data class MetaInfo(
                 incomplete = json.optBoolean("incomplete", false),
                 genreMask = GenreBook.clean(json.optLong("genreMask")),
                 titleSeason = json.optInt("titleSeason").takeIf { it in 1..SeasonNames.MAX_SEASON },
+                released = if (json.has("released")) validDay(json.optInt("released", Int.MIN_VALUE)) else null,
+                seasonDays = json.optJSONObject("seasonDays")?.let { days ->
+                    buildMap {
+                        for (n in 0..SeasonNames.MAX_SEASON) if (days.has("$n")) validDay(days.optInt("$n", Int.MIN_VALUE))?.let { put(n, it) }
+                    }
+                }.orEmpty(),
+                lastAired = json.optJSONObject("lastAired")?.let {
+                    MetaAiring(it.optInt("season"), it.optInt("episode"), it.optString("airDate"))
+                }?.takeIf { releaseDay(it.airDate) != null },
                 aliases = json.optJSONArray("aliases")?.let { list -> (0 until minOf(list.length(), 16)).map { list.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
                 episode = json.optJSONObject("episode")?.let {
                     MetaEpisode(
@@ -512,6 +564,7 @@ data class MetaInfo(
                         overview = it.optString("overview"),
                         stillUrl = it.optString("still").ifBlank { null },
                         source = it.optString("source"),
+                        airDate = it.optString("airDate").takeIf { date -> releaseDay(date) != null },
                     )
                 },
             )
