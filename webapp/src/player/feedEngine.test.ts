@@ -140,7 +140,7 @@ globalThis.WritableStream = class extends Writable {
         stream = this
     }
 } as typeof WritableStream
-const { FeedEngine, RemuxEngine, playableSound } = await import('./engines.ts')
+const { FeedEngine, RemuxEngine, playableSound, aacOnly } = await import('./engines.ts')
 
 /**
  * Key frames every 10 s, a second of video per append; a run that is stopped takes `windDown` ms,
@@ -450,6 +450,7 @@ test('a record that comes after half a minute of watching restarts nothing', asy
 function soundFeed(refuses: RegExp) {
     FakeSource.asked = []
     FakeSource.refuses = refuses
+    aacOnly.clear()
     const video = new FakeVideo()
     const errors: unknown[] = []
     let dropped = 0
@@ -463,11 +464,18 @@ function soundFeed(refuses: RegExp) {
             this.begin(0)
         }
         protected async stop() {}
+        protected async canConvertCopied() {
+            return true
+        }
         protected async dropCopiedSound() {
-            return dropped++ === 0
+            const done = await super.dropCopiedSound()
+            if (done) dropped++
+            return done
         }
         protected async produce(gen: number) {
-            const sound = dropped ? 'mp4a.40.2' : 'ec-3'
+            const aac = this.goesAsAac('eac3')
+            this.copied = aac ? null : 'eac3'
+            const sound = aac ? 'mp4a.40.2' : 'ec-3'
             this.sink(gen, () => ({ getMimeType: async () => `video/mp4; codecs="hvc1.2.4.L153, ${sound}"` }) as never, () => 0, 'HEVC')
             const writer = (stream as WritableStream<{ type: 'write'; position: number; data: Uint8Array }>).getWriter()
             for (let s = 0, position = 1; s < 600 && gen === this.gen; s++) {
@@ -480,8 +488,8 @@ function soundFeed(refuses: RegExp) {
     const engine = new Engine(video as unknown as HTMLVideoElement, 600, { onError: (e) => errors.push(e) })
     engine.go()
     return {
-        video,
         engine,
+        video,
         errors,
         drops: () => dropped,
         end() {
@@ -492,20 +500,24 @@ function soundFeed(refuses: RegExp) {
     }
 }
 
-test('a Source Buffer that refuses the picture beside E-AC-3 gets it with AAC, Dolby Vision first again', async () => {
+test('a Source Buffer that refuses the picture beside E-AC-3 gets it with AAC, Dolby Vision first again, and the page remembers', async () => {
     const f = soundFeed(/ec-3/)
     assert.ok(await reaches(f.video, 1, 5000), 'the video never plays')
     assert.match(FakeSource.asked.at(-1)!, /dvh1.*mp4a/)
     assert.equal(f.engine.dolby, true)
     assert.equal(f.errors.length, 0)
+    assert.deepEqual([...aacOnly], ['eac3'])
     f.end()
+    aacOnly.clear()
 })
 
-test('one that refuses everything says so after one more try', async () => {
-    const f = soundFeed(/./)
+test('a picture refused with either sound says so after one more try, and the page remembers nothing', async () => {
+    const f = soundFeed(/hvc1|dvh1/)
     await sleep(1000)
     assert.equal(f.errors.length, 1)
-    assert.equal(f.drops(), 2)
+    assert.equal(f.drops(), 1)
+    assert.ok(FakeSource.asked.some((m) => /mp4a/.test(m)), 'tried with AAC')
+    assert.deepEqual([...aacOnly], [])
     f.end()
 })
 

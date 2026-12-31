@@ -471,8 +471,8 @@ async function canRead(track: InputAudioTrack, layer: number): Promise<boolean> 
     return true
 }
 
-/** Sound codecs whose copy a Source Buffer refused beside the picture: they go as AAC for the page's life. */
-const aacOnly = new Set<string>()
+/** Sound codecs that got their Source Buffer beside the picture only as AAC: they go so for the page's life. */
+export const aacOnly = new Set<string>()
 
 /** A copied track converted to AAC instead, in stereo where the surround cannot be; null where it cannot be done. */
 async function asAac(track: InputAudioTrack): Promise<Extract<Sound, { kind: 'convert' }> | null> {
@@ -904,9 +904,29 @@ export abstract class FeedEngine implements Engine {
         })
     }
 
-    /** Gives up copying the sound, when it was copied and can be converted; false leaves the failure as it is. */
-    protected dropCopiedSound(): Promise<boolean> {
+    /** The codec of sound being copied that is not AAC, else null. */
+    protected copied: string | null = null
+    /** The codec whose copy was refused beside this file's picture, and the one this run is trying as AAC. */
+    private refusedCopy: string | null = null
+    protected proving: string | null = null
+
+    /** Whether the copied sound can be converted to AAC instead. */
+    protected canConvertCopied(): Promise<boolean> {
         return Promise.resolve(false)
+    }
+
+    /** Gives up copying the sound, when it was copied and can be converted; false leaves the failure as it is. */
+    protected async dropCopiedSound(): Promise<boolean> {
+        const codec = this.copied
+        if (!codec || codec === this.refusedCopy || aacOnly.has(codec) || !(await this.canConvertCopied())) return false
+        this.refusedCopy = codec
+        return true
+    }
+
+    /** Whether `codec`'s sound goes as AAC in this run. */
+    protected goesAsAac(codec: string): boolean {
+        this.proving = codec === this.refusedCopy ? codec : null
+        return this.proving !== null || aacOnly.has(codec)
     }
 
     /**
@@ -1162,6 +1182,8 @@ export abstract class FeedEngine implements Engine {
             this.sb.mode = 'segments'
             this.sb.addEventListener('bufferedchange', this.onBufferedChange)
         }
+        // Only now is it the sound that was refused, and not the picture alone: remembered for the page.
+        if (this.proving && this.copied !== this.proving) aacOnly.add(this.proving)
         await this.idle(this.sb)
         // Another sound track can mean another codec (AC-3 converted to Opus, then AAC copied).
         if (mime !== this.mime) {
@@ -1270,8 +1292,6 @@ export class RemuxEngine extends FeedEngine {
         return this.dolbyLine ? `${this.line}. ${this.dolbyLine}` : this.line
     }
     private conversion: Conversion | null = null
-    /** The codec of sound being copied that is not AAC, else null. */
-    private copied: string | null = null
     /** Counts `setAudio` calls: the answer to an older one is dropped. */
     private picks = 0
     private keySink: EncodedPacketSink
@@ -1311,11 +1331,8 @@ export class RemuxEngine extends FeedEngine {
         return true
     }
 
-    protected async dropCopiedSound(): Promise<boolean> {
-        const codec = this.copied
-        if (!codec || !this.audio || aacOnly.has(codec) || !(await asAac(this.audio))) return false
-        aacOnly.add(codec)
-        return true
+    protected async canConvertCopied(): Promise<boolean> {
+        return !!this.audio && !!(await asAac(this.audio))
     }
 
     protected async streamSaysHlg(): Promise<boolean> {
@@ -1377,6 +1394,7 @@ export class RemuxEngine extends FeedEngine {
     private async soundPlan() {
         const track = this.audio
         this.transcodedSound = false
+        this.proving = null
         if (!track) {
             this.line = 'Remuxed to MP4, no sound'
             return null
@@ -1384,7 +1402,7 @@ export class RemuxEngine extends FeedEngine {
         const known = await soundOf(track)
         if (known.kind === 'none') return null
         let sound: Exclude<Sound, { kind: 'none' }> = known
-        if (sound.kind === 'copy' && !this.p.transcode && track.codec && aacOnly.has(track.codec)) sound = (await asAac(track)) ?? sound
+        if (sound.kind === 'copy' && !this.p.transcode && track.codec && this.goesAsAac(track.codec)) sound = (await asAac(track)) ?? sound
         this.copied = sound.kind === 'copy' && !this.p.transcode && track.codec !== 'aac' ? track.codec : null
         this.transcodedSound = true
         if (this.p.transcode) {

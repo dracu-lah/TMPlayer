@@ -434,6 +434,8 @@ export function Player(props: {
      * shows anything else.
      */
     const fallback = async (why: unknown, f: MediaFile, at: number, play: boolean, gen: number, p: Probe | null = null) => {
+        // The repack is given up, so what it did to get there is not said of the engine after it.
+        routeNote = ''
         const container = why instanceof Unplayable && why.why.kind === 'format' ? why.why.format : null
         // A picture mediabunny reads but cannot name (MPEG-4 Part 2, MPEG-2, VC-1, H.263 in MP4, 3GP,
         // Matroska or MPEG-TS), or does not find (MPEG-2 in MPEG-TS, Theora in Ogg), goes to libav.js too.
