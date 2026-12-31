@@ -222,9 +222,11 @@ SENTRY_AUTH_TOKEN="${SENTRY_AUTH_TOKEN:-}" ./gradlew ${gradle_flags[@]+"${gradle
 for abi in universal arm64-v8a armeabi-v7a; do
   apk="app/build/outputs/apk/release/app-$abi-release.apk"
   [ -f "$apk" ] || { echo "$apk was not built. Check the splits block in app/build.gradle.kts" >&2; exit 1; }
-  scripts/check-16kb.sh "$apk"
-  scripts/verify-apk-signer.sh "$apk" "$v" "$code"
   cp "$apk" "$out/TMPlayer-$v-$abi.apk"
+  # The file people download by hand is deflated again, as release.yml does.
+  [ "$abi" != universal ] || scripts/recompress-apk.sh "$out/TMPlayer-$v-$abi.apk"
+  scripts/check-16kb.sh "$out/TMPlayer-$v-$abi.apk"
+  scripts/verify-apk-signer.sh "$out/TMPlayer-$v-$abi.apk" "$v" "$code"
 done
 cp app/build/outputs/mapping/release/mapping.txt "$out/mapping-$v.txt"
 

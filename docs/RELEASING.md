@@ -175,7 +175,7 @@ installers for the system it runs on. For a tag `v<v>` the assets are:
 
 | Asset | Built on |
 | --- | --- |
-| `TMPlayer-<v>-universal.apk` | Linux, signed with the release key: what the site, `tmplayer.org/apk` and the install guides name |
+| `TMPlayer-<v>-universal.apk` | Linux, signed with the release key: what the site, `tmplayer.org/apk` and the install guides name. Recompressed with Zopfli and signed again (`scripts/recompress-apk.sh`) |
 | `TMPlayer-<v>-arm64-v8a.apk`, `TMPlayer-<v>-armeabi-v7a.apk` | Same build, key and versionCode: the in-app updater's smaller download. A prebuilt draft without them still releases |
 | `TMPlayer-<v>-windows-x64.msi` | Windows, unsigned (SmartScreen help: tmplayer.org/install-warnings/) |
 | `TMPlayer-<v>-macos-arm64.dmg` | macOS 26 on Apple Silicon, signed ad hoc (not notarized), from 1.26.0 (Gatekeeper help: tmplayer.org/install-warnings/) |

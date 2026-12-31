@@ -271,6 +271,13 @@ jobs:
           cp app/build/outputs/mapping/release/mapping.txt "mapping/mapping-$VERSION.txt"
           ls -la dist mapping
 
+      # The universal APK, the one people download by hand, deflated again with Zopfli: lossless,
+      # about 1.2 MB smaller. Signed again with the key restored above, so every gate below reads
+      # the file that goes up.
+      - name: Recompress the universal APK
+        if: steps.prebuilt.outputs.found != 'true'
+        run: scripts/recompress-apk.sh "dist/TMPlayer-${{ needs.version.outputs.name }}-universal.apk"
+
       # Every APK that goes up is signed by the release key at this version, or installed copies
       # would refuse the update (a prebuilt APK went through the same script in the prebuilt step).
       - name: Check the APKs' signature and version
@@ -294,12 +301,12 @@ jobs:
       # R8 write code Android refused to load at start. Reads R8's output, needs no device.
       - name: Check method sizes
         if: steps.prebuilt.outputs.found != 'true'
-        run: python3 -I scripts/perf/check-method-size.py app/build/outputs/apk/release/app-universal-release.apk app/build/outputs/mapping/release/mapping.txt
+        run: python3 -I scripts/perf/check-method-size.py "dist/TMPlayer-${{ needs.version.outputs.name }}-universal.apk" app/build/outputs/mapping/release/mapping.txt
 
       # The profile still names what a start runs, and names nothing that is gone.
       - name: Check the baseline profile
         if: steps.prebuilt.outputs.found != 'true'
-        run: python3 -I scripts/perf/check-profile.py app/build/outputs/apk/release/app-universal-release.apk app/build/outputs/mapping/release/mapping.txt app/src/main/baseline-prof.txt
+        run: python3 -I scripts/perf/check-profile.py "dist/TMPlayer-${{ needs.version.outputs.name }}-universal.apk" app/build/outputs/mapping/release/mapping.txt app/src/main/baseline-prof.txt
 
       # Anything holding the signing key is deleted before the job can reach a step that
       # uploads output. Workflow files are cleaned up by the runner anyway; this is belt
