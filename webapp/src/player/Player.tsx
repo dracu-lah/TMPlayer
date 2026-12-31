@@ -399,7 +399,7 @@ export function Player(props: {
         const decoded = !!dv && (engine.dolby === true || decodesDolbyVision(dv, engine.name, (m) => video.canPlayType(m), navigator.userAgent))
         if (!dolbyNoteDue(dolbyTold, source().key, dv, decoded)) return
         // On a TV the web's words would send the reader to an app that is not there, or that they are in.
-        const note = appIsNoHelp() && dv!.profile === 5 ? t('player.error_dolby_vision') : t('web.dolby_vision_only')
+        const note = !appIsNoHelp() ? t('web.dolby_vision_only') : dv!.profile === 5 ? t('player.error_dolby_vision') : t('web.dolby_vision_only_tv')
         // A notice already up (no sound, a missing part) stays, and stays on after this one goes.
         const before = notice()
         const both = before ? `${before} ${note}` : note

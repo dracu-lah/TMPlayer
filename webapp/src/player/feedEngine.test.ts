@@ -140,7 +140,7 @@ globalThis.WritableStream = class extends Writable {
         stream = this
     }
 } as typeof WritableStream
-const { FeedEngine, RemuxEngine } = await import('./engines.ts')
+const { FeedEngine, RemuxEngine, playableSound } = await import('./engines.ts')
 
 /**
  * Key frames every 10 s, a second of video per append; a run that is stopped takes `windDown` ms,
@@ -444,4 +444,75 @@ test('a record that comes after half a minute of watching restarts nothing', asy
     assert.equal(f.runs.length, 1)
     assert.equal(f.said.at(-1), 'Dolby Vision 5.0 left out (record came late)')
     f.end()
+})
+
+/** A repack whose sound is E-AC-3, converted to AAC when the engine gives up copying it. */
+function soundFeed(refuses: RegExp) {
+    FakeSource.asked = []
+    FakeSource.refuses = refuses
+    const video = new FakeVideo()
+    const errors: unknown[] = []
+    let dropped = 0
+    class Engine extends FeedEngine {
+        readonly name = 'remux'
+        get detail() {
+            return this.dolbyLine
+        }
+        go() {
+            this.dolbyPlan = P5
+            this.begin(0)
+        }
+        protected async stop() {}
+        protected async dropCopiedSound() {
+            return dropped++ === 0
+        }
+        protected async produce(gen: number) {
+            const sound = dropped ? 'mp4a.40.2' : 'ec-3'
+            this.sink(gen, () => ({ getMimeType: async () => `video/mp4; codecs="hvc1.2.4.L153, ${sound}"` }) as never, () => 0, 'HEVC')
+            const writer = (stream as WritableStream<{ type: 'write'; position: number; data: Uint8Array }>).getWriter()
+            for (let s = 0, position = 1; s < 600 && gen === this.gen; s++) {
+                await sleep(2)
+                await writer.write({ type: 'write', position, data: new Uint8Array([s % 256, s >> 8, 0, 0]) })
+                position += 4
+            }
+        }
+    }
+    const engine = new Engine(video as unknown as HTMLVideoElement, 600, { onError: (e) => errors.push(e) })
+    engine.go()
+    return {
+        video,
+        engine,
+        errors,
+        drops: () => dropped,
+        end() {
+            engine.destroy()
+            clearInterval(video.timer)
+            FakeSource.refuses = null
+        },
+    }
+}
+
+test('a Source Buffer that refuses the picture beside E-AC-3 gets it with AAC, Dolby Vision first again', async () => {
+    const f = soundFeed(/ec-3/)
+    assert.ok(await reaches(f.video, 1, 5000), 'the video never plays')
+    assert.match(FakeSource.asked.at(-1)!, /dvh1.*mp4a/)
+    assert.equal(f.engine.dolby, true)
+    assert.equal(f.errors.length, 0)
+    f.end()
+})
+
+test('one that refuses everything says so after one more try', async () => {
+    const f = soundFeed(/./)
+    await sleep(1000)
+    assert.equal(f.errors.length, 1)
+    assert.equal(f.drops(), 2)
+    f.end()
+})
+
+// TrueHD, which many disc copies in Matroska carry: nothing here decodes it, so the picture plays alone.
+test('TrueHD is not a playable sound, and the track beside it that plays is picked', async () => {
+    const truehd = { codec: 'truehd', internalCodecId: 'A_TRUEHD', getCodecParameterString: async () => null, canDecode: async () => false, numberOfChannels: 8 }
+    const aac = { codec: 'aac', internalCodecId: 'A_AAC', getCodecParameterString: async () => 'mp4a.40.2', numberOfChannels: 2 }
+    assert.equal(await playableSound([truehd as never]), null)
+    assert.equal(await playableSound([truehd as never, aac as never]), aac)
 })

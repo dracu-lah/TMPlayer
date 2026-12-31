@@ -5131,6 +5131,7 @@
     "copy_link": "Link kopieren",
     "copy_refused": "Dieser Browser würde es nicht kopieren. Die Details finden Sie auch in den GitHub- und E-Mail-Links.",
     "dolby_vision_only": "Dieses Video liegt nur in Dolby Vision vor, daher können die Farben hier falsch aussehen. Die TMPlayer-App oder ein anderer Player zeigt es vielleicht richtig an.",
+    "dolby_vision_only_tv": "Dieses Video liegt nur in Dolby Vision vor, daher können die Farben auf diesem Fernseher falsch aussehen. Eine HDR10- oder SDR-Kopie spielt.",
     "downloads_body": "Ein Browser kann keine Videos auf deinem Gerät behalten. Die App kann es, so kannst du ohne Verbindung ansehen.",
     "downloads_body_save": "Ohne Verbindung spielt TMPlayer nur in der App. Dieser Browser kann ein einzelnes Video speichern: Öffne seine Seite und wähle Auf dem Gerät speichern.",
     "downloads_title": "Downloads gibt es in der App",

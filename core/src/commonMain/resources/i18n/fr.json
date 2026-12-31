@@ -5131,6 +5131,7 @@
     "copy_link": "Copier le lien",
     "copy_refused": "Ce navigateur ne le copierait pas. Les détails se trouvent également dans le GitHub et dans les liens e-mail.",
     "dolby_vision_only": "Cette vidéo est uniquement en Dolby Vision, ses couleurs peuvent donc être fausses ici. L'application TMPlayer ou un autre lecteur pourrait l'afficher correctement.",
+    "dolby_vision_only_tv": "Cette vidéo est uniquement en Dolby Vision, ses couleurs peuvent donc être fausses sur ce téléviseur. Une copie HDR10 ou SDR se lira.",
     "downloads_body": "Un navigateur ne peut pas garder de vidéos sur votre appareil. L'app le peut, vous pouvez donc regarder sans connexion.",
     "downloads_body_save": "TMPlayer ne lit sans connexion que dans l'app. Ce navigateur peut enregistrer une vidéo : ouvrez sa page et choisissez Enregistrer sur l'appareil.",
     "downloads_title": "Les téléchargements sont dans l'app",

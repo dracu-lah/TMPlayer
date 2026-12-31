@@ -5131,6 +5131,7 @@
     "copy_link": "Salin tautan",
     "copy_refused": "Browser ini tidak akan menyalinnya. Detailnya juga ada di tautan GitHub dan email.",
     "dolby_vision_only": "Video ini hanya Dolby Vision, jadi warnanya mungkin tampak salah di sini. Aplikasi TMPlayer atau pemutar lain mungkin menampilkannya dengan benar.",
+    "dolby_vision_only_tv": "Video ini hanya Dolby Vision, jadi warnanya mungkin tampak salah di TV ini. Salinan HDR10 atau SDR bisa diputar.",
     "downloads_body": "Browser tidak bisa menyimpan video di perangkatmu. Aplikasinya bisa, jadi kamu bisa menonton tanpa koneksi.",
     "downloads_body_save": "TMPlayer hanya memutar tanpa koneksi di aplikasi. Browser ini bisa menyimpan satu video: buka halamannya lalu pilih Simpan ke perangkat.",
     "downloads_title": "Unduhan ada di aplikasi",

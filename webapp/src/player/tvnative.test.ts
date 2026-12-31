@@ -1,7 +1,7 @@
 // node --test: when the TV's own player is given a file, and when a TV stops trying (tvnative.ts).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { MAX_MISSES, noteTvNative, TV_BROWSER, tvNativeOff, tvPlaysNatively } from './tvnative.ts'
+import { MAX_MISSES, noteTvNative, TV_BROWSER, tvNativeAllowed, tvNativeOff, tvPlaysNatively } from './tvnative.ts'
 
 function memory() {
     const m = new Map<string, string>()
@@ -39,6 +39,9 @@ test('two misses turn the TV player off, one read through the worker turns it ba
     assert.ok(!tvNativeOff(s))
     for (let i = 1; i < MAX_MISSES; i++) noteTvNative(false, s)
     assert.ok(tvNativeOff(s))
+    // The misses are the Service Worker's: the package's own service is still tried.
+    assert.ok(!tvNativeAllowed(false, s))
+    assert.ok(tvNativeAllowed(true, s))
     noteTvNative(true, s)
     assert.ok(!tvNativeOff(s))
 })

@@ -52,7 +52,8 @@ test('a compatible base, plain HEVC and other codecs get nothing', async () => {
     assert.equal(await only(mp4('hvc1', box('hvcC', new Uint8Array(23)))), null)
     assert.equal(await only(mp4('avc1')), null)
     assert.equal(await only(mkv(null)), null)
-    assert.equal(await only(mkv(dovi(5, 0), 'V_AV1')), null)
+    assert.equal(await only(mkv(dovi(5, 0), 'V_VP9')), null)
+    assert.equal(await only(mp4('av01')), null)
 })
 
 test('garbage and truncated boxes are not Dolby Vision and do not throw', async () => {
@@ -114,4 +115,15 @@ test('the details line says what was read of the record, and nothing of ordinary
     assert.equal(dolbyPart(null, 'late', 'av01.0.13M.10', 'Matroska'), 'Dolby Vision: record came late')
     for (const [vcodec, container] of [['hvc1.1.6.L120.90', 'MP4'], ['av01.0.08M.08', 'MP4'], ['avc1.640028', 'Matroska'], [main10, 'MPEG Transport Stream'], [null, 'MP4']] as const)
         assert.equal(dolbyPart(null, 'none', vcodec, container), '')
+})
+
+test('AV1: profile 10.0 has no plain picture, 10.1 and 10.4 do, and a dav1 entry counts', async () => {
+    for (const make of [(r: Uint8Array) => mp4('av01', box('dvvC', r)), (r: Uint8Array) => mp4('dav1', box('dvvC', r)), (r: Uint8Array) => mkv(r, 'V_AV1')]) {
+        assert.equal(await only(make(dovi(10, 0))), 'dav1.10.06')
+        assert.equal(await only(make(dovi(10, 1))), null)
+        assert.equal(await only(make(dovi(10, 4))), null)
+    }
+    assert.equal(await only(mp4('dav1')), 'dav1.10.06')
+    const webos = 'Web0S; SmartTV'
+    assert.equal(decodesDolbyVision({ codec: 'dav1.10.06' }, 'native', () => '', webos), false)
 })

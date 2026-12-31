@@ -5131,6 +5131,7 @@
     "copy_link": "Sao chép liên kết",
     "copy_refused": "Trình duyệt này không chịu sao chép. Chi tiết cũng có trong các liên kết GitHub và email.",
     "dolby_vision_only": "Video này chỉ có Dolby Vision nên màu sắc ở đây có thể bị sai. Ứng dụng TMPlayer hoặc trình phát khác có thể hiển thị đúng.",
+    "dolby_vision_only_tv": "Video này chỉ có Dolby Vision nên màu sắc trên TV này có thể bị sai. Bản HDR10 hoặc SDR phát được.",
     "downloads_body": "Trình duyệt không thể giữ video trên thiết bị của bạn. Ứng dụng thì có, nên bạn có thể xem mà không cần kết nối.",
     "downloads_body_save": "TMPlayer chỉ phát khi không có mạng trong ứng dụng. Trình duyệt này lưu được từng video: mở trang của video rồi chọn Lưu vào thiết bị.",
     "downloads_title": "Tải xuống có trong ứng dụng",

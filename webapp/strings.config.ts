@@ -864,6 +864,7 @@ export const PAGE_STRINGS = [
     'web.needs_app_too_heavy',
     'web.no_sound',
     'web.dolby_vision_only',
+    'web.dolby_vision_only_tv',
     'web.not_found',
     'web.offline',
     'web.other_tab_body',

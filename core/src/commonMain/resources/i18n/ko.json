@@ -5131,6 +5131,7 @@
     "copy_link": "링크 복사",
     "copy_refused": "이 브라우저는 그것을 복사하지 않습니다. 자세한 내용은 GitHub 및 이메일 링크에도 나와 있습니다.",
     "dolby_vision_only": "이 동영상은 Dolby Vision 전용이어서 여기서는 색상이 이상하게 보일 수 있습니다. TMPlayer 앱이나 다른 플레이어에서는 제대로 보일 수 있습니다.",
+    "dolby_vision_only_tv": "이 동영상은 Dolby Vision 전용이어서 이 TV에서는 색상이 이상하게 보일 수 있습니다. HDR10이나 SDR 사본은 재생돼요.",
     "downloads_body": "브라우저는 기기에 영상을 보관할 수 없어요. 앱은 보관할 수 있어서 연결 없이도 볼 수 있어요.",
     "downloads_body_save": "연결 없이 재생하는 것은 앱에서만 돼요. 이 브라우저는 영상 하나를 저장할 수 있어요. 영상 페이지를 열고 '기기에 저장'을 선택하세요.",
     "downloads_title": "다운로드는 앱에서 할 수 있어요",
