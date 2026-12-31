@@ -232,6 +232,8 @@ import com.tmplayer.ui.onboarding.SetupChoicesList
 import com.tmplayer.ui.onboarding.SetupPlace
 import com.tmplayer.ui.onboarding.SetupStep
 import com.tmplayer.ui.theme.effectsDetail
+import com.tmplayer.ui.theme.blurChoiceLabel
+import com.tmplayer.ui.theme.blurDetail
 import com.tmplayer.ui.theme.fastChoiceLabel
 import com.tmplayer.ui.theme.fastModeDetail
 import com.tmplayer.ui.components.rememberToast
@@ -1656,7 +1658,19 @@ fun SettingsScreen(
                         val choice by settings.fastChoice.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.FastChoice.Automatic)
                         val verdict by remember(settings, facts) { settings.fastMode(facts) }.collectAsStateWithLifecycle(initialValue = null)
                         val choices = com.tmplayer.data.FastChoice.entries
-                        StepperRow(
+                        // A thumb sees all three at once; the remote keeps the stepper.
+                        if (touch) SegmentedChoiceRow(
+                            title = s.settingsFastMode,
+                            icon = TmIcons.Flash,
+                            choices = choices,
+                            selected = choice,
+                            label = { s.fastChoiceLabel(it) },
+                            detail = s.fastModeDetail(choice, verdict),
+                            tag = { "fast_mode_${it.stored}" },
+                            switchTag = "fast_mode_choices",
+                            onPick = { scope.launch { settings.setFastChoice(it) } },
+                            choiceIcon = { com.tmplayer.ui.theme.automaticOnOffIcon(it.ordinal) },
+                        ) else StepperRow(
                             title = s.settingsFastMode,
                             subtitle = s.fastModeDetail(choice, verdict),
                             value = s.fastChoiceLabel(choice),
@@ -1679,6 +1693,35 @@ fun SettingsScreen(
                             icon = TmIcons.Frames,
                             checked = effects.reduced,
                             onToggle = { scope.launch { settings.setEffects(com.tmplayer.data.Effects.reducing(!effects.reduced)) } },
+                        )
+                    }
+                    // Glass and blurred backdrops; never the blur over an 18+ picture ([ReduceBlur]).
+                    item(key = "reduce_blur") {
+                        val choice by settings.blurChoice.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.BlurChoice.Automatic)
+                        val choices = com.tmplayer.data.BlurChoice.entries
+                        if (touch) SegmentedChoiceRow(
+                            title = s.settingsReduceBlur,
+                            icon = TmIcons.Layers,
+                            choices = choices,
+                            selected = choice,
+                            label = { s.blurChoiceLabel(it) },
+                            detail = s.blurDetail(choice),
+                            tag = { "reduce_blur_${it.stored}" },
+                            switchTag = "reduce_blur_choices",
+                            onPick = { scope.launch { settings.setBlurChoice(it) } },
+                            choiceIcon = { com.tmplayer.ui.theme.automaticOnOffIcon(it.ordinal) },
+                        ) else StepperRow(
+                            title = s.settingsReduceBlur,
+                            subtitle = s.blurDetail(choice),
+                            value = s.blurChoiceLabel(choice),
+                            icon = TmIcons.Layers,
+                            canDecrease = choice != choices.first(),
+                            canIncrease = choice != choices.last(),
+                            onStep = { direction ->
+                                val next = choices[(choices.indexOf(choice) + direction).coerceIn(0, choices.lastIndex)]
+                                scope.launch { settings.setBlurChoice(next) }
+                            },
+                            onWrap = { scope.launch { settings.setBlurChoice(choices.first()) } },
                         )
                     }
                     // T8, television only: the focus ring thicker still, with a line round it (FocusStyle).

@@ -1,5 +1,13 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnySibling
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import com.tmplayer.data.BlurChoice
 import androidx.compose.material3.Surface
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsOff
@@ -105,6 +113,18 @@ class DesktopEffectsTest {
         onNode(row()).performClick()
         waitUntil(timeoutMillis = 5_000) { Motion.level == Effects.Full }
         assertTrue(Frost.on)
+    }
+
+    @Test
+    fun `the keyboard reaches Reduce blur's answers and Enter picks one`() = runComposeUiTest {
+        setContent { TmMaterialTheme(dark = true) { Surface { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Appearance) } } }
+        waitForIdle()
+        // Fast mode's On comes first on the page, Reduce blur's second.
+        val on = onAllNodes(hasText(L.commonOn) and hasClickAction() and hasAnySibling(hasText(L.settingsLanguageAutomatic)))
+        val blurOn = on[on.fetchSemanticsNodes().size - 1]
+        blurOn.performScrollTo().requestFocus().assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        waitUntil(timeoutMillis = 5_000) { runBlocking { settings.blurChoice.first() } == BlurChoice.On }
+        blurOn.assertIsSelected()
     }
 
     @Test

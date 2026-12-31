@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,6 +75,8 @@ internal fun <T> SegmentedChoiceRow(
     modifier: Modifier = Modifier,
     /** Every answer's sentence, so a television reserves the tallest one's height (see below). */
     details: List<String> = emptyList(),
+    /** Each answer's own icon over its word, in place of the check mark. A phone only. */
+    choiceIcon: ((T) -> ImageVector)? = null,
 ) {
     val touch = isTouch()
     Column(
@@ -127,10 +130,20 @@ internal fun <T> SegmentedChoiceRow(
                         colors = glideSegmentColors(),
                         // Two lines rather than "Keep vid...": at twice the font size on a narrow phone each
                         // word takes its own line, and a cut label names no choice.
-                        label = { SegmentLabel(label(choice)) },
+                        label = {
+                            if (choiceIcon == null) {
+                                SegmentLabel(label(choice))
+                            } else {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 6.dp)) {
+                                    androidx.compose.material3.Icon(choiceIcon(choice), contentDescription = null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize))
+                                    // Shrunk to its cell rather than broken in two: a long word at a large font.
+                                    com.tmplayer.player.FitText(label(choice), M3Theme.typography.labelLarge, lines = 2)
+                                }
+                            }
+                        },
                         // The check takes a word's width: past 1.3 times the font the chosen cell would wrap to a
                         // second line and stand taller than its neighbours, so the fill alone says which it is.
-                        icon = { if (segmentCheckFits()) SegmentedButtonDefaults.Icon(active = choice == selected) },
+                        icon = { if (choiceIcon == null && segmentCheckFits()) SegmentedButtonDefaults.Icon(active = choice == selected) },
                     )
                 }
             }
