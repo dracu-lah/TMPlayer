@@ -4,14 +4,35 @@
 // keeps. Escape, the TV's Back, a press on the backdrop and "Ask me next time" all put it off: this
 // browser's lists stay as they are and it is asked again when the app opens next.
 import { createSignal, onMount, Show } from 'solid-js'
+import { ArrowLeft01Icon, ArrowRight01Icon, Delete02Icon, RefreshIcon, SmartPhone01Icon, Tv01Icon } from '@hugeicons/core-free-icons'
 import { t, language } from '../i18n'
 import { locked } from '../accounts'
 import { answerConflict, deferConflict, syncConflict } from '../sync'
 import { confirms, removes, type Choice, type Conflict, type Side } from '../sync/conflict'
 import { closeModal, isOpen, openModal } from './confirmCore'
+import { Icon, type IconData } from './Icon'
 import './confirm.css'
 
 const counts = (s: Side) => t('syncplace.conflict_counts', { resume: s.resume, later: s.later, favourites: s.favourites })
+const short = (s: Side) => t('syncplace.conflict_short_counts', { resume: s.resume, later: s.later, favourites: s.favourites })
+
+// One answer as a button: its icon, its words, and a chevron, so it reads as pressable.
+function Option(props: { choice: string; icon: IconData; title: string; detail?: string; primary?: boolean; ref?: (el: HTMLButtonElement) => void; onPick: (e: MouseEvent) => void }) {
+    return (
+        <button type="button" classList={{ 'sync-option': true, primary: props.primary, 'outline-button': !props.primary }} ref={props.ref} data-choice={props.choice} onClick={(e) => props.onPick(e)}>
+            <Icon icon={props.icon} size={22} />
+            <span class="sync-option-text">
+                <strong>{props.title}</strong>
+                <Show when={props.detail}>
+                    <span>{props.detail}</span>
+                </Show>
+            </span>
+            <span class="sync-option-chevron">
+                <Icon icon={ArrowRight01Icon} size={20} />
+            </span>
+        </button>
+    )
+}
 
 export function SyncConflictAsk() {
     return <Show when={!locked() && syncConflict()} keyed>{(c) => <Question c={c} />}</Show>
@@ -73,34 +94,22 @@ function Question(props: { c: Conflict }) {
             }}
         >
             <h2 id="sync-conflict-title">{t('syncplace.conflict_title')}</h2>
-            <p id="sync-conflict-message">{c.firstSync ? t('syncplace.conflict_message_first') : t('syncplace.conflict_message')}</p>
+            <p id="sync-conflict-message">{t('syncplace.conflict_message')}</p>
             <Show when={pending()}>
                 {(p) => (
                     <div class="sync-conflict-choices" role="group" aria-labelledby="sync-conflict-confirm">
                         <strong id="sync-conflict-confirm">{t('syncplace.conflict_confirm_title')}</strong>
                         <p>{t(p() === 'here' ? 'syncplace.conflict_confirm_here' : 'syncplace.conflict_confirm_there', { counts: counts(removes(c, p())) })}</p>
-                        <button type="button" class="outline-button" ref={back} data-choice="back" onClick={goBack}>
-                            <strong>{t('common.back')}</strong>
-                        </button>
-                        <button type="button" class="outline-button" data-choice="confirm" onClick={() => choose(p())}>
-                            <strong>{t('syncplace.conflict_confirm_yes')}</strong>
-                        </button>
+                        <Option choice="back" icon={ArrowLeft01Icon} title={t('common.back')} primary ref={(el) => (back = el)} onPick={goBack} />
+                        {/* The second click of a double click on an answer must not land here and remove. */}
+                        <Option choice="confirm" icon={Delete02Icon} title={t('syncplace.conflict_confirm_yes')} onPick={(e) => e.detail > 1 || choose(p())} />
                     </div>
                 )}
             </Show>
             <div class="sync-conflict-choices" hidden={pending() !== null}>
-                <button type="button" class="outline-button" ref={merge} data-choice="merge" onClick={() => choose('merge')}>
-                    <strong>{t('syncplace.conflict_merge')}</strong>
-                    <span class="muted">{t('syncplace.conflict_merge_detail')}</span>
-                </button>
-                <button type="button" class="outline-button" data-choice="here" onClick={(e) => ask('here', e)}>
-                    <strong>{t('syncplace.conflict_here')}</strong>
-                    <span class="muted">{t('syncplace.conflict_here_detail', { counts: counts(c.here) })}</span>
-                </button>
-                <button type="button" class="outline-button" data-choice="there" onClick={(e) => ask('there', e)}>
-                    <strong>{t('syncplace.conflict_there', { device: other })}</strong>
-                    <span class="muted">{when ? t('syncplace.conflict_there_detail', { time: when, counts: counts(c.there) }) : `${counts(c.there)}.`}</span>
-                </button>
+                <Option choice="merge" icon={RefreshIcon} title={t('syncplace.conflict_merge')} detail={t('syncplace.conflict_merge_detail')} primary ref={(el) => (merge = el)} onPick={() => choose('merge')} />
+                <Option choice="here" icon={SmartPhone01Icon} title={t('syncplace.conflict_here')} detail={t('syncplace.conflict_here_detail', { counts: short(c.here) })} onPick={(e) => ask('here', e)} />
+                <Option choice="there" icon={Tv01Icon} title={t('syncplace.conflict_there', { device: other })} detail={when ? t('syncplace.conflict_there_detail', { time: when, counts: short(c.there) }) : t('syncplace.conflict_here_detail', { counts: short(c.there) })} onPick={(e) => ask('there', e)} />
             </div>
             <div class="confirm-buttons">
                 <button class="link" type="button" data-choice="later" onClick={() => dialog.close()}>

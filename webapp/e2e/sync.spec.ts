@@ -183,3 +183,50 @@ test('a new device with nothing played is offered the other device and its chats
     await expect(page.getByText('Chats ticked. Sync is on.')).toBeVisible()
     await expect(card(page)).toHaveCount(0)
 })
+
+/** A browser and a file that each hold something the other lacks, with the sync turned on: the question comes up. */
+async function askWhichLists(context: BrowserContext, page: Page) {
+    const key = unique()
+    await start(context, page, key)
+    await leftPartWay(page)
+    const doc = emptyDoc(1)
+    doc.updatedAt = Date.now() - 60_000
+    doc.appVersion = '1.99.0'
+    doc.resume.push({ chat: -1001, msg: tdlibMessageId(2), file: 8, title: 'Other Clip', chatTitle: '', size: 0, durationSec: 4, positionMs: 2_000, durationMs: 4_000, updatedAt: Date.now() - 60_000 })
+    const { bytes } = await encode(doc)
+    await page.request.post(`/__e2e/cloud?key=${key}&op=put`, { data: { date: Date.now(), text: '#TMPlayerSyncFile\nthe file', fileName: 'tmplayer-sync.json.gz', bytes: Buffer.from(bytes).toString('base64') } })
+    await page.goto('/')
+    await card(page).getByRole('button', { name: 'Yes, sync it' }).click()
+    await expect(question(page)).toBeVisible({ timeout: 20_000 })
+    return key
+}
+
+const question = (page: Page) => page.locator('dialog.sync-conflict')
+const answer = (page: Page, choice: string) => question(page).locator(`[data-choice="${choice}"]`)
+
+test('which lists to keep: three buttons, Merge first and focused, and a one-sided answer asks once more', async ({ context, page }, info) => {
+    await askWhichLists(context, page)
+    await expect(question(page)).toContainText('Nothing changes until you choose.')
+    await expect(answer(page, 'merge')).toBeFocused()
+    await expect(answer(page, 'merge')).toContainText('Keeps both. Nothing is lost.')
+    for (const choice of ['here', 'there']) await expect(answer(page, choice)).toContainText('Removes the rest from all devices.')
+    for (const choice of ['merge', 'here', 'there', 'later']) expect((await answer(page, choice).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await shot(page, info, 'which-lists')
+    await answer(page, 'there').click()
+    await expect(answer(page, 'back')).toBeFocused()
+    // The three answers are gone while the second question stands.
+    await expect(answer(page, 'merge')).toBeHidden()
+    await shot(page, info, 'which-lists-confirm')
+    await answer(page, 'back').click()
+    await expect(answer(page, 'there')).toBeFocused()
+    await answer(page, 'merge').click()
+    await expect(question(page)).toHaveCount(0)
+})
+
+test('which lists to keep: Escape asks next time and the file is left as it was', async ({ context, page }) => {
+    const key = await askWhichLists(context, page)
+    const before = await cloud(page, key)
+    await page.keyboard.press('Escape')
+    await expect(question(page)).toHaveCount(0)
+    expect((await cloud(page, key)).map((m) => fileOf(m).resume.length)).toEqual(before.map((m) => fileOf(m).resume.length))
+})

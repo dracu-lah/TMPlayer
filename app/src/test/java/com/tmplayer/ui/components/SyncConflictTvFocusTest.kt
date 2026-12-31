@@ -78,7 +78,7 @@ class SyncConflictTvFocusTest {
         rule.setContent {
             TmMaterialTheme(dark = true) {
                 Column(Modifier.fillMaxSize()) {
-                    SyncConflictChoices(asked, onChoose = { chosen += it }, takeFocus = true)
+                    SyncConflictChoices(asked, onChoose = { chosen += it }, takeFocus = true) { TvSyncOption(it) }
                 }
             }
         }
@@ -107,7 +107,7 @@ class SyncConflictTvFocusTest {
         rule.setContent {
             TmMaterialTheme(dark = true) {
                 Column(Modifier.fillMaxSize()) {
-                    SyncConflictChoices(asked, onChoose = { chosen += it }, takeFocus = true)
+                    SyncConflictChoices(asked, onChoose = { chosen += it }, takeFocus = true) { TvSyncOption(it) }
                 }
             }
         }
