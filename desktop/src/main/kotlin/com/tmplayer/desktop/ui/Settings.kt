@@ -1,9 +1,6 @@
 package com.tmplayer.desktop.ui
 
-import com.tmplayer.ui.theme.Corner
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import com.tmplayer.ui.components.glideMark
 import com.tmplayer.ui.components.glideSlot
 import com.tmplayer.data.runCatchingCancellable
@@ -109,6 +106,7 @@ import com.tmplayer.ui.lock.AppLockWords
 import com.tmplayer.ui.lock.PinPad
 import com.tmplayer.ui.lock.PinPurpose
 import com.tmplayer.ui.onboarding.SetupStep
+import com.tmplayer.ui.theme.GroupGap
 import com.tmplayer.ui.theme.SettingsHues
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
@@ -634,8 +632,7 @@ private fun CategoryList(
     val mark = remember { com.tmplayer.ui.components.GlideMark() }
     val openFill = Tone.accent.copy(alpha = 0.12f)
     val openMark = Modifier.glideMark(mark) { rect, alpha ->
-        val gap = ROW_GAP.toPx()
-        drawRoundRect(openFill, rect.topLeft + Offset(gap, gap), Size(rect.width - gap * 2, rect.height - gap * 2), CornerRadius(Corner.Medium.toPx()), alpha = alpha)
+        drawRoundRect(openFill, rect.topLeft, rect.size, CornerRadius(GroupGap.Outer.toPx()), alpha = alpha)
     }
     SettingsColumn(Modifier.padding(top = 4.dp), marks = openMark) {
         val grouped = listOf(

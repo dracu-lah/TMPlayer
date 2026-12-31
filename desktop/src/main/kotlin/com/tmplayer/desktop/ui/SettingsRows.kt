@@ -1,8 +1,5 @@
 package com.tmplayer.desktop.ui
 
-import com.tmplayer.ui.components.glideSegmentColors
-import com.tmplayer.ui.components.glideSegments
-import com.tmplayer.ui.components.glideSlot
 import com.tmplayer.ui.settings.seekable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,16 +21,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,18 +36,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.key.KeyEventType
@@ -63,25 +55,29 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.tmplayer.ui.components.ChoiceGroup
+import com.tmplayer.ui.components.GroupPlace
 import com.tmplayer.ui.components.SettingIconChip
+import com.tmplayer.ui.components.groupedCard
+import com.tmplayer.ui.components.groupedCardShape
 import com.tmplayer.ui.components.SettingTile
 import com.tmplayer.ui.components.TmSwitch
 import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
-import com.tmplayer.ui.theme.Corner
-import com.tmplayer.ui.theme.LocalDarkTheme
+import com.tmplayer.ui.theme.ChoiceTokens
+import com.tmplayer.ui.theme.GroupGap
 import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.headerTextColor
@@ -142,6 +138,20 @@ internal fun keyboardFocused(interactions: InteractionSource): Boolean {
 internal fun Modifier.keyboardRing(interactions: InteractionSource, shape: Shape): Modifier =
     if (keyboardFocused(interactions)) zIndex(1f).border(RING, Tone.accent, shape) else this
 
+/** What a [SettingsColumn] tells one of its rows about the group it stands in. */
+internal class RowState {
+    var place by mutableStateOf(GroupPlace.Alone)
+
+    /** The group holds switches and other rows, so a switch shows its chip and the words line up (D16). */
+    var mixed by mutableStateOf(false)
+}
+
+/** Set round a row that is wrapped in something else, so the wrapper and the row share one [RowState]. */
+internal val LocalRowState = compositionLocalOf<RowState?> { null }
+
+/** The row's title, which names a group of choices in it for a screen reader. */
+private val LocalRowTitle = compositionLocalOf<String?> { null }
+
 /**
  * The label over a group of settings, in line with the words of the rows under it. Inside a
  * [SettingsColumn] the rows that follow it, up to the next label or anything that is not a
@@ -187,7 +197,9 @@ internal fun Setting(
     control: @Composable () -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(Corner.Medium)
+    val state = LocalRowState.current ?: remember { RowState() }
+    val switch = toggled != null && service == null
+    val shape = groupedCardShape(state.place)
     val target = when {
         onClick == null -> Modifier
         // no-press: desktop row: hover and ripple are the recipe
@@ -203,35 +215,36 @@ internal fun Setting(
     }
     Box(
         Modifier
-            .layoutId(if (toggled != null && service == null) SettingsPart.PlainRow else SettingsPart.Row)
-            .then(modifier)
+            .layoutId(SettingsPart.Row(state, switch, marked))
             .seekable(title)
             .fillMaxWidth()
-            .padding(ROW_GAP)
-            .clip(shape)
+            .groupedCard(state.place, enabled = onClick != null, color = if (marked) Color.Transparent else Color.Unspecified)
+            .then(modifier)
             .then(if (onClick != null || selected) Modifier.rowStates(interactions, shape, selected, marked) else Modifier)
             .then(target)
             .then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = SETTING_INSET - ROW_GAP, vertical = 6.dp),
+            .heightIn(min = ROW_HEIGHT)
+            .padding(horizontal = SETTING_INSET, vertical = 10.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null && (toggled == null || service != null)) {
-                if (hue != null && service == null) SettingTile(icon, hue, enabled = onClick != null) else SettingIconChip(icon, tint = iconTint, service = service)
+            if (icon != null && (!switch || state.mixed)) {
+                if (hue != null && service == null && !switch) SettingTile(icon, hue, enabled = onClick != null) else SettingIconChip(icon, tint = iconTint, service = service)
                 Spacer(Modifier.width(16.dp))
             }
-            WordsAndControl(
-                title = title,
-                detail = detail,
-                titleColor = when {
-                    titleColor != Color.Unspecified -> titleColor
-                    selected -> Tone.accent
-                    else -> Tone.text
-                },
-                detailMaxLines = detailMaxLines,
-                control = control,
-            )
+            CompositionLocalProvider(LocalRowTitle provides title) {
+                WordsAndControl(
+                    title = title,
+                    detail = detail,
+                    titleColor = when {
+                        titleColor != Color.Unspecified -> titleColor
+                        selected -> Tone.accent
+                        else -> Tone.text
+                    },
+                    detailMaxLines = detailMaxLines,
+                    control = control,
+                )
+            }
         }
     }
 }
@@ -384,7 +397,10 @@ internal fun Toggle(
     }
 }
 
-/** A few short choices side by side, as the theme row has them; each segment takes the ring. */
+/**
+ * A few answers in a row's control: the shared [ChoiceGroup] at the width its longest word needs,
+ * so it stands beside the row's words where there is room and under them where there is not.
+ */
 @Composable
 internal fun <T> Segments(
     choices: List<T>,
@@ -394,32 +410,23 @@ internal fun <T> Segments(
     choiceIcon: ((T) -> ImageVector)? = null,
     onPick: (T) -> Unit,
 ) {
-    val mark = remember { com.tmplayer.ui.components.GlideMark() }
-    SingleChoiceSegmentedButtonRow(Modifier.glideSegments(mark)) {
-        choices.forEachIndexed { index, choice ->
-            val interactions = remember { MutableInteractionSource() }
-            val shape = SegmentedButtonDefaults.itemShape(index, choices.size)
-            SegmentedButton(
-                selected = selected == choice,
-                onClick = { onPick(choice) },
-                shape = shape,
-                interactionSource = interactions,
-                modifier = Modifier.glideSlot(mark, selected == choice).keyboardRing(interactions, shape),
-                colors = glideSegmentColors(),
-                icon = { if (choiceIcon == null) SegmentedButtonDefaults.Icon(selected == choice) },
-            ) {
-                // Segments share the row equally: where a wider font leaves one too little, its words take a second line.
-                if (choiceIcon == null) {
-                    Text(label(choice), maxLines = 2, textAlign = TextAlign.Center)
-                } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 4.dp)) {
-                        Icon(choiceIcon(choice), contentDescription = null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize))
-                        Text(label(choice), maxLines = 2, textAlign = TextAlign.Center)
-                    }
-                }
-            }
-        }
-    }
+    val words = choices.map { label(it) }
+    val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+    val measurer = rememberTextMeasurer()
+    val widest = with(LocalDensity.current) { words.maxOf { measurer.measure(it, style, softWrap = false).size.width }.toDp() }
+    val mark = ChoiceTokens.Icon + ChoiceTokens.IconGap
+    // Two dp over, for what rounding to pixels takes away.
+    val bare = widest + ChoiceTokens.PaddingSide * 2 + 2.dp
+    val cell = if (choiceIcon == null || bare >= ChoiceTokens.IconBesideFrom) bare + mark else bare
+    ChoiceGroup(
+        choices = choices,
+        selected = selected,
+        title = { words[choices.indexOf(it)] },
+        onPick = onPick,
+        modifier = Modifier.width(cell * choices.size + ChoiceTokens.Gap * (choices.size - 1)),
+        label = LocalRowTitle.current,
+        icon = choiceIcon,
+    )
 }
 
 /** Less and more, with the [value] between them when the row's words do not already say it. */
@@ -474,20 +481,26 @@ internal fun RowButton(label: String, enabled: Boolean = true, color: Color = Co
     ) { Text(label, color = color) }
 }
 
-/** What a child of a [SettingsColumn] is, which decides the gap above it and whether it is carded. */
-internal enum class SettingsPart {
-    Label,
-    Row,
+/** What a child of a [SettingsColumn] is, which decides the gap above it and which group it is in. */
+internal sealed interface SettingsPart {
+    data object Label : SettingsPart
 
-    /** A row with no chip (a switch): beside a row with one it is its own card, so the words do not zig-zag (D16). */
-    PlainRow,
+    /** Ends a group where no label or note does. */
+    data object Break : SettingsPart
+
+    /** A row: a [switch] with no badge of its own, or one [marked] by the gliding mark under it. */
+    data class Row(val state: RowState, val switch: Boolean, val marked: Boolean = false) : SettingsPart
 }
+
+/** Ends the group above, for a row that stands alone under no heading (Back to defaults). */
+@Composable
+internal fun GroupBreak() = Box(Modifier.layoutId(SettingsPart.Break))
 
 /** How far a setting's words (or its chip) sit in from its card's edge, and the labels from the page's. */
 internal val SETTING_INSET = 16.dp
 
-/** The room round a row's own rounded shape inside the card, where the hover fill stops. */
-internal val ROW_GAP = 4.dp
+/** A row's least height. */
+private val ROW_HEIGHT = 56.dp
 
 /** The keyboard's ring. */
 private val RING = 2.dp
@@ -496,12 +509,11 @@ private val RING = 2.dp
 private const val CLICK_FOCUS_NANOS = 300_000_000L
 
 /**
- * The settings page's column: the children stacked as a [Column] would, with each run of
- * consecutive [Setting] rows drawn as one grouped card on [Tone.surface] (rounded to
- * [Corner.Large], dividers between the rows inset by [dividerStart] (none by default: a line that started at
- * the words and ran to the edge read as a broken border, user 2026-12-03, HX117), and in daylight a hairline round the outside). A [Group] label gets room above it and sits 8 dp
- * over its card; anything else (a note, the storage card, a progress line) sits 8 dp from its
- * neighbours and ends the card it follows.
+ * The settings page's column: the children stacked as a [Column] would. Each run of [Setting] rows is
+ * one group: a card per row ([groupedCard]), a small gap apart and no lines, the group's outside
+ * corners large. The column only says where each row stands ([RowState]). A [Group] label gets room
+ * above it and sits 8 dp over its group; anything else (a note, the storage card, a progress line)
+ * sits 8 dp from its neighbours and ends the group it follows. A row folded to no height is not there.
  *
  * One layout rather than a card composable round each group, so the groups (several of them in
  * their own files and shared with the About page) need no wrapping at every call.
@@ -509,42 +521,25 @@ private const val CLICK_FOCUS_NANOS = 300_000_000L
 @Composable
 internal fun SettingsColumn(
     modifier: Modifier = Modifier,
-    dividerStart: Dp = 0.dp,
-    /** Drawn over the cards and under the rows: a gliding mark. */
+    /** Drawn over the marked rows' cards and under the rows: a gliding mark. */
     marks: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val cards = remember { mutableStateOf(emptyList<SettingsCard>()) }
-    val fill = Tone.surface
-    val line = Tone.outline
-    val hairline = !LocalDarkTheme.current
+    val marked = remember { mutableStateOf(emptyList<MarkedCard>()) }
+    val fill = Tone.groupCard
+    // A marked row's card is painted here, under the mark, which its own fill would hide.
+    val shapes = listOf(false, true).flatMap { first -> listOf(false, true).map { GroupPlace(first, it) } }
+        .associateWith { groupedCardShape(it) }
     Layout(
         content = content,
         modifier = modifier.drawBehind {
-            val radius = CornerRadius(Corner.Large.toPx())
-            val stroke = 1.dp.toPx()
-            val inset = dividerStart.toPx()
-            val rtl = layoutDirection == LayoutDirection.Rtl
-            cards.value.forEach { card ->
-                val topLeft = Offset(0f, card.top.toFloat())
-                val box = Size(size.width, (card.bottom - card.top).toFloat())
-                drawRoundRect(fill, topLeft, box, radius)
-                card.dividers.forEach { y ->
-                    if (rtl) {
-                        drawLine(line, Offset(0f, y.toFloat()), Offset(size.width - inset, y.toFloat()), stroke)
-                    } else {
-                        drawLine(line, Offset(inset, y.toFloat()), Offset(size.width, y.toFloat()), stroke)
-                    }
-                }
-                if (hairline) {
-                    drawRoundRect(
-                        line,
-                        topLeft + Offset(stroke / 2, stroke / 2),
-                        Size(box.width - stroke, box.height - stroke),
-                        radius,
-                        style = Stroke(stroke),
-                    )
-                }
+            marked.value.forEach { card ->
+                val outline = shapes.getValue(card.place).createOutline(
+                    androidx.compose.ui.geometry.Size(size.width, card.height.toFloat()),
+                    layoutDirection,
+                    this,
+                )
+                translate(top = card.top.toFloat()) { drawOutline(outline, fill) }
             }
         }.then(marks),
     ) { measurables, constraints ->
@@ -552,51 +547,69 @@ internal fun SettingsColumn(
         val placeables = measurables.map {
             it.measure(Constraints(minWidth = 0, maxWidth = width, minHeight = 0))
         }
-        val kinds = measurables.map { it.layoutId as? SettingsPart }
+        val parts = measurables.map { it.layoutId as? SettingsPart }
         val gap = 8.dp.roundToPx()
         val labelGap = 16.dp.roundToPx()
-        val splitGap = 12.dp.roundToPx()
-        fun isRow(kind: SettingsPart?) = kind == SettingsPart.Row || kind == SettingsPart.PlainRow
+        val breakGap = 12.dp.roundToPx()
         val ys = IntArray(placeables.size)
-        val runs = mutableListOf<SettingsCard>()
+        val groups = mutableListOf<MutableList<Int>>()
         var y = 0
-        var runTop = -1
-        var dividers = mutableListOf<Int>()
-        fun closeRun(bottom: Int) {
-            if (runTop >= 0) runs += SettingsCard(runTop, bottom, dividers)
-            runTop = -1
-            dividers = mutableListOf()
-        }
+        // Null at the top, else the part above: a folded row and a break are not parts to stand off from.
+        var previous: Int? = null
+        var broken = true
         placeables.forEachIndexed { index, placeable ->
-            val kind = kinds[index]
-            val previous = kinds.getOrNull(index - 1)
-            if (index > 0) {
+            val part = parts[index]
+            if (part is SettingsPart.Row && placeable.height == 0 || part == SettingsPart.Break) {
+                ys[index] = y
+                if (part == SettingsPart.Break) broken = true
+                return@forEachIndexed
+            }
+            val above = previous
+            if (above != null) {
                 y += when {
-                    isRow(kind) && kind == previous -> 0
-                    isRow(kind) && isRow(previous) -> splitGap
-                    kind == SettingsPart.Label -> labelGap
-                    else -> gap
+                    part == SettingsPart.Label -> labelGap
+                    part !is SettingsPart.Row -> gap
+                    parts[above] !is SettingsPart.Row -> gap
+                    // Rows of one group touch here: each draws its own gap.
+                    broken -> breakGap
+                    else -> 0
                 }
             }
-            if (isRow(kind)) {
-                if (isRow(previous) && kind != previous) closeRun(ys[index - 1] + placeables[index - 1].height)
-                if (runTop < 0) runTop = y else dividers += y
+            if (part is SettingsPart.Row) {
+                if (broken) groups += mutableListOf<Int>()
+                groups.last() += index
+                broken = false
             } else {
-                if (index > 0) closeRun(ys[index - 1] + placeables[index - 1].height)
+                broken = true
             }
             ys[index] = y
             y += placeable.height
+            previous = index
         }
-        closeRun(y)
-        if (cards.value != runs) cards.value = runs
+        val under = mutableListOf<MarkedCard>()
+        groups.forEach { group ->
+            val rows = group.map { parts[it] as SettingsPart.Row }
+            val mixed = rows.any { it.switch } && rows.any { !it.switch }
+            group.forEachIndexed { at, index ->
+                val row = rows[at]
+                val place = GroupPlace(first = at == 0, last = at == group.lastIndex)
+                row.state.place = place
+                row.state.mixed = mixed
+                if (row.marked) {
+                    val above = if (at == 0) 0 else GroupGap.Between.roundToPx()
+                    under += MarkedCard(ys[index] + above, placeables[index].height - above, place)
+                }
+            }
+        }
+        if (marked.value != under) marked.value = under
         layout(width, y) {
             placeables.forEachIndexed { index, placeable -> placeable.placeRelative(0, ys[index]) }
         }
     }
 }
 
-/** One group's card in a [SettingsColumn], in pixels from the column's top. */
-internal data class SettingsCard(val top: Int, val bottom: Int, val dividers: List<Int>)
+/** The card of a marked row, in pixels from the column's top. */
+private data class MarkedCard(val top: Int, val height: Int, val place: GroupPlace)
 
 /** The two glyphs the desktop's settings need that the shared set has no use for elsewhere. */
 internal object SettingsGlyphs {

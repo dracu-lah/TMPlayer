@@ -105,6 +105,23 @@ class SettingsLayoutShotsTest {
         runBlocking { settings.setThemeChoice(ThemeChoice.System); settings.setPureBlack(false) }
     }
 
+    /** Appearance, Playback and Storage at 800 and 1280 wide: light, dark and dark at a 1.5 font. */
+    @Test
+    fun groupedPagesPictures() {
+        assumeShots()
+        val pages = listOf(SettingsCategory.Appearance, SettingsCategory.Playback, SettingsCategory.Storage)
+        for (width in listOf(800, 1280)) {
+            for (page in pages) {
+                for ((name, dark, font) in listOf(Triple("light", false, 1f), Triple("dark", true, 1f), Triple("dark-font1.5", true, 1.5f))) {
+                    val png = render(Size("grouped", width, if (font > 1f) 2800 else 2200, 1f), dark, font = font) {
+                        SettingsPage(shell, "2.0.0", initialCategory = page, initialAdvancedOpen = true)
+                    }
+                    save("${page.name.lowercase()}-$width-$name.png", png)
+                }
+            }
+        }
+    }
+
     @Test
     fun systemAppearanceWords() {
         assertEquals(true, SystemAppearance.portalScheme(org.freedesktop.dbus.types.UInt32(1)))
@@ -117,8 +134,8 @@ class SettingsLayoutShotsTest {
         assertNull(SystemAppearance.gsettingsScheme(null, null))
     }
 
-    private fun render(size: Size, dark: Boolean, black: Boolean = false, page: @Composable () -> Unit): ByteArray =
-        ImageComposeScene(size.width, size.height, Density(size.scale)) {
+    private fun render(size: Size, dark: Boolean, black: Boolean = false, font: Float = 1f, page: @Composable () -> Unit): ByteArray =
+        ImageComposeScene(size.width, size.height, Density(size.scale, font)) {
             TmMaterialTheme(dark = dark, black = black) {
                 Surface(Modifier.fillMaxSize(), color = Tone.background) { page() }
             }
