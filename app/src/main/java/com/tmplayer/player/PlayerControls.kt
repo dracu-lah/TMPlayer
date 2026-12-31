@@ -1402,9 +1402,9 @@ class PlayerControls(
 
     /**
      * Keeps the words for the copy playing ([label], "8 copies"; [playing], "1080p"). The row no longer
-     * shows a copy pill of its own: the top chip ([setEngineChip]) carries the quality and the audio
-     * and opens one sheet with the copies and the audio (MarkS, 2026-12-18: the quality was shown
-     * twice). The button stays in the layout, gone, so the hidden-tap target and the fit steps still
+     * shows a copy pill of its own: the top chip ([setEngineChip]) says the quality and the audio
+     * language and opens the copies (MarkS, 2026-12-18: the quality was shown twice); audio has its
+     * own button. The button stays in the layout, gone, so the hidden-tap target and the fit steps still
      * have a view to hold.
      */
     fun setCopy(label: String?, playing: String? = null, choice: Boolean = true) {

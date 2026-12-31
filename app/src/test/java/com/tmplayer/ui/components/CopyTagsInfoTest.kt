@@ -3,14 +3,14 @@ package com.tmplayer.ui.components
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -19,17 +19,21 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.test.platform.app.InstrumentationRegistry
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.MediaItem
 import com.tmplayer.i18n.Translator
 import com.tmplayer.player.CopiesSheet
 import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.browse.COPY_PLAYING_TAG
 import com.tmplayer.ui.browse.COPY_TAGS_INFO_TAG
 import com.tmplayer.ui.browse.COPY_TAGS_PANEL_TAG
+import com.tmplayer.ui.browse.VersionsPicker
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -107,6 +111,12 @@ class CopyTagsInfoTest {
     }
 
     @Test
+    fun theSheetHasNoAudioRow() {
+        show(labelled)
+        rule.onNodeWithText(s.playerAudio).assertDoesNotExist()
+    }
+
+    @Test
     fun noLabelsNoIcon() {
         show(plain)
         assertEquals(false, exists(COPY_TAGS_INFO_TAG))
@@ -116,16 +126,12 @@ class CopyTagsInfoTest {
     @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     fun theRemoteReachesTheIconAndComesBackToIt() {
         FormFactor.override(true)
+        // A television is never in touch mode, where nothing clickable takes focus.
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         show(labelled)
         // Opening leaves the icon alone: the remote starts on the copy playing, as before.
         rule.onNodeWithTag(COPY_TAGS_INFO_TAG).assertIsNotFocused()
-        rule.mainClock.advanceTimeBy(1_000)
-        rule.waitForIdle()
-        if (rule.onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty()) {
-            rule.onNodeWithTag(com.tmplayer.ui.browse.COPY_PLAYING_TAG).performSemanticsAction(SemanticsActions.RequestFocus)
-            rule.waitForIdle()
-        }
-        rule.onNodeWithTag(com.tmplayer.ui.browse.COPY_PLAYING_TAG).assertIsFocused()
+        rule.onNodeWithTag(COPY_PLAYING_TAG).assertIsFocused()
         var steps = 0
         while (steps++ < 8 && rule.onAllNodes(isFocused() and androidx.compose.ui.test.hasTestTag(CLOSE_BUTTON_TAG)).fetchSemanticsNodes().isEmpty()) {
             press(Key.DirectionDown)
@@ -139,5 +145,49 @@ class CopyTagsInfoTest {
         assertEquals(false, exists(COPY_TAGS_PANEL_TAG))
         rule.onNodeWithTag(COPY_TAGS_INFO_TAG).assertIsFocused()
         assertEquals(0, closed)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun theVersionsPageReachesTheIconUnderItsList() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val episode = labelled.first().copy(versions = labelled)
+        rule.setContent { TMPlayerTheme { VersionsPicker(item = episode, onDismiss = { closed++ }, onPick = {}) } }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        rule.onNodeWithTag(COPY_PLAYING_TAG).assertIsFocused()
+        var steps = 0
+        while (steps++ < 8 && rule.onAllNodes(isFocused() and androidx.compose.ui.test.hasTestTag(CLOSE_BUTTON_TAG)).fetchSemanticsNodes().isEmpty()) {
+            press(Key.DirectionDown)
+        }
+        press(Key.DirectionLeft)
+        rule.onNodeWithTag(COPY_TAGS_INFO_TAG).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(true, exists(COPY_TAGS_PANEL_TAG))
+        back()
+        assertEquals(false, exists(COPY_TAGS_PANEL_TAG))
+        rule.onNodeWithTag(COPY_TAGS_INFO_TAG).assertIsFocused()
+        assertEquals("Back closes only the meanings", 0, closed)
+    }
+
+    @Test
+    @Config(qualifiers = "de-rDE-w320dp-h640dp-port-night-xhdpi")
+    fun aSmallPhoneAtTheLargestFontPutsTheButtonsUnderTheTitle() {
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        rule.activityRule.scenario.recreate()
+        Motion.reduced = true
+        rule.activityRule.scenario.onActivity { activity ->
+            activity.setContentView(
+                ComposeView(activity).apply {
+                    setContent { TMPlayerTheme { CopiesSheet(labelled, "7:1", chatOf = { "" }, onPick = {}, onClose = {}) } }
+                },
+            )
+        }
+        rule.waitForIdle()
+        val title = rule.onNodeWithText("2 Versionen").getUnclippedBoundsInRoot()
+        val icon = rule.onNodeWithTag(COPY_TAGS_INFO_TAG).getUnclippedBoundsInRoot()
+        assertTrue("$icon under $title", icon.top >= title.bottom)
     }
 }
