@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon as M3Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -51,7 +49,6 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tmplayer.ui.i18n.LocalStrings
-import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Danger
 import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.Tone
@@ -64,8 +61,17 @@ data class MenuAction(
     val icon: ImageVector,
     val detail: String? = null,
     val destructive: Boolean = false,
+    /** Lines with the same number share a card ([menuPlaces]); 0 where a menu is one card. */
+    val group: Int = 0,
     val onSelect: () -> Unit,
 )
+
+/**
+ * Where each line of a menu sits in its cards: by [MenuAction.group], and a destructive line is a
+ * card of its own, so Remove is never a neighbour of anything.
+ */
+internal fun menuPlaces(actions: List<MenuAction>): List<GroupPlace> =
+    groupPlaces(actions.mapIndexed { index, action -> if (action.destructive) -1 - index else action.group })
 
 /**
  * The list of things that can be done to whatever the viewer was standing on.
@@ -119,7 +125,7 @@ fun TvMenu(
     val actions = if (row == null) {
         actions
     } else {
-        actions + MenuAction(removeRow, com.tmplayer.ui.icons.TmIcons.VisibilityOff) {
+        actions + MenuAction(removeRow, com.tmplayer.ui.icons.TmIcons.VisibilityOff, group = actions.lastOrNull()?.group ?: 0) {
             com.tmplayer.ui.browse.HomeRowAsk.remove = row
             onDismiss()
         }
@@ -193,12 +199,17 @@ fun TvMenu(
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
                     .padding(vertical = Tv.FocusClearance),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val places = menuPlaces(actions)
                 actions.forEachIndexed { index, action ->
-                    MenuRow(action = action, touch = false, modifier = if (index == 0 && header == null) Modifier.focusRequester(first) else Modifier)
+                    MenuRow(
+                        action = action,
+                        place = places[index],
+                        touch = false,
+                        modifier = if (index == 0 && header == null) Modifier.focusRequester(first) else Modifier,
+                    )
                 }
-                if (footer != null) footer()
+                if (footer != null) Box(Modifier.padding(top = 8.dp)) { footer() }
             }
 
             // The hint and Close share the last line: Close at the end, where a Material dialog
@@ -274,35 +285,40 @@ private fun TouchMenuSheet(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            actions.forEach { action -> MenuRow(action = action, touch = true) }
+            val places = menuPlaces(actions)
+            actions.forEachIndexed { index, action ->
+                MenuRow(action = action, place = places[index], touch = true, modifier = Modifier.padding(horizontal = 16.dp))
+            }
         }
     }
 }
 
 @Composable
-private fun MenuRow(action: MenuAction, touch: Boolean, modifier: Modifier = Modifier) {
+private fun MenuRow(action: MenuAction, place: GroupPlace, touch: Boolean, modifier: Modifier = Modifier) {
     // The television's row is a filled tile that changes colour under focus, because focus is the
-    // only thing it has to say where it is. The phone's is a list item on the sheet's own surface,
-    // where a stack of coloured tiles would read as a stack of buttons rather than as a list.
+    // only thing it has to say where it is. The phone's is a list item on a card shared with the
+    // rows of its group.
     if (touch) {
         val destructive = action.destructive
         ListItem(
             // no-press: touch row: the ripple is the recipe
-            modifier = modifier.clickable(role = Role.Button, onClick = action.onSelect),
+            modifier = modifier
+                .groupedCard(place, color = Tone.cardOnSheet)
+                .clickable(role = Role.Button, onClick = action.onSelect)
+                .heightIn(min = 56.dp),
             headlineContent = {
-                M3Text(action.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                M3Text(action.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
             },
-            // Two lines: a phone's list is narrow enough that a sentence which fits on a
-            // television lands here as half a sentence and three dots.
+            // Three lines: a phone's card is narrow enough that a sentence which fits on a
+            // television lands here as half a sentence and three dots, at large text most of all.
             supportingContent = action.detail?.let {
-                { M3Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                { M3Text(it, maxLines = 3, overflow = TextOverflow.Ellipsis) }
             },
             leadingContent = {
                 M3Icon(action.icon, contentDescription = null, modifier = Modifier.size(24.dp))
             },
             colors = ListItemDefaults.colors(
-                // The sheet is already a container, so a row on top of it is transparent and the
-                // destructive one is told apart by its colour rather than by another surface.
+                // The card behind is the fill; the destructive one is also told apart by its colour.
                 containerColor = Color.Transparent,
                 headlineColor = if (destructive) Tone.danger else Tone.text,
                 leadingIconColor = if (destructive) Tone.danger else Tone.muted,
@@ -329,13 +345,16 @@ private fun MenuRow(action: MenuAction, touch: Boolean, modifier: Modifier = Mod
         else -> Tone.text
     }
 
+    // The card's gap and, in high contrast, its line; the tile's own fill is drawn here, so that it
+    // scales with the press. No clip: a layer for each row is slow on a weak television (HX76).
+    val shape = groupedCardShape(place)
     Row(
         modifier
             .fillMaxWidth()
+            .groupedCard(place, color = Color.Transparent)
             .tvPressScale(interactions)
-            .clip(RoundedCornerShape(Corner.Medium))
-            .background(background)
-            .focusRingOnTv(focused, RoundedCornerShape(Corner.Medium))
+            .background(background, shape)
+            .focusRingOnTv(focused, shape)
             .clickable(
                 interactionSource = interactions,
                 // Nothing on a TV reacts to a press with a ripple, and the focus colour is the

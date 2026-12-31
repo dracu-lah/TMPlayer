@@ -56,7 +56,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1732,7 +1731,7 @@ internal fun AccountMenuContent(
                 onClick = rowAction,
             )
         }
-        HorizontalDivider(Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
+        Spacer(Modifier.height(12.dp))
         // The version, compact: the app's tile and "v1.28.7"; About has the build and the update source.
         com.tmplayer.ui.components.VersionMark(
             info = com.tmplayer.ui.components.rememberVersionInfo(),

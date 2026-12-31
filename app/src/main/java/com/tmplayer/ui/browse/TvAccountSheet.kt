@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -303,7 +302,8 @@ internal fun SheetPanel(
                         SheetRow("favourites", TmIcons.StarOutline, s.browseTabFavourites, favouriteCount.takeIf { it > 0 }?.let { s.navTileStarred(formatter.number(it)) }, onFavourites, Modifier.focusRequester(first), isFirst = true)
                         SheetRow("history", TmIcons.History, s.browseTabHistory, historyNotes, onHistory)
                         SheetRow("watch-later", TmIcons.Clock, s.browseTabWatchLater, null, onWatchLater)
-                        Divider()
+                        // The column's own row gap stands above and below it, making 12 dp.
+                        Spacer(Modifier.height(GROUP_SPACE - TV_SHEET_ROW_GAP * 2))
                         SheetRow("settings", TmIcons.Settings, s.navSettings, null, onSettings)
                         // The sync that stands (stopped, needs you): once its pill has left the bar, this row is where it lives.
                         if (syncNote != null && onSyncNote != null) {
@@ -325,7 +325,7 @@ internal fun SheetPanel(
                 if (scroll.canScrollBackward) Fade(Modifier.align(Alignment.TopCenter), fill, down = true)
                 if (scroll.canScrollForward) Fade(Modifier.align(Alignment.BottomCenter), fill, down = false)
             }
-            Divider()
+            Spacer(Modifier.height(GROUP_SPACE))
             // The foot is the version alone (opens About), at the start, its icon in line with the rows'
             // icons; the last stop, which Down stops at. No Close here: Back and Menu close the sheet.
             Box(
@@ -364,11 +364,8 @@ private fun Fade(modifier: Modifier, ground: Color, down: Boolean) {
     )
 }
 
-/** A thin line between two groups: 1 dp, low alpha, 12 dp from the rows either side. */
-@Composable
-private fun Divider() {
-    HorizontalDivider(Modifier.padding(vertical = 12.dp - TV_SHEET_ROW_GAP, horizontal = ROW_PAD), thickness = 1.dp, color = Tone.outline.copy(alpha = 0.5f))
-}
+/** The space between two groups of rows. */
+private val GROUP_SPACE = 12.dp
 
 /**
  * One row: 56 dp high, 20 dp in on both sides, the icon in a 28 dp column, the label at 18 sp and the
