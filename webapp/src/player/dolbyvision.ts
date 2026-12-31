@@ -220,6 +220,27 @@ async function tracks(file: MediaFile, e: El): Promise<DolbyVision | null> {
     return null
 }
 
+// ---- the details line ----------------------------------------------------------------------
+
+/** Whether the record was read, is not in the file, or had not arrived when the file was opened. */
+export type RecordState = 'found' | 'none' | 'late'
+
+const TEN_BIT = /^((hvc1|hev1)\.[abc]?2\.|av01\.\d\.\d+[MH]\.(10|12))/
+
+/** The profile and what became of it, e.g. `Dolby Vision 5.0 left out (name refused)`. */
+export const dolbyWords = (dv: Pick<DolbyVision, 'profile' | 'compatibility'>, how = '') => `Dolby Vision ${dv.profile}.${dv.compatibility}${how && ` ${how}`}`
+
+/**
+ * The details line's part on Dolby Vision, for MP4 and Matroska; '' when there is nothing to say. A
+ * missing record is said only of 10 bit HEVC and AV1, so ordinary files stay short.
+ */
+export function dolbyPart(dv: DolbyVision | null, state: RecordState, vcodec: string | null, container: string, how = ''): string {
+    if (!/MP4|QuickTime|Matroska/.test(container)) return ''
+    if (dv) return dolbyWords(dv, how)
+    if (!TEN_BIT.test(vcodec ?? '')) return ''
+    return `Dolby Vision: ${state === 'late' ? 'record came late' : 'no record in the file'}`
+}
+
 // ---- the note ------------------------------------------------------------------------------
 
 /**

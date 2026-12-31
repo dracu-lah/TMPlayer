@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decodesDolbyVision, dolbyNoteDue, needsNote, readDolbyVision } from './dolbyvision.ts'
+import { decodesDolbyVision, dolbyNoteDue, dolbyPart, needsNote, readDolbyVision } from './dolbyvision.ts'
 import type { MediaFile } from '../stream/reader'
 
 const bytes = (...parts: (number | string | number[] | Uint8Array)[]) =>
@@ -103,4 +103,15 @@ test('every profile gives its record, with where the MP4 entry name sits', async
     const dv = (await readDolbyVision(file(b)))!
     assert.equal(String.fromCharCode(...b.subarray(dv.at!, dv.at! + 4)), 'dvh1')
     assert.deepEqual([dv.entry, dv.box], ['dvh1', 'dvcC'])
+})
+
+test('the details line says what was read of the record, and nothing of ordinary files', async () => {
+    const dv = (await readDolbyVision(file(mp4('hvc1', box('dvvC', dovi(8, 1))))))!
+    const main10 = 'hvc1.2.4.L150.90'
+    assert.equal(dolbyPart(dv, 'found', main10, 'MP4'), 'Dolby Vision 8.1')
+    assert.equal(dolbyPart(dv, 'found', main10, 'Matroska', 'left out'), 'Dolby Vision 8.1 left out')
+    assert.equal(dolbyPart(null, 'none', main10, 'MP4'), 'Dolby Vision: no record in the file')
+    assert.equal(dolbyPart(null, 'late', 'av01.0.13M.10', 'Matroska'), 'Dolby Vision: record came late')
+    for (const [vcodec, container] of [['hvc1.1.6.L120.90', 'MP4'], ['av01.0.08M.08', 'MP4'], ['avc1.640028', 'Matroska'], [main10, 'MPEG Transport Stream'], [null, 'MP4']] as const)
+        assert.equal(dolbyPart(null, 'none', vcodec, container), '')
 })

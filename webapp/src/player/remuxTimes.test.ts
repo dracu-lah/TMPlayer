@@ -135,7 +135,7 @@ async function remux(bytes: ArrayBuffer): Promise<Uint8Array> {
     const input = new Input({ source: new BufferSource(bytes), formats: ALL_FORMATS })
     const video = await input.getPrimaryVideoTrack()
     const audios = await input.getAudioTracks()
-    const p = { input, video, audios, duration: SECONDS, base: 0, videoCodec: 'H.264', transcode: false, hevcAs: null, hevcTrusted: false, tryNames: [] } as unknown as Probe
+    const p = { input, video, audios, duration: SECONDS, base: 0, videoCodec: 'H.264', transcode: false, hevcAs: null, hevcTrusted: false, tryNames: [], facts: { videoParams: null }, container: 'Matroska' } as unknown as Probe
     written = []
     let engine: InstanceType<typeof RemuxEngine> | undefined
     let limit: ReturnType<typeof setTimeout> | undefined

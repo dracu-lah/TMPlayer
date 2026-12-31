@@ -332,8 +332,10 @@ test('of two sound picks in a row the second wins, whichever is answered first',
     assert.equal(restarts, 1)
 })
 
+const P5 = { record: { codec: 'dvh1.05.06', profile: 5, level: 6, compatibility: 0, enhancement: false, raw: new Uint8Array(24), box: 'dvcC' as const, entry: null, at: null }, names: ['dvh1.05.06'] }
+
 /** A repack with a Dolby Vision plan; `picture` is what the element shows for it. */
-function dolbyFeed(picture: boolean, refuses: RegExp | null = null) {
+function dolbyFeed(picture: boolean, refuses: RegExp | null = null, planned = true) {
     FakeSource.asked = []
     FakeSource.refuses = refuses
     const video = new FakeVideo() as FakeVideo & { videoWidth: number; playbackRate: number; buffered: unknown }
@@ -347,8 +349,11 @@ function dolbyFeed(picture: boolean, refuses: RegExp | null = null) {
             return this.dolbyLine
         }
         go() {
-            this.dolbyPlan = { record: { codec: 'dvh1.05.06', profile: 5, level: 6, compatibility: 0, enhancement: false, raw: new Uint8Array(24), box: 'dvcC', entry: null, at: null }, names: ['dvh1.05.06'] }
+            if (planned) this.dolbyPlan = P5
             this.begin(0)
+        }
+        late() {
+            this.lateDolby(P5)
         }
         protected async stop() {}
         protected async produce(gen: number, t: number) {
@@ -414,4 +419,29 @@ test('the dvh1 name is swapped in any read that touches it, in a copy', async ()
         for (let to = from + 1; to <= file.length; to++)
             assert.equal(new TextDecoder().decode(renamed(file.subarray(from, to), from, { at: 4, name: 'hvc1' })), '....hvc1....'.slice(from, to))
     assert.equal(new TextDecoder().decode(file), '....dvh1....')
+})
+
+test('a record that comes late starts the plain repack again with it, once', async () => {
+    const f = dolbyFeed(true, null, false)
+    assert.ok(await reaches(f.video, 1, 5000))
+    f.engine.late()
+    assert.ok(await reaches(f.video, f.video.at + 1, 5000), 'the video never plays on')
+    f.engine.late()
+    await sleep(500)
+    assert.equal(f.runs.length, 2)
+    assert.ok(f.runs[1] >= 1, `reopened at ${f.runs[1]}`)
+    assert.deepEqual(FakeSource.asked.map((m) => /dvh1/.test(m)), [false, true])
+    assert.equal(f.said.at(-1), 'Dolby Vision 5.0 as dvh1.05.06')
+    f.end()
+})
+
+test('a record that comes after half a minute of watching restarts nothing', async () => {
+    const f = dolbyFeed(true, null, false)
+    assert.ok(await reaches(f.video, 0.5, 5000))
+    Object.assign(f.video, { played: { length: 1, start: () => 0, end: () => 31 } })
+    f.engine.late()
+    await sleep(300)
+    assert.equal(f.runs.length, 1)
+    assert.equal(f.said.at(-1), 'Dolby Vision 5.0 left out (record came late)')
+    f.end()
 })

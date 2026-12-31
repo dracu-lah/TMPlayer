@@ -2,7 +2,7 @@
 // words as the apps' FormatLine (core), checked on real codec strings and on garbage.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { audioName, channelLayout, clean, copyDetails, formatLine, videoName, type FormatFacts } from './formatline.ts'
+import { audioName, channelLayout, clean, copyDetails, formatLine, videoName, type FormatFacts, refusedPart } from './formatline.ts'
 
 const facts = (over: Partial<FormatFacts> = {}): FormatFacts => ({
     videoCodec: null,
@@ -87,4 +87,10 @@ test('Copy details carries the line, the support and the datacenter and no name'
     assert.equal(text, 'TMPlayer web\nFormat: HEVC Main 10 L5.0, 3840 x 2160\nDecoder support video/mp4; codecs="hvc1.2.4.L150.B0" no\nDatacenter: DC 4\nBrowser: Mozilla/5.0 (X11; Linux x86_64)')
     assert.equal(copyDetails('', [], undefined, ''), 'TMPlayer web')
     assert.ok(!copyDetails('x', [], 9, '').includes('Datacenter'))
+})
+
+test("a refused picture's place and sound end the line", () => {
+    assert.equal(refusedPart('type', 'ec-3'), ', refused at type (ec-3)')
+    assert.equal(refusedPart('repack', undefined), ', refused at repack')
+    assert.equal(refusedPart(undefined, 'ec-3'), '')
 })
