@@ -134,6 +134,7 @@ internal class ScrubPreviewCard(
     private val fallbackTime = TextView(parent.context).apply {
         setTextColor(Color.WHITE)
         textSize = if (isTv) 30f else 22f
+        fontFeatureSettings = "tnum"
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         maxLines = 1
         gravity = Gravity.CENTER
@@ -161,6 +162,7 @@ internal class ScrubPreviewCard(
         setPadding(px(7f), px(1f), px(7f), px(1f))
         setTextColor(Color.argb(0xE6, 0xFF, 0xFF, 0xFF))
         textSize = if (isTv) 14f else 11f
+        fontFeatureSettings = "tnum"
         maxLines = 1
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         visibility = View.GONE
@@ -171,6 +173,7 @@ internal class ScrubPreviewCard(
         setPadding(px(10f), px(3f), px(10f), px(3f))
         setTextColor(Color.WHITE)
         textSize = if (isTv) 16f else 13f
+        fontFeatureSettings = "tnum"
         maxLines = 1
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }

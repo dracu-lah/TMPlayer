@@ -35,6 +35,7 @@ class UndoSeekChip(
     private val label = TextView(context).apply {
         setTextColor(context.getColor(R.color.text_primary))
         textSize = 18f
+        fontFeatureSettings = "tnum"
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
