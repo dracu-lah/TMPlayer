@@ -19,7 +19,7 @@ The version and build are the ones the tag names: apple-v1.28.5 releases 1.28.5,
 apple-v1.28.5-2 its build 2. docs/IOS.md, "Releasing", has the rest.
 -->
 
-## 1.29.14 (2026-12-31)
+## 1.29.15 (2026-12-31)
 
 - Home has new rows you can add: My channels, your Telegram folders, Watch later, Unwatched videos and New episodes. Edit Home adds, removes, renames and reorders them
 - Telegram folders open as their own page, with search and a choice of icon
