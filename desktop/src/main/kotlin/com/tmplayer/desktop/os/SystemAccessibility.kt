@@ -17,6 +17,8 @@ data class AccessibilityReading(
     val reduceMotion: Boolean? = null,
     /** The OS text size as a factor of normal (1.0), kept in [SystemAccessibility.MIN_TEXT_SCALE] to [SystemAccessibility.MAX_TEXT_SCALE]. */
     val textScale: Float = 1f,
+    /** Transparency effects off (Windows) or Reduce transparency on (macOS). */
+    val reduceTransparency: Boolean? = null,
 )
 
 /**
@@ -30,7 +32,7 @@ data class AccessibilityReading(
  * percent). Linux (GNOME and what follows its settings): `gsettings` `a11y.interface high-contrast`,
  * `interface enable-animations` and `text-scaling-factor`, a process each, looked at every
  * [PROCESS_POLL_MS]. macOS: `defaults read com.apple.universalaccess` `increaseContrast` and
- * `reduceMotion`; macOS has no text size setting that applications follow.
+ * `reduceMotion` and `reduceTransparency`; macOS has no text size setting that applications follow.
  */
 object SystemAccessibility {
 
@@ -90,7 +92,10 @@ object SystemAccessibility {
         val text = runCatching {
             Advapi32Util.registryGetIntValue(WinReg.HKEY_CURRENT_USER, "Software\\Microsoft\\Accessibility", "TextScaleFactor")
         }.getOrNull()?.let(::windowsTextScale) ?: 1f
-        return AccessibilityReading(highContrast = hc, reduceMotion = animations?.not(), textScale = text)
+        val transparency = runCatching {
+            Advapi32Util.registryGetIntValue(WinReg.HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "EnableTransparency")
+        }.getOrNull()
+        return AccessibilityReading(highContrast = hc, reduceMotion = animations?.not(), textScale = text, reduceTransparency = transparency?.let { it == 0 })
     }
 
     // ---- Linux and macOS: a process per key, so looked at less often ---------------------------
@@ -112,6 +117,7 @@ object SystemAccessibility {
         AccessibilityReading(
             highContrast = defaultsBool(defaults("increaseContrast")),
             reduceMotion = defaultsBool(defaults("reduceMotion")),
+            reduceTransparency = defaultsBool(defaults("reduceTransparency")),
         )
     }
 

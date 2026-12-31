@@ -372,7 +372,7 @@ fun WideTitleCard(
             WideCardBitmapLayer(
                 bitmap = activeArt,
                 cover = cover,
-                blurAllowed = !tv && !Motion.lowEnd,
+                blurAllowed = !tv && !Motion.lowEnd && com.tmplayer.ui.theme.Frost.softPictures,
                 modifier = artLayerMod,
             )
         } else {

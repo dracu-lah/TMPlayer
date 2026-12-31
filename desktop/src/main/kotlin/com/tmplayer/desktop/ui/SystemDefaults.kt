@@ -5,6 +5,7 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.desktop.DesktopPrefs
 import com.tmplayer.desktop.os.AccessibilityReading
 import com.tmplayer.desktop.os.SystemAccessibility
+import com.tmplayer.ui.theme.Frost
 import com.tmplayer.ui.theme.Motion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +41,16 @@ internal object SystemDefaults {
                 if (system == true) Effects.Off else stored
             }.distinctUntilChanged().collect { Motion.level = it }
         }
+    }
+
+    /** "Reduce blur", and the OS's transparency switch, which Automatic follows. Linux has none. */
+    fun followBlur(
+        scope: CoroutineScope,
+        settings: SettingsStore,
+        reading: Flow<AccessibilityReading> = SystemAccessibility.reading,
+    ) {
+        scope.launch { settings.blurChoice.collect { Frost.choice = it } }
+        scope.launch { reading.map { it.reduceTransparency == true }.distinctUntilChanged().collect { Frost.deviceOff = it } }
     }
 
     /** What is shown selected on the row: the choice, else on for a stored on, else "follow the system" (null). */

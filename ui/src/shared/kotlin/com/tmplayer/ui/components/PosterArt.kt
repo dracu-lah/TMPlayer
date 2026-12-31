@@ -151,7 +151,7 @@ fun PosterArt(
         if (picture != null && !covered) FadeOver(picture, Modifier.fillMaxSize()) { shown ->
             when {
                 shown !is ImageBitmap -> GeneratedCover(cover, Modifier.fillMaxSize(), compact = compactCover, showTitle = showCoverTitle)
-                soften > 0.dp -> Box(Modifier.fillMaxSize()) {
+                soften > 0.dp && com.tmplayer.ui.theme.Frost.softPictures -> Box(Modifier.fillMaxSize()) {
                     BlurredPicture(shown, soften, Modifier.fillMaxSize())
                     if (shown.width > shown.height) Box(Modifier.fillMaxSize().tileFootScrim())
                 }

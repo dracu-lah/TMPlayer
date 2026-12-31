@@ -69,6 +69,13 @@ class SensitiveBlurShots {
     fun tearDown() {
         SensitiveGate.reset()
         Motion.television = false
+        com.tmplayer.ui.theme.Frost.choice = com.tmplayer.data.BlurChoice.Automatic
+    }
+
+    @Test
+    fun reduceBlurNeverTouchesTheEighteenPlusBlur() {
+        com.tmplayer.ui.theme.Frost.choice = com.tmplayer.data.BlurChoice.On
+        everyFormIsBlurredUntilRevealedThenSharp()
     }
 
     private fun mini(): ByteArray {
