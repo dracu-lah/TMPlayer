@@ -1946,13 +1946,16 @@ private fun RowSeeAll(
         if (scrolledFor != null && scrolledFor != order.name) grid.scrollToItem(0)
         scrolledFor = order.name
     }
-    // The remote lands on the first tile as the page opens.
+    // The remote lands on the first tile as the page opens, and only then: a pick that waits for
+    // the index turns [ready] off and on again, and the remote stays on the pill that was pressed.
     val firstTile = remember { FocusRequester() }
+    var landed by remember { mutableStateOf(false) }
     val ready = !filterable || stored != null && !waitingDates
     if (!touch) LaunchedEffect(ready) {
-        if (!ready) return@LaunchedEffect
+        if (!ready || landed) return@LaunchedEffect
         withFrameNanos {}
         val _ = runCatching { firstTile.requestFocus() }
+        landed = true
         if (filterable) {
             // The pills stay in view where they and the whole first card fit (a large font may not let
             // them); else the page opens on the card at the top, and Up reaches the pills.
