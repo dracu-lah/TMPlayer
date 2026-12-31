@@ -162,6 +162,9 @@ sealed interface HomeRow {
     data class Releases(val entries: List<ShelfEntry>, val chatIds: List<Long> = emptyList()) : HomeRow {
         override val key: String get() = HomeOrder.RELEASES
         override val total: Int get() = entries.size
+
+        /** Its See all is Recently added's page with New releases on, which reads through [chatIds]. */
+        override val hasMore: Boolean get() = chatIds.isNotEmpty() && entries.isNotEmpty()
     }
 
     /**

@@ -2283,6 +2283,7 @@ private fun Root() {
                     },
                     homeRows = homeRows.value,
                     homeRowsReady = homeViewModel.loadState(homeRows.value).ready,
+                    homeReleasesRead = homeViewModel.releasesRead.collectAsStateWithLifecycle().value,
                     homeFromSaved = homeViewModel.restored,
                     homeAllWatched = homeViewModel.allWatched,
                     // Until the setting is read, the layout Home had last: for drawing only.

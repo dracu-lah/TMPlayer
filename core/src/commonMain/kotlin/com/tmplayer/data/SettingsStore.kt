@@ -4631,6 +4631,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             if (fresh && it[THEME_CHOICE] == null) it[THEME_CHOICE] = ThemeChoice.Dark.name
             // A fresh install never had the gear: the hint that says where it went is not for it (WP-103).
             if (fresh) it[HINTS_SEEN] = HintRegistry.encode(HintRegistry.raise(hintStateOf(it), HintIds.NAV_ACCOUNT_MOVED))
+            // Nor is New releases a new row to it.
+            if (fresh) it[HINTS_SEEN] = HintRegistry.encode(HintRegistry.raise(hintStateOf(it), HintIds.RELEASES_ROW, HintIds.RELEASES_ROW_STARTS))
             if (it[SETUP] != SETUP_PENDING) it[SETUP] = SETUP_PENDING
         }
     }

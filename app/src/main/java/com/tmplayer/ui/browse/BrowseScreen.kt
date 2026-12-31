@@ -331,6 +331,8 @@ internal fun BrowseScreen(
     /** Home's rows, built by [com.tmplayer.data.HomeRows] from what has loaded so far. */
     homeRows: List<HomeRow> = emptyList(),
     homeRowsReady: Boolean = true,
+    /** Whether the library has been asked for New releases ([HomeViewModel.releasesRead]). */
+    homeReleasesRead: Boolean = true,
     /** Hide watched left nothing on Home ([HomeViewModel.allWatched]). */
     homeAllWatched: Boolean = false,
     /** Home was drawn from last session's saved copy ([HomeViewModel.restored]): see [HomePane]'s fromSaved. */
@@ -761,7 +763,7 @@ internal fun BrowseScreen(
                                 allWatched = homeAllWatched,
                                 fromSaved = homeFromSaved,
                                 carouselOn = homeLayout.carousel,
-                                allOff = homeLayout.allOff(releasesRead = homeRowsReady),
+                                allOff = homeLayout.allOff(releasesRead = homeRowsReady && homeReleasesRead),
                                 onOpenHomeSettings = onOpenHomeSettings,
                                 watch = homeWatch,
                                 art = homeArt,

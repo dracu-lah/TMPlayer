@@ -591,7 +591,7 @@ function Row(props: { row: HomeRow; index: number; selfId: number | null; folder
             </div>
             <Show when={note && !settings().homeReleases}>
                 <p class="row-note muted small">
-                    {t('home.releases_note')}
+                    {t('home.row_new_releases_note')}
                     <button class="link" type="button" onClick={() => setSetting('homeReleases', 'off')}>{t('common.hide')}</button>
                 </p>
             </Show>
