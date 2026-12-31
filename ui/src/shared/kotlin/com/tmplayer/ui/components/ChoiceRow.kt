@@ -1,5 +1,24 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import com.tmplayer.data.DeviceForm
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.theme.GroupGap
+import com.tmplayer.ui.theme.LocalHighContrast
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.rememberMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -34,20 +53,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tmplayer.data.FormatFacts
 import com.tmplayer.ui.theme.Corner
-import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
@@ -264,69 +279,101 @@ data class GroupPlace(val first: Boolean, val last: Boolean) {
 }
 
 /**
- * One row's share of a grouped settings card: the card's fill in [Tone.surface], its outer corners
- * at [Corner.Large] on the first and last rows of the group, and, from the second row on, a
- * divider along its top inset by [dividerStart] so it starts where the row's words do. In daylight
- * the card also carries a hairline in [Tone.outline], drawn round the group's outside only; the
- * dark ground is enough of a step without one.
+ * One row's share of a grouped card: its own shape in [Tone.groupCard], [GroupGap.Outer] corners on
+ * the group's outside and small ones between, and a gap over every row but the first. The gap is the
+ * row's own top space, inside its lazy item, and a row folded to no height takes none. Under High
+ * contrast, and only then, a 1 dp line runs round the row.
+ *
+ * A finger or a resting pointer rounds the row further ([GroupGap.Pressed], [GroupGap.Hovered]):
+ * shape only, drawn and clipped, never laid out again, and not on a row that is not [enabled]. A
+ * television has neither, and no clip: a clip is a layer, and a long list made one each per row a
+ * TV (API 28) records through a View on every scroll (HX76). Paint a focus fill with
+ * [groupedCardShape] there.
  *
  * Drawn per row rather than round the whole group because the rows are a lazy list's items, and a
  * lazy list cannot put one background behind several of its items.
  */
 @Composable
-fun Modifier.groupedCard(place: GroupPlace, dividerStart: Dp = SettingsDividerStart): Modifier {
-    val top = if (place.first) Corner.Large else 0.dp
-    val bottom = if (place.last) Corner.Large else 0.dp
-    val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
-    val fill = Tone.surface
-    val line = Tone.outline
-    val hairline = !LocalDarkTheme.current
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    // Only a rounded end clips its row: a clip is a layer, and a long list of square middle rows
-    // made one each per row a TV (API 28) records through a View on every scroll (HX76).
-    return this
-        .then(if (place.first || place.last) Modifier.clip(shape) else Modifier)
-        .background(fill, shape)
-        .drawWithContent {
-            drawContent()
+fun Modifier.groupedCard(place: GroupPlace, enabled: Boolean = true, form: DeviceForm = deviceForm()): Modifier {
+    val tv = form == DeviceForm.Tv
+    val fill = Tone.groupCard
+    val line = if (LocalHighContrast.current) Tone.outline else Color.Unspecified
+    val gap = if (place.first) 0.dp else if (tv) GroupGap.Tv else GroupGap.Between
+    var hovered by remember { mutableStateOf(false) }
+    var pressed by remember { mutableStateOf(false) }
+    val motion = rememberMotion()
+    // What every corner is at least: 0 at rest, read only while drawing.
+    val lift = animateDpAsState(
+        when {
+            !enabled -> 0.dp
+            pressed -> GroupGap.Pressed
+            hovered -> GroupGap.Hovered
+            else -> 0.dp
+        },
+        Motion.enter(Motion.Role.Highlight, if (motion == Effects.Full) motion else Effects.Off),
+        label = "card",
+    )
+    val gapped = this.layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val above = if (placeable.height == 0) 0 else gap.roundToPx()
+        layout(placeable.width, placeable.height + above) { placeable.place(0, above) }
+    }
+    val drawn = Modifier.drawWithContent {
+        val shape = groupShape(place, tv, lift.value)
+        drawOutline(shape.createOutline(size, layoutDirection, this), fill)
+        drawContent()
+        if (line.isSpecified) {
             val stroke = 1.dp.toPx()
-            if (!place.first) {
-                val inset = dividerStart.toPx()
-                val y = stroke / 2
-                if (rtl) {
-                    drawLine(line, Offset(0f, y), Offset(size.width - inset, y), stroke)
-                } else {
-                    drawLine(line, Offset(inset, y), Offset(size.width, y), stroke)
-                }
+            val inside = Size(size.width - stroke, size.height - stroke)
+            translate(stroke / 2, stroke / 2) {
+                drawOutline(shape.createOutline(inside, layoutDirection, this@drawWithContent), line, style = Stroke(stroke))
             }
-            if (hairline) {
-                // The outline of this row's own shape, with its top edge cut away where a row sits
-                // above and its bottom where one sits below, so only the group's outside is drawn.
-                // Twice the width, because the clip to the shape has already taken the outer half.
-                val outline = shape.createOutline(size, layoutDirection, this)
-                clipRect(
-                    top = if (place.first) 0f else stroke,
-                    bottom = if (place.last) size.height else size.height - stroke,
-                ) {
-                    drawOutline(outline, line, style = Stroke(stroke * 2))
-                }
-                // The cut takes the sides' ends with it, so the straight part of each side is
-                // drawn again across the whole row, and the sides run unbroken down the group.
-                val from = if (place.first) Corner.Large.toPx() else 0f
-                val to = if (place.last) size.height - Corner.Large.toPx() else size.height
-                if (to > from) {
-                    drawLine(line, Offset(stroke / 2, from), Offset(stroke / 2, to), stroke)
-                    drawLine(line, Offset(size.width - stroke / 2, from), Offset(size.width - stroke / 2, to), stroke)
+        }
+    }
+    if (tv) return gapped.then(drawn)
+    return gapped
+        .pointerInput(Unit) {
+            // Watched on the way down and never taken: the row's own control still gets every event.
+            var from = Offset.Zero
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull() ?: continue
+                    when (event.type) {
+                        PointerEventType.Enter -> hovered = change.type == PointerType.Mouse
+                        PointerEventType.Exit -> {
+                            hovered = false
+                            pressed = false
+                        }
+                        PointerEventType.Press -> {
+                            from = change.position
+                            pressed = true
+                        }
+                        PointerEventType.Release -> pressed = false
+                        // A drag is a scroll, not a press.
+                        PointerEventType.Move -> if (pressed && (change.position - from).getDistance() > viewConfiguration.touchSlop) pressed = false
+                    }
                 }
             }
         }
+        .graphicsLayer {
+            shape = groupShape(place, false, lift.value)
+            clip = true
+        }
+        .then(drawn)
 }
 
-/**
- * Where the divider between two settings rows starts: past the row's own 16 dp inset, its
- * [SettingIconChip] and the 16 dp after it, so the line runs under the words and not the chips.
- */
-val SettingsDividerStart = 16.dp + SettingIconChipSize + 16.dp
+/** The shape [groupedCard] draws a row at [place] in, at rest. */
+@Composable
+fun groupedCardShape(place: GroupPlace, form: DeviceForm = deviceForm()): Shape =
+    groupShape(place, form == DeviceForm.Tv, 0.dp)
+
+private fun groupShape(place: GroupPlace, tv: Boolean, lift: Dp): RoundedCornerShape {
+    val inner = if (tv) GroupGap.InnerTv else GroupGap.Inner
+    val top = maxOf(if (place.first) GroupGap.Outer else inner, lift)
+    val bottom = maxOf(if (place.last) GroupGap.Outer else inner, lift)
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
 
 /** How much the chip's colour shows through behind its icon. */
 private const val ICON_CHIP_ALPHA = 0.12f

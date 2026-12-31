@@ -43,6 +43,7 @@ import com.tmplayer.data.pureBlackGround
 import com.tmplayer.ui.theme.displayFamily
 import com.tmplayer.ui.theme.family
 import com.tmplayer.ui.theme.withDisplayFamily
+import com.tmplayer.ui.theme.LocalHighContrast
 import com.tmplayer.ui.theme.highContrast
 import com.tmplayer.ui.theme.withCustomAccent
 import com.tmplayer.ui.theme.withFamily
@@ -380,6 +381,7 @@ fun TMPlayerTheme(content: @Composable () -> Unit) {
                 LocalDarkTheme provides dark,
                 LocalTvDialogButton provides if (touch) null else tvDialogButton,
                 LocalPureBlack provides black,
+                LocalHighContrast provides highContrast,
                 LocalCoverSize provides (if (touch) com.tmplayer.data.CoverSize.DEFAULT else cover),
                 // One definition of the focus ring, edge and scale: the phone's as it was, the
                 // television's thicker and bigger (FocusStyle).

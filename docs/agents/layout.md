@@ -33,6 +33,12 @@ the real thing's size at phone, TV (every cover size) and desktop, fonts 1, 1.3 
   from the Material scheme, so light, dark, pure black and Material You (wallpaper colours on
   Android 12+, the brand `TmSchemes` below that or when the viewer prefers it) all work. Lift with a
   tone or a border, not a shadow. State layers: `Tone.pressOverlay` (10 %), `Tone.hoverOverlay` (8 %).
+- **Grouped cards:** `Modifier.groupedCard(GroupPlace)`: no divider lines. Rows 2 dp apart, outer
+  corners 16, inner 4 (`GroupGap`); a television's lists 4 dp apart with 8 dp inner corners. Card
+  `Tone.groupCard`. A 1 dp line only under High contrast (`LocalHighContrast`). No clip on a
+  television: paint a focus fill with `groupedCardShape`.
+- **One of two to six answers:** `ChoiceGroup` (`ChoiceTokens`) on touch and desktop, `TabSwitch`
+  on a television. Rest `Tone.choiceRest`, chosen solid `Tone.accent`.
 - **Brand colours stay.** Never change `TmSchemes` or the accents the user chose.
 
 ## The web's figures

@@ -22,6 +22,22 @@ class ThemeTokensTest {
     }
 
     @Test
+    fun `a grouped card steps off the page, and a resting choice off the card`() {
+        // The plan's table (settings-expressive 4a), Telegram.
+        val figures = listOf(
+            Triple(TmSchemes.Light, false, 1.17f to 1.22f),
+            Triple(TmSchemes.Dark, true, 1.14f to 1.29f),
+            Triple(TmSchemes.Black, true, 1.13f to 1.24f),
+        )
+        for ((scheme, dark, want) in figures) {
+            val card = Tone.groupCardOf(scheme, dark)
+            assertEquals(want.first, contrast(card, scheme.background), 0.01f)
+            assertEquals(want.second, contrast(Tone.choiceRestOf(scheme, dark), card), 0.01f)
+            assertTrue(contrast(scheme.onSurfaceVariant, card) >= 7.5f)
+        }
+    }
+
+    @Test
     fun `the hero pill is 15 to 1 or better in both themes`() {
         // Tone.hero is onSurface, Tone.onHero the background.
         for (scheme in listOf(TmSchemes.Dark, TmSchemes.Light)) {

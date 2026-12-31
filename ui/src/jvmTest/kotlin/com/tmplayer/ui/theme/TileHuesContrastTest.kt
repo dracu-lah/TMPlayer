@@ -46,8 +46,10 @@ class TileHuesContrastTest {
     fun `every fill holds 3 to 1 on the card in light, dark and pure black`() {
         for (hue in TileHue.entries) {
             for ((mode, scheme) in listOf("light" to light, "dark" to dark, "black" to black)) {
-                val got = contrastRatio(hue.fill, scheme.surfaceContainerLow)
-                assertTrue("${hue.name} on $mode card: $got", got >= 3f)
+                for (card in listOf(scheme.surfaceContainerLow, Tone.groupCardOf(scheme, mode != "light"))) {
+                    val got = contrastRatio(hue.fill, card)
+                    assertTrue("${hue.name} on $mode card: $got", got >= 3f)
+                }
             }
         }
     }

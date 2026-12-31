@@ -516,6 +516,7 @@ fun TmMaterialTheme(
             LocalContentColor provides scheme.onSurface,
             LocalDarkTheme provides dark,
             LocalPureBlack provides (dark && black),
+            LocalHighContrast provides highContrast,
         ) {
             ProvideFallbackFonts { ProvideStrings(content) }
         }
