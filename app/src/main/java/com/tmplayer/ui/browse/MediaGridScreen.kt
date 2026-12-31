@@ -2952,8 +2952,9 @@ private fun Pill(
  * [tvFootRoom] free for it, so it lies over nothing and no row moves as it comes and goes.
  *
  * With a [ground] (Home, whose rows run to the screen's foot) the strip is the full width of the
- * page, holds its own safe area, and while it has words draws a fade into the ground behind them:
- * clear [FOOT_FADE] over the pill, whole from the pill's top down, so no card shows beside it.
+ * page, holds its own safe area, and while it has words dims the rows behind them toward the
+ * ground: clear [FOOT_FADE] over the pill, [FOOT_DIM] of the ground at the screen's foot, so the
+ * cards stay in sight around the pill. The words' contrast is the pill's own.
  */
 @Composable
 internal fun TvFootStrip(name: () -> String?, hint: () -> String?, modifier: Modifier = Modifier, ground: Color? = null) {
@@ -2968,8 +2969,8 @@ internal fun TvFootStrip(name: () -> String?, hint: () -> String?, modifier: Mod
         modifier
             .fillMaxWidth()
             .drawWithCache {
-                // One rectangle: the gradient's last colour carries on to the foot. No layer, no blur.
-                val fade = Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground), endY = FOOT_FADE.toPx())
+                // One rectangle. No layer, no blur.
+                val fade = Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground.copy(alpha = FOOT_DIM)))
                 onDrawBehind { drawRect(fade) }
             }
             .padding(start = Tv.SafeH, top = FOOT_FADE, end = Tv.SafeH, bottom = Tv.SafeV),
@@ -3025,6 +3026,7 @@ private const val FOOT_SAMPLE = "\u0d2e\u0d4d\u0d32 \u0627\u0644 \u1019\u103c \u
 internal const val TV_FOOT_STRIP = "tv-foot-strip"
 private val FOOT_PAD = 6.dp
 private val FOOT_FADE = 32.dp
+private const val FOOT_DIM = 0.6f
 private val FOOT_HINT_WIDTH = 360.dp
 
 /**

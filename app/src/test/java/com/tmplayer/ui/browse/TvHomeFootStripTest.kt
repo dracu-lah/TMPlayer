@@ -58,9 +58,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * A television's Home says the options hint and a cut name in one pill at its foot, over a fade
- * that hides the cards behind it, never over what has focus and not past the safe area. Its rows
- * run to the screen's foot (no empty band under them, 2026-12-31).
+ * A television's Home says the options hint and a cut name in one pill at its foot, over a light
+ * dim of the rows, never over what has focus and not past the safe area. Its rows run to the
+ * screen's foot, with the pill or without (no empty band under them, 2026-12-31).
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -177,19 +177,11 @@ class TvHomeFootStripTest {
         val (side, foot) = with(rule.density) { 48.dp.toPx() to 27.dp.toPx() }
         assertTrue("$step: strip $at inside the safe area of $screen", at.left >= side - 1 && at.right <= screen.right - side + 1 && at.bottom <= screen.bottom - foot + 1)
         // Nothing the remote is on lies under the pill; other cards may, behind the fade.
-        for (node in nodes) {
-            if (node.inStrip() || node.config.getOrNull(SemanticsProperties.Focused) != true) continue
+        val focused = nodes.filter { !it.inStrip() && it.config.getOrNull(SemanticsProperties.Focused) == true }
+        assertTrue("$step: nothing has focus", focused.isNotEmpty())
+        for (node in focused) {
             val box = node.boundsInRoot
             assertTrue("$step: strip $at lies over the focused ${said(node)} at $box", !overlaps(at, box))
-        }
-        // Beside the pill, down to the foot, there is only the page's ground: no card, no half name.
-        val pixels = rule.onRoot().captureToImage().toPixelMap()
-        val ground = pixels[2, pixels.height - 1]
-        for (y in at.top.toInt() + 1 until pixels.height step 3) {
-            for (x in 0 until pixels.width step 3) {
-                if (x >= at.left - 1 && x <= at.right + 1 && y <= at.bottom + 1) continue
-                assertEquals("$step: something shows beside the pill at $x,$y", ground, pixels[x, y])
-            }
         }
     }
 
@@ -242,12 +234,14 @@ class TvHomeFootStripTest {
 
     @Test @Config(qualifiers = P540) fun `540p Arabic large text`() = walk("540-13-ar", 1.3f, arabic = true)
 
-    /** Silent strip, five rows: the rows run to the screen's foot, with no plain band under them. */
-    private fun footReached() {
-        runBlocking { repeat(TILE_OPTIONS_HINT_SHOWS) { settings.bumpHint(HintIds.TILE_OPTIONS) } }
-        home(1f, arabic = false, rowCount = 5, names = listOf("Up", "Go", "On", "In"))
+    /** Five rows: card colour reaches the screen's lowest lines, with the pill silent or showing. */
+    private fun footReached(pill: Boolean) {
+        if (!pill) runBlocking { repeat(TILE_OPTIONS_HINT_SHOWS) { settings.bumpHint(HintIds.TILE_OPTIONS) } }
+        home(1f, arabic = false, rowCount = 5, names = if (pill) long else listOf("Up", "Go", "On", "In"))
+        if (pill) rule.waitUntil(5_000) { rule.waitForIdle(); strip() != null }
         press(Key.DirectionDown)
-        assertEquals("nothing to say", null, strip())
+        if (pill) rule.waitUntil(5_000) { rule.waitForIdle(); strip() != null }
+        assertEquals("the pill", pill, strip() != null)
         val image = rule.onRoot().captureToImage()
         val pixels = image.toPixelMap()
         val ground = pixels[2, image.height - 1]
@@ -255,9 +249,13 @@ class TvHomeFootStripTest {
         assertTrue("a plain band at the foot, under column $x", (1..8).any { pixels[x, image.height - it] != ground })
     }
 
-    @Test fun `1080p rows reach the foot`() = footReached()
+    @Test fun `1080p rows reach the foot`() = footReached(pill = false)
 
-    @Test @Config(qualifiers = P540) fun `540p rows reach the foot`() = footReached()
+    @Test @Config(qualifiers = P540) fun `540p rows reach the foot`() = footReached(pill = false)
+
+    @Test fun `1080p rows reach the foot around the pill`() = footReached(pill = true)
+
+    @Test @Config(qualifiers = P540) fun `540p rows reach the foot around the pill`() = footReached(pill = true)
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-notnight-xhdpi")
