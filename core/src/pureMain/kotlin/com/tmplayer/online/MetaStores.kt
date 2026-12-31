@@ -43,6 +43,21 @@ interface MetaCacheStore {
     fun logos(limit: Int): List<Pair<String, LogoAnswer>> = emptyList()
     fun season(key: String): List<MetaEpisode>?
     fun putSeason(key: String, episodes: List<MetaEpisode>)
+
+    /**
+     * The air days of the show [id]'s episodes, "season:episode" to days since 1970, asked within
+     * [MetaKeep.EPISODE_DAYS_TTL_MS]; empty for a request that brought none. Null to ask.
+     */
+    fun episodeDays(id: String): Map<String, Int>? = null
+
+    /** Null [days]: asked and not answered, not asked again for [MetaKeep.EPISODE_DAYS_RETRY_MS]. */
+    fun putEpisodeDays(id: String, days: Map<String, Int>?) {}
+
+    /** Requests for episode days counted on [day]. A store that cannot keep the count allows none. */
+    fun releaseAsks(day: Int): Int = Int.MAX_VALUE
+
+    /** Counts one more on [day]; false when it could not be kept, and then nothing is asked. */
+    fun noteReleaseAsk(day: Int): Boolean = false
     fun image(url: String): CachedImage?
     fun putImage(url: String, bytes: ByteArray): CachedImage?
 
@@ -78,6 +93,10 @@ object MetaKeep {
 
     /** A season's episode list: a day, since a running show gains an episode a week. */
     const val SEASON_TTL_MS = 24L * 60 * 60 * 1000
+
+    /** A show's episode days: one request a show a week, a failed one tried again the next day. */
+    const val EPISODE_DAYS_TTL_MS = 7 * DAY_MS
+    const val EPISODE_DAYS_RETRY_MS = DAY_MS
 }
 
 /** A season's episode list as a [MetaCacheStore] keeps it, one shape on every platform. */

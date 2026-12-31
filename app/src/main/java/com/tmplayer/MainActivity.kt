@@ -573,6 +573,9 @@ class MainActivity : FragmentActivity() {
         // TDLib or the network, so what the viewer waits on is drawn behind it (HomeCache's rows).
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        // When Home may ask for episode dates (HomeInput): keys and touches are heard here.
+        com.tmplayer.online.HomeInput.watched = true
+        com.tmplayer.online.HomeInput.playing = { com.tmplayer.data.WatchCache.anyPlaying() || com.tmplayer.player.PlaybackService.running }
         if (Updates.viaStore) com.tmplayer.data.Store.updates.attach(storeUpdateLauncher)
         // `--ez lowend true` on a debug build: the low-end device verdict, short of memory and of
         // storage, so the setup step, the Settings card and the hint can be seen anywhere (CP68).
@@ -739,6 +742,7 @@ class MainActivity : FragmentActivity() {
     override fun onUserInteraction() {
         super.onUserInteraction()
         lastInputAt = android.os.SystemClock.elapsedRealtime()
+        com.tmplayer.online.HomeInput.touched()
     }
 
     override fun onDestroy() {

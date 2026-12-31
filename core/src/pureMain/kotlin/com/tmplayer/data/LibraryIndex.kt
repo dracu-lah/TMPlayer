@@ -259,6 +259,19 @@ object LibraryIndex {
         Releases.dates(held.filter { !it.sensitive && KidsLock.allows(allowed, it.chatId) }, today, VideoCorrections.current)
     }
 
+    /**
+     * The shows of [chatIds] with an upload in the past [recentDays] days, each with every episode
+     * held, the latest upload's first: whose episode dates may be asked. Gated as [releases].
+     */
+    suspend fun recentShows(chatIds: Set<Long>, recentDays: Int, today: Int = today()): List<List<LibraryEntry>> =
+        gated(emptyList()) { held, allowed, _ ->
+            val since = (today - recentDays).toLong() * (MetaKeep.DAY_MS / 1000)
+            held.filter { !it.sensitive && it.showKey.isNotEmpty() && it.chatId in chatIds && KidsLock.allows(allowed, it.chatId) }
+                .groupBy { it.showKey }.values
+                .filter { files -> files.any { it.date >= since } }
+                .sortedByDescending { files -> files.maxOf { it.date } }
+        }
+
     private fun today(): Int = (nowMillis() / MetaKeep.DAY_MS).toInt()
 
     /**

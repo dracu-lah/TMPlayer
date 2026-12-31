@@ -6,20 +6,32 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import com.tmplayer.data.AddedChats
 import com.tmplayer.data.ChatGate
+import com.tmplayer.data.DeviceMemory
 import com.tmplayer.data.HintIds
 import com.tmplayer.data.HomeRow
 import com.tmplayer.data.LibraryIndex
 import com.tmplayer.data.ProgressKeys
 import com.tmplayer.data.ResumeRecord
+import com.tmplayer.data.ResumeSync
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.VideoCorrections
 import com.tmplayer.data.WatchedRecord
+import com.tmplayer.online.EpisodeDates
+import com.tmplayer.online.HomeInput
+import com.tmplayer.online.HomeRest
+import com.tmplayer.online.OnlineMetadata
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.platform.monotonicMillis
 import com.tmplayer.platform.nowMillis
+import com.tmplayer.ui.theme.Motion
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private const val DAY_MS = 86_400_000L
 
@@ -60,6 +72,9 @@ internal fun rememberReleases(
         continueWatching.mapTo(HashSet()) { ProgressKeys.of(it.chatId, it.messageId) }
             .also { keys -> watched.forEach { keys.add(ProgressKeys.of(it.chatId, it.messageId)) } }
     }
+    // Counted up when episode dates were learnt, so the cards are read again.
+    var learnt by remember(model) { mutableStateOf(0) }
+    AskEpisodeDates(model, on, chatIds, recent?.firstOrNull()?.date) { learnt++ }
     var due by remember(model) { mutableStateOf(model.releasesKey != null) }
     LaunchedEffect(model, on) {
         if (!on || due) return@LaunchedEffect
@@ -68,7 +83,7 @@ internal fun rememberReleases(
     }
     val key: List<Any?> = listOf(
         chatIds, done, allowed, added, removals, corrections, nowMillis() / DAY_MS,
-        recent?.firstOrNull()?.date, loaded.size,
+        recent?.firstOrNull()?.date, loaded.size, learnt,
     )
     LaunchedEffect(model, on, due, key, model.rowsSettled) {
         if (!on || !due || model.releasesKey == key) return@LaunchedEffect
@@ -84,6 +99,37 @@ internal fun rememberReleases(
     // A Home that is built again on every visit (the desktop) takes what waited as it is left.
     androidx.compose.runtime.DisposableEffect(model) { onDispose { model.takeReleases() } }
     return items
+}
+
+/**
+ * While Home rests with the row on, learns when the new uploads' episodes aired, one request at a
+ * time ([OnlineMetadata.askEpisodeDates], which holds the day's limit). Never while something plays,
+ * on a metered line or with Posters and details off; nothing where no platform watches the keys.
+ */
+@Composable
+private fun AskEpisodeDates(model: HomeViewModel, on: Boolean, chatIds: List<Long>, newest: Int?, onLearnt: () -> Unit) {
+    val online = OnlineMetadata.current ?: return
+    val enabled = online.settings.collectAsState().value.enabled
+    val learnt by rememberUpdatedState(onLearnt)
+    LaunchedEffect(model, on, enabled, chatIds, newest) {
+        if (!on || !enabled || chatIds.isEmpty() || !HomeInput.watched) return@LaunchedEffect
+        val rest = HomeRest(monotonicMillis())
+        fun due() = rest.due(monotonicMillis(), model.shown, HomeInput.playing(), ResumeSync.onMeteredLine(), HomeInput.lastMs)
+        while (true) {
+            delay(EpisodeDates.TICK_MS)
+            if (!due()) continue
+            val weak = Motion.television && (Motion.lowEnd || DeviceMemory.lowEnd)
+            val outcome = runCatchingCancellable {
+                withContext(Dispatchers.IO) {
+                    val shows = LibraryIndex.recentShows(chatIds.toSet(), EpisodeDates.RECENT_DAYS)
+                    online.askEpisodeDates(shows, weak, mayAsk = ::due)
+                }
+            }.getOrDefault(EpisodeDates.Outcome.Nothing)
+            rest.restart(monotonicMillis())
+            if (outcome != EpisodeDates.Outcome.Learnt) return@LaunchedEffect
+            learnt()
+        }
+    }
 }
 
 /** Whether this start shows the "New row" line; null until it has been asked. One start counts once. */

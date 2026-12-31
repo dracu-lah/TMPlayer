@@ -56,6 +56,13 @@ class HomeReleasesHoldTest {
     }
 
     @Test
+    fun `a Home drawn from the cache leads its carousel with the saved row`() {
+        val row = HomeRow.Releases(shelf(0 until 5), listOf(7L))
+        val drawn = HomeLiveMerge.filterCachedRows(listOf(row, recent()), null, null, null, null)
+        assertEquals(row.entries, drawn.filterIsInstance<HomeRow.Recent>().single().lead)
+    }
+
+    @Test
     fun `the saved row stands until the library has answered`() {
         val kept = HomeRow.Releases(shelf(0 until 5), listOf(7L))
         val previous = listOf(kept, recent())
