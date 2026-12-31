@@ -201,7 +201,7 @@ private fun rememberLookup(
     // Any answer in memory, "nothing matched" included, is a settled one.
     val peeked = remember(query, language.tag, settings) { online.peek(query) }
     val known = (peeked as? MetaResult.Found)?.info
-    val found by produceState(MetaState(known, peeked != null), query, language.tag, settings.ownKey) {
+    val found by produceState(MetaState(known, peeked != null), query, language.tag, settings.ownKey, settings.spanishTitles) {
         value = MetaState(known, peeked != null)
         if (peeked == null || peeked == MetaResult.Unavailable) askUntilKnown(online, query) { value = it }
     }

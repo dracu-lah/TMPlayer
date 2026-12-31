@@ -236,6 +236,8 @@ data class MetaPoster(
     val width: Int,
     val voteAverage: Double = 0.0,
     val voteCount: Int = 0,
+    /** ISO 3166-1, where TMDB says which country's picture this is: Spain's and Mexico's are both "es". */
+    val country: String? = null,
 )
 
 /** The choices behind [MetaExtras], kept apart from the parsing so each one is tested on its own. */
@@ -339,7 +341,7 @@ object MetaRules {
                     p.aspect >= LOGO_UPRIGHT_ASPECT -> 1
                     else -> 2
                 }
-                val tier = shape * LOGO_LANGUAGES + langTier(p)
+                val tier = (shape * LOGO_LANGUAGES + langTier(p)) * COUNTRY_TIERS + abroad(p, uiLanguage)
                 tier to if (png == p.path) p else p.copy(path = png)
             }
             .sortedWith(
@@ -436,7 +438,7 @@ object MetaRules {
         var best: MetaPoster? = null
         for (p in items) {
             if (!p.path.startsWith("/") || p.aspect.isNaN() || p.aspect !in aspectRange || p.width < minWidth) continue
-            val t = tier(p) ?: continue
+            val t = tier(p)?.let { it * COUNTRY_TIERS + abroad(p, uiLanguage) } ?: continue
             if (best == null || isBetterArt(t, p, bestTier, best)) {
                 bestTier = t
                 best = p
@@ -444,6 +446,24 @@ object MetaRules {
         }
         return best
     }
+
+    /**
+     * Spanish has two catalogues with different titles on the art: of the Spanish pictures, the
+     * asked country's (`es-ES`, `es-MX`) is 0, one with no country or another Latin American one 1,
+     * the other side's 2. Every other language is 0.
+     */
+    private fun abroad(p: MetaPoster, uiLanguage: String): Int {
+        val asked = uiLanguage.substringAfter('-', "").uppercase()
+        if (asked.isEmpty() || !SpanishTitles.applies(uiLanguage) || !p.language.equals("es", ignoreCase = true)) return 0
+        val country = p.country?.uppercase()?.takeIf { it.isNotBlank() }
+        return when {
+            country == asked -> 0
+            country == null || (asked != "ES" && country != "ES") -> 1
+            else -> 2
+        }
+    }
+
+    private const val COUNTRY_TIERS = 3
 
     private fun isBetterArt(t: Int, a: MetaPoster, bestTier: Int, b: MetaPoster): Boolean {
         if (t != bestTier) return t < bestTier

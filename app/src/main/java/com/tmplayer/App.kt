@@ -43,6 +43,15 @@ import com.tmplayer.online.SubtitleCache
 
 class App : Application() {
 
+    /** The device's own locale, read once ([AppLocales.system] asks the system each time) until its settings change. */
+    @Volatile
+    private var deviceTag: String? = null
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        deviceTag = null
+    }
+
     /**
      * A sheet that moves with the finger keeps the finger at the same place on it, and Compose 1.12
      * drops such a move as "nothing happened": at an even speed every second step was lost and the
@@ -426,6 +435,8 @@ class App : Application() {
             cache = MetadataCache(java.io.File(cacheDir, "online-metadata")),
             appVersion = BuildConfig.VERSION_NAME,
             omdbProxyUrl = BuildConfig.OMDB_PROXY_URL,
+            // Not Locale.getDefault(): with a per-app language it says the app's, so Spain's viewer would read as Latin American.
+            deviceTag = { deviceTag ?: AppLocales.system(this).firstOrNull().orEmpty().also { deviceTag = it } },
         ).also { metadata -> if (!safe) backgroundScope.launch { val _ = runCatching { metadata.warmUp() }; val _ = runCatching { metadata.cache.prune() } } }
         // The intros the viewer marked in the player, kept here and sent nowhere.
         com.tmplayer.online.UserSkipMarks.open(com.tmplayer.online.FileSkipMarks(java.io.File(filesDir, "online/skip-marks.json")))

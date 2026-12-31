@@ -20,6 +20,7 @@ import kotlinx.coroutines.yield
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.tmplayer.platform.deviceLocaleTag
 import com.tmplayer.platform.IOException
 import com.tmplayer.platform.LruMap
 import com.tmplayer.platform.PlainLock
@@ -76,6 +77,8 @@ class OnlineMetadata(
     metaProxy: String = MetaProxy.BASE,
     /** The reviewer demo's lookups (CP35): its clips have no online match to fix, so no "Why no poster?" line. */
     val demo: Boolean = false,
+    /** The device's own locale, not this app's language: whether it is in Spain ([SpanishTitles]). */
+    private val deviceTag: () -> String = { deviceLocaleTag() },
 ) {
     /**
      * Every call goes through [health]: counted, logged once a minute per host, skipped while its
@@ -217,6 +220,12 @@ class OnlineMetadata(
     /** The viewer's own TMDB key; blank goes back to the build's. A new key gets a fresh chance. */
     fun setOwnKey(key: String) = store.update { it.copy(ownKey = key.trim(), refusedKey = "", refusedAt = 0) }
 
+    /** Titles and posters asked for in the other Spanish: the tiles on screen with no answer ask again. */
+    fun setSpanishTitles(choice: SpanishTitles) {
+        store.update { it.copy(spanishTitles = choice) }
+        epoch.bump()
+    }
+
     /**
      * The viewer's own OMDb key; blank goes back to the build's. A new key gets a fresh chance:
      * the pause is lifted, and pages whose scores came from Wikidata alone ask OMDb on the next visit.
@@ -266,6 +275,12 @@ class OnlineMetadata(
     private fun print(key: String): String =
         sha256(key.encodeToByteArray()).take(6).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
+    /** [language], as Spain's or Latin America's Spanish where the app is in Spanish ([SpanishTitles]). */
+    private fun askedTag(): String {
+        val ui = language()
+        return if (SpanishTitles.applies(ui)) store.now.spanishTitles.tag(ui, deviceTag()) else ui
+    }
+
     /**
      * The language tag TMDB is asked in: the UI's as a BCP 47 tag with its region, the pseudo-locales
      * and plain English as en-US. The region matters: bare `pt` returns Portugal's titles (Vaiana),
@@ -273,7 +288,7 @@ class OnlineMetadata(
      * (`pt_BR`) and lower case (`pt-br`) spellings are put right, and a tag that already has a
      * region is kept.
      */
-    fun tmdbLanguage(tag: String = language()): String {
+    fun tmdbLanguage(tag: String = askedTag()): String {
         val parts = tag.trim().replace('_', '-').split('-').filter { it.isNotEmpty() }
         val language = parts.firstOrNull()?.lowercase() ?: return ENGLISH
         if (language.startsWith("en")) return ENGLISH
@@ -1673,7 +1688,7 @@ class OnlineMetadata(
     private class RuntimeVerdict(val matched: MatchedMeta?)
 
     private fun runtimeKey(item: MediaItem, name: com.tmplayer.data.ParsedName, info: MetaInfo): String =
-        listOf(info.provider.name, info.kind.name, info.id, item.durationSec, name.hashCode()).joinToString("|")
+        listOf(info.provider.name, info.kind.name, info.id, item.durationSec, name.hashCode(), tmdbLanguage()).joinToString("|")
 
     /**
      * The detail page's extras: the provider's, with the other sites' scores from OMDb the first
@@ -2744,7 +2759,7 @@ class OnlineMetadata(
                             info.originalLanguage
                         }
                         var reply = retrying { tmdb.logos(apiKey, film, tmdbId, MetaRules.logoLanguages(ui, original)) }
-                        var picked = if (reply is MetaReply.Ok) MetaRules.logo(reply.value, ui) else null
+                        var picked = if (reply is MetaReply.Ok) MetaRules.logo(reply.value, lang) else null
                         // No usable logo in any of the five languages: one more call without the filter,
                         // for a title whose filtered response was empty or held only unusable marks.
                         val askedBefore = unfilteredAsked[key] == true
@@ -2752,7 +2767,7 @@ class OnlineMetadata(
                             reply = retrying { tmdb.logos(apiKey, film, tmdbId, emptyList()) }
                             if (reply is MetaReply.Ok) {
                                 unfilteredAsked[key] = true
-                                picked = MetaRules.logo(reply.value, ui)
+                                picked = MetaRules.logo(reply.value, lang)
                             }
                         }
                         when (trouble(MetaProvider.Tmdb, reply, apiKey)) {
