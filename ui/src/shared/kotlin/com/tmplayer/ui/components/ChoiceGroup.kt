@@ -258,6 +258,7 @@ private fun ChoiceCell(
     )
     Box(
         modifier
+            // no-press: the cell answers the finger itself, with its corners and a press layer (below).
             .selectable(
                 selected = on,
                 interactionSource = interactions,
