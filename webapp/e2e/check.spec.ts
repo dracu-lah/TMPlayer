@@ -32,12 +32,12 @@ test.beforeAll(async () => {
     // Any api_id: the check never connects.
     execFileSync('pnpm', ['exec', 'vite', 'build', '--mode', 'tv', '--outDir', out, '--emptyOutDir'], { cwd: WEBAPP, env: { ...process.env, TG_API_ID: '1', TG_API_HASH: 'x', TV_BASE: '/tv/' }, stdio: 'pipe' })
     server = http.createServer((req, res) => {
-        const path = new URL(req.url!, 'http://x').pathname
+        const { pathname: path, search } = new URL(req.url!, 'http://x')
         if (path === '/kept-worker.js') return void res.writeHead(200, { 'Content-Type': TYPES['.js'] }).end(KEPT_WORKER)
         if (path === '/sw.js' || path === '/old-sw.js') return void res.writeHead(200, { 'Content-Type': TYPES['.js'] }).end(path === '/sw.js' ? SITE_WORKER : OLD_WORKER)
         if (path === '/') return void res.writeHead(200, { 'Content-Type': TYPES['.html'] }).end('<title>the app</title>')
         // Pages drops `.html`, and the deploy job puts the check's copy under /libav/ (webapp.yml).
-        if (path === '/libav/check.html') return void res.writeHead(308, { Location: '/libav/check' }).end()
+        if (path === '/libav/check.html') return void res.writeHead(308, { Location: `/libav/check${search}` }).end()
         if (path === '/libav/check') return void res.writeHead(200, { 'Content-Type': TYPES['.html'] }).end(readFileSync(join(out, 'check.html')))
         if (path === '/blank') return void res.writeHead(200, { 'Content-Type': TYPES['.html'] }).end('<title>blank</title>')
         const found = join(out, normalize(path.replace(/^\/tv\//, '/')))
@@ -62,7 +62,9 @@ function outside(context: BrowserContext): string[] {
     return seen
 }
 
-const last = (page: Page) => page.getByText(/^Step 11:/)
+const last = (page: Page) => page.getByText(/^Step 22:/)
+const part1 = (page: Page) => page.getByText(/^Part 1:/)
+const left = (page: Page) => page.locator('#left p')
 const step = (page: Page, n: number) => page.getByText(new RegExp(`^Step ${n}:`))
 
 /** What the browser keeps: every database with its rows, both storages, the caches and the workers. */
@@ -85,14 +87,36 @@ function state(page: Page) {
     })
 }
 
-test('every step passes, and nothing of it stays', async ({ page, context }) => {
+test('part 1: every step passes, and nothing of it stays', async ({ page, context }) => {
     test.setTimeout(150_000)
     const asked = outside(context)
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
-    await page.goto(`${origin}/tv/check.html`)
-    await expect(last(page)).toHaveText('Step 11: All steps passed', { timeout: 120_000 })
+    await page.goto(`${origin}/tv/check.html?part=1`)
+    await expect(part1(page)).toHaveText('Part 1: All steps passed', { timeout: 120_000 })
     await expect(page.getByText(/... ok$/)).toHaveCount(10)
+    expect(await state(page)).toEqual({ databases: {}, local: {}, session: {}, caches: [], workers: [] })
+    expect(errors).toEqual([])
+    expect(asked).toEqual([])
+})
+
+test('part 2: every step passes, and nothing of it stays', async ({ page, context }) => {
+    test.setTimeout(150_000)
+    const asked = outside(context)
+    const errors: string[] = []
+    const files: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    context.on('request', (r) => void files.push(new URL(r.url()).pathname))
+    await page.goto(`${origin}/tv/check.html`)
+    await expect(left(page)).toHaveText([
+        "The app's last start: none, the one before that did not finish: none",
+        'TV screen parts: none, before that: none',
+        'Fast mode note no / storage tmplayer no, tmplayer-app no / service worker registered no, controls this page no',
+    ])
+    await expect(last(page)).toHaveText('Step 22: All steps passed', { timeout: 130_000 })
+    await expect(page.getByText(/... ok$/)).toHaveCount(11)
+    for (const file of [/index-.*\.css$/, /tv-.*\.css$/, /index-.*\.js$/, /tv-.*\.js$/, /Manrope-800\.woff2$/, /worker-.*\.js$/, /mtcute(-simd)?-.*\.wasm$/]) expect(files.some((f) => file.test(f)), String(file)).toBe(true)
+    await expect(page.locator('link[rel=stylesheet], link[rel=modulepreload], video, main, html[data-form]')).toHaveCount(0)
     expect(await state(page)).toEqual({ databases: {}, local: {}, session: {}, caches: [], workers: [] })
     expect(errors).toEqual([])
     expect(asked).toEqual([])
@@ -101,20 +125,20 @@ test('every step passes, and nothing of it stays', async ({ page, context }) => 
 test("a page whose process dies says where, and does not start again by itself", async ({ page, context }) => {
     test.setTimeout(150_000)
     await page.goto(`${origin}/tv/check.html`)
-    await expect(step(page, 6)).toBeVisible({ timeout: 60_000 })
+    await expect(step(page, 12)).toBeVisible({ timeout: 60_000 })
     const gone = page.waitForEvent('crash')
     const cdp = await context.newCDPSession(page)
     void cdp.send('Page.crash').catch(() => {})
     await gone
     const again = await context.newPage()
     await again.goto(`${origin}/tv/check.html`)
-    await expect(again.locator('#last')).toHaveText('Last time it stopped at step 6: wasm with SIMD')
+    await expect(again.locator('#last')).toHaveText('Last time it stopped at step 12: the app styles, as on a computer')
     await expect(again.getByRole('button', { name: 'Press OK to run again' })).toBeFocused()
     // Longer than a step: nothing started.
     await again.waitForTimeout(5_000)
     await expect(again.getByText(/^Step /)).toHaveCount(0)
     await again.keyboard.press('Enter')
-    await expect(step(again, 1)).toBeVisible()
+    await expect(step(again, 11)).toBeVisible()
 })
 
 test('a signed in browser is left as it was', async ({ page, context }) => {
@@ -138,13 +162,21 @@ test('a signed in browser is left as it was', async ({ page, context }) => {
         await put('tmplayer-abc123', 'auth_key', new Uint8Array([4, 5, 6]))
         localStorage.setItem('tmplayer-accounts', '{"v":1,"profiles":[{"id":"main"},{"id":"abc123"}]}')
         localStorage.setItem('tmplayer-start', 'done')
+        // As a visit with ?tv=0 leaves it: the check is the TV build's whatever was chosen.
+        localStorage.setItem('tmplayer-layout', 'desktop')
+        document.cookie = 'tmplayer-tv=0; path=/'
         await (await caches.open('tmplayer-thumbs')).put('/thumb', new Response('picture'))
         await navigator.serviceWorker.register('/kept-worker.js', { scope: '/' })
         await navigator.serviceWorker.ready
     })
     const before = await state(page)
     await page.goto(`${origin}/tv/check.html`)
-    await expect(last(page)).toHaveText('Step 11: All steps passed, 1 skipped', { timeout: 120_000 })
+    await expect(last(page)).toHaveText('Step 22: All steps passed', { timeout: 130_000 })
+    await expect(left(page).first()).toHaveText("The app's last start: done, the one before that did not finish: none")
+    await expect(left(page).last()).toHaveText('Fast mode note no / storage tmplayer yes, tmplayer-app yes / service worker registered yes, controls this page yes')
+    expect(await state(page)).toEqual(before)
+    await page.goto(`${origin}/tv/check.html?part=1`)
+    await expect(part1(page)).toHaveText('Part 1: All steps passed, 1 skipped', { timeout: 120_000 })
     await expect(step(page, 9)).toContainText('skipped: one is there already')
     expect(await state(page)).toEqual(before)
 })
@@ -165,7 +197,7 @@ test("the site's worker leaves the check page to the network", async ({ page }) 
     await control(page, '/sw.js')
     await page.goto(`${origin}/tv/check.html`)
     await expect(page).toHaveTitle('TMPlayer start check')
-    await expect(step(page, 1)).toBeVisible()
+    await expect(step(page, 11)).toBeVisible()
     expect(await controller(page)).toBe(`${origin}/sw.js`)
 })
 
@@ -176,9 +208,9 @@ test('with the worker from before the check in control, /libav/check still opens
     // Why the second address: that worker answers the first one with the app.
     await page.goto(`${origin}/tv/check.html`)
     await expect(page).toHaveTitle('the app')
-    await page.goto(`${origin}/libav/check.html`)
-    await expect(page).toHaveURL(`${origin}/libav/check`)
-    await expect(last(page)).toHaveText('Step 11: All steps passed, 1 skipped', { timeout: 120_000 })
+    await page.goto(`${origin}/libav/check.html?part=1`)
+    await expect(page).toHaveURL(`${origin}/libav/check?part=1`)
+    await expect(part1(page)).toHaveText('Part 1: All steps passed, 1 skipped', { timeout: 120_000 })
     await expect(step(page, 9)).toContainText('skipped: one is there already')
     expect(await controller(page)).toBe(`${origin}/old-sw.js`)
 })

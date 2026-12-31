@@ -165,6 +165,10 @@ function startCheck(tv: boolean): Plugin {
         '%TG_WORKER%': /^worker-[\w-]+\.js$/,
         '%WASM%': /^mtcute-(?!simd-)[\w-]+\.wasm$/,
         '%WASM_SIMD%': /^mtcute-simd-[\w-]+\.wasm$/,
+        '%APP_JS%': /^index-[\w-]+\.js$/,
+        '%APP_CSS%': /^index-[\w-]+\.css$/,
+        '%TV_JS%': /^tv-[\w-]+\.js$/,
+        '%TV_CSS%': /^tv-[\w-]+\.css$/,
     }
     return {
         name: 'tmplayer-start-check',

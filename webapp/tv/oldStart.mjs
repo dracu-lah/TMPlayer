@@ -168,12 +168,12 @@ const cases = {
     'tv-check': [TIZEN, async (tab) => {
         await tab.go('/tv/check.html')
         let said = ''
-        for (let i = 0; i < 120 && !/Step 11:/.test(said); i++) {
+        for (let i = 0; i < 150 && !/Step 22:/.test(said); i++) {
             await sleep(1000)
             said = (await tab.value('document.body.innerText')) || ''
         }
         await tab.shot('tv-check')
-        if (!/Step 11: All steps passed/.test(said)) throw new Error(`tv-check: ${said}`)
+        if (!/Step 22: All steps passed/.test(said)) throw new Error(`tv-check: ${said}`)
     }],
     'tv-without-webassembly': [TIZEN, async (tab) => {
         await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: 'delete window.WebAssembly' })

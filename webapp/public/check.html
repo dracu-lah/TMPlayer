@@ -17,14 +17,14 @@ button{font:inherit;margin-top:1vw;padding:.5vw 2vw;border:0;border-radius:.6vw;
 button:focus{outline:.3vw solid #fff;outline-offset:.3vw}
 #boot{position:fixed;top:3vw;right:4vw;width:13.4vw;height:13.4vw}
 #boot svg{width:100%;height:100%}
-#boot .boot-knob{transform:translateX(115.2px);animation:boot-knob .7s cubic-bezier(.24,.18,.16,.95)}
-#boot .boot-line{transform-origin:128px 0;transform:scaleX(.15);animation:boot-line .7s cubic-bezier(.24,.18,.16,.95)}
+.boot-knob{transform:translateX(115.2px);animation:boot-knob .7s cubic-bezier(.24,.18,.16,.95)}
+.boot-line{transform-origin:128px 0;transform:scaleX(.15);animation:boot-line .7s cubic-bezier(.24,.18,.16,.95)}
 @keyframes boot-knob{from{transform:translateX(0)}}@keyframes boot-line{from{transform:scaleX(0)}}
 </style>
 </head>
 <!-- The build fills the data attributes with its own file names (vite.config.ts, startCheck). They
      stay out of the script, so its hash in public/_headers is the same for every build. -->
-<body data-polyfills="%POLYFILLS%" data-worker="%TG_WORKER%" data-wasm="%WASM%" data-simd="%WASM_SIMD%">
+<body data-polyfills="%POLYFILLS%" data-worker="%TG_WORKER%" data-wasm="%WASM%" data-simd="%WASM_SIMD%" data-app-js="%APP_JS%" data-app-css="%APP_CSS%" data-tv-js="%TV_JS%" data-tv-css="%TV_CSS%">
 <h1>TMPlayer start check</h1>
 <div id="facts"></div>
 <p id="last"></p>
@@ -44,6 +44,10 @@ button:focus{outline:.3vw solid #fff;outline-offset:.3vw}
 // it starts: when the page's process dies, a reload still names the step. It reads no session and no
 // profile, its own database and storage names are its own, and it leaves a service worker alone
 // when the browser already holds one, or any cache that could belong to the app.
+//
+// Two parts: ?part=1 runs steps 1 to 10, the address alone runs part 2, from step 11. A step keeps its
+// number for good. Above the steps it shows what the app's last starts left behind (src/ui/startMark.ts):
+// fixed words and yes or no, never a value, and nothing is opened or written for it.
 var KEY = 'tmplayer-tvcheck'
 var GAP_MS = 4000
 var LIMIT_MS = 30000
@@ -53,6 +57,11 @@ var DB = 'tmplayer-check'
 var WORKER_NAME = 'telegram:tvchek'
 var WORKER_DB = 'tmplayer-tvchek'
 var SKIP = 'skipped: '
+/** How long part 2 keeps what it drew or loaded on the screen. */
+var SHOW_MS = 1500
+// The words of src/ui/startMark.ts, held to it by src/tvCheck.test.ts.
+var MARKS = ['load', 'script', 'language', 'shown', 'painted', 'session', 'connected', 'done']
+var TV_MARKS = ['code', 'bar', 'keys', 'focus']
 
 var STEPS = [
   { name: 'the page alone', run: function () {} },
@@ -64,8 +73,21 @@ var STEPS = [
   { name: 'older-browser code in the page', run: polyfills },
   { name: 'reading the Telegram worker file', run: readWorker },
   { name: 'the service worker', run: serviceWorker },
-  { name: 'the Telegram worker, 10 seconds', run: telegram }
+  { name: 'the Telegram worker, 10 seconds', run: telegram },
+  { name: 'the loader over the full screen', run: loader },
+  { name: 'the app styles, as on a computer', run: function () { return drawn(['data-app-css'], false) } },
+  { name: 'the fonts', run: fonts },
+  { name: 'the app styles, as on a TV', run: function () { return drawn(['data-app-css'], true) } },
+  { name: 'the TV screen styles and sizes', run: function () { return drawn(['data-app-css', 'data-tv-css'], true) } },
+  { name: 'the video element and its codecs', run: video },
+  { name: 'locks and number formats', run: locks },
+  { name: 'reading the app script', run: function (again) { return compile('data-app-js', again) } },
+  { name: 'reading the TV screen script', run: function (again) { return compile('data-tv-js', again) } },
+  { name: 'the Telegram worker with its storage', run: telegramCall },
+  { name: 'steps 11 to 20 all at once', run: together }
 ]
+/** Where part 2 starts in STEPS. */
+var PART2 = 10
 
 /** The line for a page opened again after a run that never finished, or '' after one that did. */
 function lastLine(kept) {
@@ -88,13 +110,20 @@ function load(url) {
 }
 
 // The start's own loader (index.html and src/ui/startLoader.ts): the CSS animation, a move by
-// Web Animations to the end, then the fade that takes it away.
-function logo() {
+// Web Animations to the end, then the fade that takes it away. `full` is its size in the app: the
+// whole screen, the logo 128 dp as on a TV.
+function loading(full) {
   var boot = document.createElement('div')
-  boot.id = 'boot'
   boot.innerHTML = document.getElementById('logo').innerHTML
+  if (full) {
+    boot.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:100;display:flex;align-items:center;justify-content:center;background:#0c0e10'
+    var side = Math.round(Math.min(innerWidth / 960, innerHeight / 540) * 128) + 'px'
+    boot.firstElementChild.style.width = side
+    boot.firstElementChild.style.height = side
+  } else boot.id = 'boot'
   document.body.appendChild(boot)
-  if (!boot.animate) return SKIP + 'no Web Animations'
+  var gone = function () { boot.parentNode.removeChild(boot) }
+  if (!boot.animate) { gone(); return SKIP + 'no Web Animations' }
   var ease = 'cubic-bezier(.24,.18,.16,.95)'
   setTimeout(function () {
     var knob = boot.querySelector('.boot-knob')
@@ -102,9 +131,13 @@ function logo() {
     knob.animate([{ transform: getComputedStyle(knob).transform }, { transform: 'translateX(768px)' }], { duration: 160, easing: ease, fill: 'forwards' })
     line.animate([{ transform: getComputedStyle(line).transform }, { transform: 'scaleX(1)' }], { duration: 160, easing: ease, fill: 'forwards' })
     boot.animate([{ opacity: 1 }, { opacity: 0 }], { delay: 120, duration: 160, easing: ease, fill: 'forwards' })
-  }, 1500)
-  return new Promise(function (ok) { setTimeout(function () { boot.parentNode.removeChild(boot); ok() }, 2500) })
+  }, SHOW_MS)
+  return wait(SHOW_MS + 1000).then(gone)
 }
+
+function logo() { return loading(false) }
+
+function loader() { return loading(true) }
 
 // A delete that waits for a closing connection says "blocked" and then succeeds: the step's own
 // time limit covers one that never does.
@@ -220,6 +253,132 @@ function telegram() {
   }).then(gone, function (e) { return gone().then(function () { throw e }) })
 }
 
+function element(tag, attributes) {
+  var el = document.createElement(tag)
+  for (var name in attributes) el.setAttribute(name, attributes[name])
+  return el
+}
+
+/** Puts `el` in the page and waits for it to load. */
+function loaded(el, to) {
+  return new Promise(function (ok, no) {
+    el.onload = function () { ok() }
+    el.onerror = function () { no(new Error('did not load ' + el.href)) }
+    to.appendChild(el)
+  })
+}
+
+function remove(el) {
+  if (el.parentNode) el.parentNode.removeChild(el)
+}
+
+/** Runs `run`, then takes away what it made, however it ended. */
+function cleared(run, away) {
+  return run.then(function (v) { away(); return v }, function (e) { away(); throw e })
+}
+
+// A small sign in page with the app's class names, over the whole screen, under the app's own style
+// sheets: `tv` marks <html> as index.html does on a TV, which the TV rules and sizes hang on.
+var SIGN_IN = '<main class="page"><main class="signin is-qr"><div class="signin-brand"><span class="signin-word">TMPlayer</span></div>' +
+  '<h1>Sign in</h1><p>A test page with the styles of the app.</p><button class="primary">A button</button> <input value="a field"></main></main>'
+var TV_BAR = '<header class="tv-bar"><div class="tv-bar-row"><nav class="tv-tabs"><a class="tv-tab">One</a><a class="tv-tab">Two</a></nav></div></header>'
+
+function drawn(sheets, tv) {
+  var links = sheets.map(function (attribute) { return element('link', { rel: 'stylesheet', href: file(attribute) }) })
+  var box = element('div', { style: 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:99;overflow:hidden;background:#0c0e10' })
+  var all = Promise.all(links.map(function (link) { return loaded(link, document.head) })).then(function () {
+    if (tv) document.documentElement.setAttribute('data-form', 'tv')
+    box.innerHTML = (sheets.length > 1 ? TV_BAR : '') + SIGN_IN
+    document.body.appendChild(box)
+    return wait(SHOW_MS)
+  })
+  return cleared(all, function () {
+    remove(box)
+    links.forEach(remove)
+    if (tv) document.documentElement.removeAttribute('data-form')
+  })
+}
+
+// The four weights under a name of the check's own, so the app's styles beside it do not matter.
+function fonts() {
+  if (!window.FontFace || !document.fonts) return SKIP + 'no font loading'
+  var folder = file('data-app-css').replace(/assets\/[^\/]*$/, 'fonts/')
+  var box = element('div', { style: 'font-family:TMPlayerCheck;font-size:3vw' })
+  var faces = []
+  var all = Promise.all([500, 600, 700, 800].map(function (weight) {
+    return new FontFace('TMPlayerCheck', 'url(' + folder + 'Manrope-' + weight + '.woff2)', { weight: String(weight) }).load().then(function (face) {
+      document.fonts.add(face)
+      faces.push(face)
+      var line = element('p', { style: 'font-weight:' + weight })
+      line.textContent = 'TMPlayer ' + weight
+      box.appendChild(line)
+    })
+  })).then(function () {
+    document.body.appendChild(box)
+    return wait(SHOW_MS)
+  })
+  return cleared(all, function () {
+    remove(box)
+    faces.forEach(function (face) { document.fonts['delete'](face) })
+  })
+}
+
+// As src/copies.ts asks at start on a Tizen TV, where HEVC is not asked about.
+function video() {
+  var el = document.createElement('video')
+  el.style.width = '10vw'
+  document.body.appendChild(el)
+  var source = window.ManagedMediaSource || window.MediaSource
+  ;['video/mp4; codecs="avc1.6E0028"', 'video/mp4; codecs="av01.0.08M.08"', 'video/mp4; codecs="vp09.00.10.08"'].forEach(function (type) {
+    if (!(source && source.isTypeSupported && source.isTypeSupported(type)) && el.canPlayType) el.canPlayType(type)
+  })
+  return wait(SHOW_MS).then(function () { remove(el) })
+}
+
+function locks() {
+  new Intl.PluralRules('en').select(2)
+  new Intl.NumberFormat('en').format(1234.5)
+  if (!navigator.locks) return SKIP + 'no Web Locks'
+  return navigator.locks.request('tmplayer-check', function () { return wait(SHOW_MS) })
+}
+
+// Fetched, parsed and compiled as a module, never run. `again` asks for it under another address, so
+// that the all at once step compiles it afresh.
+function compile(attribute, again) {
+  var link = element('link', { rel: 'modulepreload', href: file(attribute) + (again ? '?again' : '') })
+  if (!link.relList || !link.relList.supports || !link.relList.supports('modulepreload')) return SKIP + 'this browser cannot'
+  return cleared(loaded(link, document.head).then(function () { return wait(SHOW_MS) }), function () { remove(link) })
+}
+
+// The worker opens its storage and makes its first wasm calls for "who is signed in", which no
+// connection to Telegram is made for. The storage is a throwaway one (WORKER_NAME).
+function telegramCall() {
+  var url = file('data-worker')
+  var gone = function () { return request(indexedDB.deleteDatabase(WORKER_DB)) }
+  return new Promise(function (ok, no) {
+    var w = new Worker(url, { name: WORKER_NAME })
+    var end = function (e) { w.terminate(); if (e) no(e); else ok() }
+    w.onmessage = function (ev) {
+      var m = ev.data
+      if (!m || m.id !== 1) return
+      end(m.error ? new Error(m.error.message || 'the call failed') : null)
+    }
+    w.onerror = function (ev) {
+      ev.preventDefault()
+      end(new Error(ev.message || 'the worker did not start'))
+    }
+    w.postMessage({ id: 1, method: 'me', args: [] })
+  }).then(gone, function (e) { return gone().then(function () { throw e }) })
+}
+
+function together() {
+  return Promise.all(STEPS.slice(PART2, STEPS.length - 1).map(function (step, i) {
+    return new Promise(function (done) { done(step.run(true)) }).then(null, function (e) {
+      throw new Error('with step ' + (PART2 + i + 1) + ': ' + why(e))
+    })
+  })).then(function () {})
+}
+
 function keep(value) {
   try {
     if (value) localStorage.setItem(KEY, value)
@@ -260,13 +419,68 @@ function limited(run) {
   })
 }
 
+/** A word the app kept, or what stands in for it: never the value itself unless it is one of ours. */
+function markWord(key) {
+  try {
+    var v = localStorage.getItem(key)
+    if (v === null) return 'none'
+    return MARKS.indexOf(v) >= 0 ? v : 'unknown'
+  } catch (e) { return 'blocked' }
+}
+
+function tvWords(key) {
+  try {
+    var v = localStorage.getItem(key)
+    if (!v) return 'none'
+    return v.split(' ').every(function (word) { return TV_MARKS.indexOf(word) >= 0 }) ? v : 'unknown'
+  } catch (e) { return 'blocked' }
+}
+
+function has(key) {
+  try { return localStorage.getItem(key) === null ? 'no' : 'yes' } catch (e) { return 'blocked' }
+}
+
+// The names alone: a database is never opened, which would make one where there was none.
+function databaseWords() {
+  var said = function (names) {
+    return ['tmplayer', 'tmplayer-app'].map(function (name) {
+      return name + ' ' + (names ? (names.indexOf(name) >= 0 ? 'yes' : 'no') : 'unknown')
+    }).join(', ')
+  }
+  return new Promise(function (ok) { ok(indexedDB.databases()) }).then(function (found) {
+    return said(found.map(function (d) { return d.name }))
+  }).then(null, function () { return said(null) })
+}
+
+function workerWords() {
+  return new Promise(function (ok) { ok(navigator.serviceWorker.getRegistrations()) }).then(function (found) {
+    return 'registered ' + (found.length ? 'yes' : 'no') + ', controls this page ' + (navigator.serviceWorker.controller ? 'yes' : 'no')
+  }).then(null, function () { return 'unknown' })
+}
+
+/** What the app's last starts left in this browser, on the screen under the facts, before any step. */
+function leftBehind() {
+  var box = add('facts', 'div', '')
+  box.id = 'left'
+  var line = function (text) { add('left', 'p', text) }
+  line("The app's last start: " + markWord('tmplayer-start') + ', the one before that did not finish: ' + markWord('tmplayer-start-last'))
+  line('TV screen parts: ' + tvWords('tmplayer-start-tv') + ', before that: ' + tvWords('tmplayer-start-tv-last'))
+  var rest = Promise.all([limited(databaseWords), limited(workerWords)]).then(function (said) {
+    line('Fast mode note ' + has('tmplayer-fast-on') + ' / storage ' + said[0] + ' / service worker ' + said[1])
+  })
+  return rest.then(null, function () {})
+}
+
 function runAll() {
   document.getElementById('steps').textContent = ''
   document.getElementById('last').textContent = ''
   var failed = 0
   var skipped = 0
   var chain = Promise.resolve()
-  STEPS.forEach(function (step, i) {
+  var first = /[?&]part=1(&|$)/.test(location.search)
+  var from = first ? 0 : PART2
+  STEPS.slice(from, first ? PART2 : STEPS.length).forEach(function (step, at) {
+    var i = from + at
     chain = chain.then(function () {
       var line = add('steps', 'p', 'Step ' + (i + 1) + ': ' + step.name)
       keep(String(i + 1))
@@ -282,8 +496,8 @@ function runAll() {
   })
   chain.then(function () {
     keep('')
-    var n = STEPS.length + 1
-    var line = add('steps', 'p', 'Step ' + n + ': ' + (failed ? 'finished, ' + failed + ' failed' : 'All steps passed') + (skipped ? ', ' + skipped + ' skipped' : ''))
+    var n = first ? 'Part 1' : 'Step ' + (STEPS.length + 1)
+    var line = add('steps', 'p', n + ': ' + (failed ? 'finished, ' + failed + ' failed' : 'All steps passed') + (skipped ? ', ' + skipped + ' skipped' : ''))
     if (failed) line.className = 'bad'
   })
 }
@@ -304,8 +518,9 @@ function facts() {
 function main() {
   window.onerror = function (message) { add('steps', 'p', 'Page error: ' + message).className = 'bad' }
   facts()
+  var looked = leftBehind()
   var last = lastLine(kept())
-  if (!last) return runAll()
+  if (!last) return looked.then(runAll)
   // It does not run by itself again: a part that kills the page would do so on every reload.
   document.getElementById('last').textContent = last
   var button = add('steps', 'button', 'Press OK to run again')
