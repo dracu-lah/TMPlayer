@@ -28,6 +28,7 @@ import com.tmplayer.data.GlobalSearch
 import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeOrder
 import com.tmplayer.data.LibraryRules
+import com.tmplayer.data.PieceHeads
 import com.tmplayer.online.Genre
 import com.tmplayer.online.GenreBook
 import com.tmplayer.data.HomeRow
@@ -79,6 +80,7 @@ import com.tmplayer.i18n.Translator
 import com.tmplayer.online.ChatLanguageHints
 import com.tmplayer.online.MetaKind
 import com.tmplayer.online.SubtitlePickKeys
+import com.tmplayer.platform.Background
 import com.tmplayer.player.PlaybackWatch
 import com.tmplayer.player.PlayerKeyMap
 import com.tmplayer.player.SpeedMemory
@@ -90,7 +92,12 @@ import com.tmplayer.player.SubtitleTrackInfo
 import com.tmplayer.player.SubtitlePick
 import com.tmplayer.player.LanguageOrder
 import com.tmplayer.data.TrackChoice
+import kotlin.js.Promise
 import kotlin.math.roundToInt
+import kotlinx.coroutines.await
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.promise
 
 // The app's own rules for the web player (webapp/, CP104), exported as one ES module that runs in
 // the page's Telegram worker: what counts as a video and what it is called, how a chat's videos
@@ -856,6 +863,34 @@ private fun label(tag: EpisodeTag): EpisodeLabel = plain(
     "season" to tag.season,
     "episode" to tag.episode,
 )
+
+// ---- whole videos named as split parts (PieceHeads) -----------------------------------------
+
+/**
+ * Reads, through [head] (a video id to the file's first bytes), one later part of each upload in
+ * [videos] named "Name.part002.mkv" that has no answer yet, a few at a time. Resolves after a
+ * moment at most; the rest finish on their own. A head that fails or never comes joins by size.
+ */
+fun askPieceHeads(videos: Array<Video>, head: (String) -> Promise<ByteArray?>): Promise<Unit> =
+    Background.scope.promise { PieceHeads.ask(videos.map(::toItem)) { head(it.id).await() } }
+
+/** How many files are known to be whole videos: an arrangement made at another count is stale. */
+fun wholePartsCount(): Int = PieceHeads.wholeParts.value.size
+
+/** The line to Telegram is back: the latest reads that failed are asked again. */
+fun pieceHeadsLineBack() {
+    PieceHeads.lineBack()
+}
+
+/** Calls [take] with every answer, as [restorePieceHeads] reads it, each time one comes in. */
+fun onPieceHeads(take: (String) -> Unit) {
+    Background.scope.launch { PieceHeads.state.drop(1).collect { take(PieceHeads.encode(it)) } }
+}
+
+/** Takes what was stored; anything that is not an answer is skipped. */
+fun restorePieceHeads(text: String) = PieceHeads.restore(text)
+
+fun clearPieceHeads() = PieceHeads.clear()
 
 // ---- subtitle files posted in the chat (EG-F48) ---------------------------------------------
 
