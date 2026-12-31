@@ -256,6 +256,7 @@ import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.theme.focusRing
 import com.tmplayer.ui.theme.focusDrawn
 import java.io.File
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -1047,15 +1048,35 @@ fun MediaGridScreen(
             OnlineMetaInvite(onAnswered = { if (!touch) { val _ = runCatching { firstItem.requestFocus() } } })
             // A television's listing runs to the screen's foot; only its end, and the focused card,
             // keep clear of the foot strip.
-            // Where the tallest card does not fit above a two-line strip (large text on a small
-            // screen), the name takes one line: the card already says it.
-            val twoLinesPx = with(LocalDensity.current) { if (touch) 0f else (tvFootRoom() + connectionOffset).toPx() }
-            val nameLines by remember(twoLinesPx) {
-                derivedStateOf {
-                    val page = gridState.layoutInfo
-                    val tallest = page.visibleItemsInfo.maxOfOrNull { it.size.height } ?: 0
-                    if (page.beforeContentPadding + tallest > page.viewportSize.height - twoLinesPx) 1 else 2
+            // Where a card does not fit above a two-line strip (large text on a small screen), the
+            // name takes one line: the card already says it. Worked out from the card's own
+            // measures, not the cards in view, so the strip keeps one height while scrolling.
+            val nameLines = if (touch || rows) 2 else {
+                val density = LocalDensity.current
+                val measurer = rememberTextMeasurer()
+                val nameStyle = tvCardName(MaterialTheme.typography.bodyMedium)
+                val factStyle = MaterialTheme.typography.labelSmall
+                val cardPx = remember(density, measurer, nameStyle, factStyle, effectiveSize.width, edge, columns, posterColumns, landscapeCards, s) {
+                    with(density) {
+                        // The widest poster: the grid rounds its cells unevenly.
+                        val gapPx = TileGrid.TvGap.roundToPx()
+                        val inside = effectiveSize.width - 2 * edge.roundToPx() - (columns - 1) * gapPx
+                        val span = columns / posterColumns
+                        val width = (inside + columns - 1) / columns * span + gapPx * (span - 1)
+                        val art = if (landscapeCards) width * 9f / 16f else width * 3f / 2f
+                        val name = if (landscapeCards) 0 else measurer.measure("Ag\nAg", nameStyle).size.height
+                        val fact = measurer.measure(s.formatter.size(1L shl 30), factStyle).size.height
+                        art.roundToInt() + name + fact + (10.dp + 2.dp).roundToPx()
+                    }
                 }
+                val twoLinesPx = with(density) { (tvFootRoom() + connectionOffset + Tv.FocusClearance).toPx() }
+                val lines by remember(cardPx, twoLinesPx) {
+                    derivedStateOf {
+                        val height = gridState.layoutInfo.viewportSize.height
+                        if (height > 0 && cardPx > height - twoLinesPx) 1 else 2
+                    }
+                }
+                lines
             }
             val footRoom = if (touch) 0.dp else tvFootRoom(nameLines) + connectionOffset
             val footPx = with(LocalDensity.current) { footRoom.toPx() }
