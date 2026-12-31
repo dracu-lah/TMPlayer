@@ -1,0 +1,33 @@
+/* The info button beside a versions list, its tooltip for a pointer or the keyboard, and the dialog a
+   press opens (TagsInfo.tsx). No popover or anchor positioning: the TV build reads on Chromium 68. */
+.tags-info { position: relative; display: inline-flex; flex: none; }
+.tags-button {
+  display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0;
+  border: 1px solid var(--line); border-radius: 50%; background: none; color: inherit; cursor: pointer;
+}
+@media (hover: hover) { .tags-button:hover { background: var(--surface); } }
+.tags-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; color: var(--muted); font-size: 0.875rem; line-height: 1.25rem; font-weight: 400; text-align: start; }
+.tags-tip {
+  visibility: hidden; position: absolute; z-index: 5; top: 100%; inset-inline-end: 0; margin-top: 4px; box-sizing: border-box;
+  width: 320px; max-width: calc(100vw - 112px); padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-m);
+  background: var(--dialog); color: var(--fg);
+}
+/* Over the button where it stands at the foot of a sheet. */
+.confirm-buttons .tags-tip { top: auto; bottom: 100%; margin: 0 0 4px; }
+/* The tooltip stays while the pointer crosses the gap to it. */
+.tags-tip::before { content: ''; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; z-index: -1; }
+@media (hover: hover) { .tags-info:not(.tags-hushed):hover .tags-tip { visibility: visible; } }
+/* A rule of its own: a browser without :focus-visible drops the whole rule. */
+.tags-info:not(.tags-hushed) .tags-button:focus-visible + .tags-tip { visibility: visible; }
+/* The TV opens the dialog with OK; no tooltip in the remote's way. */
+html[data-form=tv] .tags-info .tags-button + .tags-tip { display: none; }
+.tags-dialog { max-height: calc(100dvh - 32px); overflow-y: auto; text-align: start; }
+/* The dialog is flush, so a press on its backdrop is told from one on its words. */
+dialog.confirm.tags-dialog { padding: 0; }
+.tags-body { display: flex; flex-direction: column; gap: 16px; padding: 24px; }
+html[data-form=tv] .tags-button { width: calc(var(--dp) * 48); height: calc(var(--dp) * 48); }
+html[data-form=tv] .tags-button:focus { outline: calc(var(--dp) * 3) solid var(--accent); outline-offset: calc(var(--dp) * 2); }
+html[data-form=tv] dialog.tags-dialog { width: calc(var(--dp) * 560); max-height: calc(var(--dp) * 460); }
+html[data-form=tv] .tags-lines { font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 22); }
+.detail-copy-head { display: flex; align-items: center; gap: 8px; }
+.detail-copy-head > .detail-copy-summary { flex: 1; min-width: 0; }

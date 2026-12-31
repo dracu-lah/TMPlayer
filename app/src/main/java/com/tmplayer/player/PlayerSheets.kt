@@ -1066,6 +1066,7 @@ internal fun CopiesSheet(
         ignoreRelease = !touch,
         fullScreen = true,
         panelMax = 920.dp,
+        beforeClose = { com.tmplayer.ui.browse.CopyTagsInfo(notes) },
     ) {
         com.tmplayer.ui.browse.CopyCardList(
             rows = choices.rows,
@@ -1077,7 +1078,7 @@ internal fun CopiesSheet(
             selected = ::ticked,
             focusRequester = focus,
             focusOn = ::ticked,
-            leadingCount = (if (note != null) 1 else 0) + (if (onAudio != null) 1 else 0) + (if (notes.isNotEmpty()) 1 else 0),
+            leadingCount = (if (note != null) 1 else 0) + (if (onAudio != null) 1 else 0),
             leading = {
                 if (note != null) {
                     item(key = "copies-why") {
@@ -1087,14 +1088,6 @@ internal fun CopiesSheet(
                 if (onAudio != null) {
                     item(key = "copies-audio") {
                         ChoiceLine(title = s.playerAudio, detail = audio.orEmpty(), selected = false) { onAudio() }
-                    }
-                }
-                if (notes.isNotEmpty()) {
-                    item(key = "copies-notes") {
-                        Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(s.detailCopyTagsHeading, style = MaterialTheme.typography.labelLarge, color = Tone.text)
-                            notes.forEach { line -> Text(line, style = MaterialTheme.typography.bodyMedium, color = Tone.muted) }
-                        }
                     }
                 }
             },

@@ -109,6 +109,8 @@ fun ChoiceSheet(
     panelMax: Dp? = null,
     /** True while something typed would be lost: a press beside the panel is passed over. */
     keepOnOutsidePress: Boolean = false,
+    /** A control standing beside Close (the copies' info icon). A page inside More has no Close and drops it. */
+    beforeClose: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Inside a panel that shows pickers as pages of its own (the player's More), the page is
@@ -124,7 +126,7 @@ fun ChoiceSheet(
     val filled = fullScreen && touch && minOf(screen.screenWidthDp, screen.screenHeightDp).dp < FULL_SCREEN_BELOW
     FloatingWindow(onDismiss = onDismiss, ignoreRelease = ignoreRelease, immersive = filled, keepOnOutsidePress = keepOnOutsidePress) {
         if (filled) {
-            FullScreenChoiceSheet(title, note, onClose ?: onDismiss, wide = maxWidth >= WIDE_FROM, closeLabel = closeLabel, content = content)
+            FullScreenChoiceSheet(title, note, onClose ?: onDismiss, wide = maxWidth >= WIDE_FROM, closeLabel = closeLabel, beforeClose = beforeClose, content = content)
             return@FloatingWindow
         }
         val panel = min(maxWidth - PhonePad.Side * 2, panelMax ?: if (touch) 560.dp else 640.dp)
@@ -155,8 +157,10 @@ fun ChoiceSheet(
             }
             Row(
                 Modifier.fillMaxWidth().padding(top = if (touch) 8.dp else 16.dp),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                beforeClose?.invoke()
                 CloseButton(onClose ?: onDismiss, if (closeFocus != null) Modifier.focusRequester(closeFocus) else Modifier, closeLabel)
             }
         }
@@ -199,6 +203,7 @@ private fun FullScreenChoiceSheet(
     onClose: () -> Unit,
     wide: Boolean,
     closeLabel: String,
+    beforeClose: (@Composable () -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -217,6 +222,7 @@ private fun FullScreenChoiceSheet(
                 Text(title, style = MaterialTheme.typography.headlineSmall, color = Tone.text)
                 if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             }
+            beforeClose?.invoke()
             CloseButton(onClose, label = closeLabel)
         }
         HorizontalDivider(color = Tone.outline)

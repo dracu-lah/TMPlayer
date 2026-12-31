@@ -1,0 +1,58 @@
+// "What the labels mean" (the apps' CopyTagsInfo): an info button beside a versions list. A pointer
+// or the keyboard on it shows the meanings in a tooltip; a press (a click, a tap, the remote's OK)
+// opens them in a dialog of their own, so Escape, the browser's and the TV's Back and a press outside
+// close only that, and the focus is back on the button (modalHistory.ts). With no labels, nothing.
+import { createSignal, For, Show } from 'solid-js'
+import { InformationCircleIcon } from '@hugeicons/core-free-icons'
+import { t } from '../i18n'
+import { Icon } from './Icon'
+import { tagNotes, type TagNote } from './tagNotes'
+import './tagsInfo.css'
+
+const line = (note: TagNote) => t(note.key as Parameters<typeof t>[0], { tag: note.tag })
+
+export function TagsInfo(props: { facts: readonly (readonly string[])[] }) {
+    let dialog!: HTMLDialogElement
+    const notes = () => tagNotes(props.facts)
+    const [hushed, setHushed] = createSignal(false)
+    const lines = () => (
+        <ul class="tags-lines">
+            <For each={notes()}>{(note) => <li>{line(note)}</li>}</For>
+        </ul>
+    )
+    return (
+        <Show when={notes().length}>
+            <span class="tags-info" classList={{ 'tags-hushed': hushed() }} onPointerEnter={() => setHushed(false)} onFocusOut={() => setHushed(false)}>
+                <button
+                    type="button"
+                    class="tags-button"
+                    aria-label={t('detail.copy_tags_heading')}
+                    aria-haspopup="dialog"
+                    onClick={() => dialog.showModal()}
+                    // Escape puts a tooltip away first, and nothing under it closes.
+                    on:keydown={(e) => {
+                        const tip = e.currentTarget.nextElementSibling
+                        if (e.key !== 'Escape' || !tip || getComputedStyle(tip).visibility !== 'visible') return
+                        e.preventDefault()
+                        e.stopPropagation()
+                        setHushed(true)
+                    }}
+                >
+                    <Icon icon={InformationCircleIcon} size={24} />
+                </button>
+                <span class="tags-tip" aria-hidden="true">{lines()}</span>
+                <dialog class="tags-dialog confirm" ref={dialog} aria-label={t('detail.copy_tags_heading')} onClick={(e) => e.target === dialog && dialog.close()}>
+                    <div class="tags-body">
+                        <h2>{t('detail.copy_tags_heading')}</h2>
+                        {lines()}
+                        <div class="confirm-buttons">
+                            <button type="button" class="link" autofocus onClick={() => dialog.close()}>
+                                {t('common.close')}
+                            </button>
+                        </div>
+                    </div>
+                </dialog>
+            </span>
+        </Show>
+    )
+}

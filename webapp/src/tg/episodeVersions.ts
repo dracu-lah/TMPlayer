@@ -8,7 +8,7 @@ import type { EpisodeRef, EpisodeVersionRef, VideoItem } from './types'
 /** The most versions one episode lists: a post forwarded a thousand times is not a thousand choices. */
 export const MAX_VERSIONS = 60
 
-type VersionRules = Pick<Rules, 'episodeVersions'>
+type VersionRules = Pick<Rules, 'episodeVersions'> & Partial<Pick<Rules, 'copyFacts'>>
 
 /**
  * The versions of the episode whose files are `copies` (their ids, the listed one first), best
@@ -37,7 +37,13 @@ export function versionsOf(r: VersionRules, videos: ReadonlyMap<string, Video>, 
     for (const v of ordered) {
         const item = typeof v?.id === 'string' ? items.get(v.id) : undefined
         if (!item) continue
-        out.push({ item, label: typeof v.label === 'string' && v.label ? v.label : '?', height: typeof v.height === 'number' ? v.height : null, otherLanguage: v.otherLanguage === true })
+        let facts: string[] = []
+        try {
+            facts = r.copyFacts?.(videos.get(v.id)!) ?? []
+        } catch {
+            // No meanings for this one; the version itself is still offered.
+        }
+        out.push({ ...(Array.isArray(facts) && facts.length ? { facts } : {}), item, label: typeof v.label === 'string' && v.label ? v.label : '?', height: typeof v.height === 'number' ? v.height : null, otherLanguage: v.otherLanguage === true })
     }
     return out.length < 2 ? [] : out
 }
