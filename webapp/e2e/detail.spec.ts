@@ -435,4 +435,11 @@ test('a chosen chip is solid; the card menu is in groups, Remove from history a 
     await expect(remove.locator('.menu-row')).toHaveCount(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
     expect(await menu.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    // Forced colors outlines every row of a card; the focused one keeps its own, wider ring.
+    await page.emulateMedia({ forcedColors: 'active' })
+    await page.keyboard.press('Shift')
+    const row = remove.locator('.menu-row')
+    await row.focus()
+    await expect(row).toHaveCSS('outline-width', '2px')
+    await expect(menu.locator('.menu-row').first()).toHaveCSS('outline-width', '1px')
 })

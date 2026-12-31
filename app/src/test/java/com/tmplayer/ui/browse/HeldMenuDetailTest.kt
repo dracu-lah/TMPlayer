@@ -10,11 +10,14 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.i18n.L
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.components.MenuAction
+import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -78,6 +81,27 @@ class HeldMenuDetailTest {
         rule.onNodeWithText(L.detailOpenDetails).assertExists()
         rule.onNodeWithText(L.detailOpenDetailsDetail).assertDoesNotExist()
         rule.onNodeWithText(L.gridMarkWatchedDetail).assertDoesNotExist()
+    }
+
+    @Test
+    fun `More stands above a Remove at the foot`() {
+        val item = MediaItem(
+            chatId = 7, messageId = 1, fileId = 1, title = "Harbour.2024.1080p.mkv", sizeBytes = 8L * 1024 * 1024, durationSec = 3_000,
+            mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 0,
+        )
+        val remove = MenuAction(L.browseRemoveFromHistory, TmIcons.History, destructive = true) {}
+        rule.setContent {
+            TMPlayerTheme {
+                MediaDetailOpened(
+                    item = item, chatTitle = "Travel clips", watched = null, finished = false,
+                    onPlay = {}, onSetWatched = {}, onDownload = {}, onDismiss = {}, onOpenDetails = {}, asMenu = true,
+                    pageLines = PageLines(remove, drop = setOf(DetailAction.RemoveFromHistory)),
+                )
+            }
+        }
+        rule.waitForIdle()
+        fun top(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+        assertTrue(top(L.commonMore) < top(L.browseRemoveFromHistory))
     }
 
     @Test

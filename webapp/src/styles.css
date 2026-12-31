@@ -2345,7 +2345,7 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-o
     forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight;
   }
   .season-chip.on .season-dot { background: HighlightText; }
-  .menu-group .menu-row { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .menu-group .menu-row:not(:focus-visible) { outline: 1px solid CanvasText; outline-offset: -1px; }
 }
 /* Chips, segments and tabs: the chosen fill fades. */
 .pc-season { transition: background-color var(--highlight-in) var(--settle), color var(--highlight-in) var(--settle); }

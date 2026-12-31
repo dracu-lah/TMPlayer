@@ -248,6 +248,34 @@ class EpisodeMarksMenuTest {
     }
 
     @Test
+    fun `Cancel download is a card of its own, under the others`() {
+        FormFactor.override(false)
+        Motion.reduced = true
+        metadata = OnlineMetadata.current
+        val series = show()
+        rule.setContent {
+            TmMaterialTheme(dark = true) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalMenuCardInline provides true) {
+                    EpisodeMarksMenu(
+                        series = series,
+                        watch = SeriesWatch(point = { null }, finished = { false }),
+                        episode = series.seasons.single().episodes[2],
+                        actions = ShowActions(onMark = {}, chatTitle = "Shows"),
+                        onDismiss = {},
+                        onMore = {},
+                        download = EpisodeDownload(running = true, onDownload = {}, onCancel = {}),
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        fun bounds(text: String) = rule.onNode(hasText(text)).fetchSemanticsNode().boundsInRoot
+        val within = bounds(L.seriesMarkFollowing).top - bounds(L.seriesMarkThrough).bottom
+        val above = bounds(L.seriesCancelDownload).top - bounds(L.commonMoreOptions).bottom
+        assertTrue("a group's gap above Cancel download: $above, $within", above > within)
+    }
+
+    @Test
     fun `Cancel closes the episode menu and marks nothing`() {
         open(touch = false)
         remoteToEpisodeThree()
