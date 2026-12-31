@@ -43,7 +43,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon as M3Icon
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -98,6 +97,7 @@ import com.tmplayer.ui.components.PageKeys
 import com.tmplayer.ui.components.CloseButton
 import com.tmplayer.ui.components.PhoneSheet
 import com.tmplayer.ui.components.TvChoiceRow
+import com.tmplayer.ui.components.cardPlaces
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.keepScrollInSheet
 import com.tmplayer.ui.theme.rememberMotion
@@ -521,15 +521,20 @@ class PlayerMorePanel(
         @Suppress("UNUSED_VARIABLE") val seen = version
         val kinds = folded().second
         val requesters = remember { mutableMapOf<Kind, FocusRequester>() }
+        val groups = kinds.map(::groupOf)
+        val headings = groups.map { groupTitle(it, s) }
+        val places = cardPlaces(groups.map { it.ordinal }) { headings[it] != null }
         ChoiceSheet(title = s.playerMorePictureSound, onDismiss = ::back, onClose = ::close) {
-            ChoiceList {
-                kinds.forEach { kind ->
+            ChoiceList(groups = groups.map { it.ordinal }) {
+                kinds.forEachIndexed { index, kind ->
                     val line = line(kind, 0)
+                    if (places[index].first) headings[index]?.let { ChoiceSection(it) }
                     ChoiceLine(
                         title = line.label,
                         detail = line.detail,
                         icon = line.icon,
                         modifier = Modifier.focusRequester(requesters.getOrPut(kind) { FocusRequester() }),
+                        place = places[index],
                     ) { choose(kind) }
                 }
             }
@@ -563,6 +568,10 @@ class PlayerMorePanel(
                 )
             }
         }
+        // The cards: a group each, and Lock the screen in one of its own at the head of the list.
+        val cards = groups.mapIndexed { index, group -> if (kinds[index] == Kind.LockScreen) -1 else group.ordinal }
+        val headings = cards.mapIndexed { index, card -> if (card < 0) null else groupTitle(groups[index], s) }
+        val places = cardPlaces(cards) { headings[it] != null }
         var focusedLine by remember { mutableIntStateOf(-1) }
         val pageKeys = if (host.tv) {
             Modifier.onPreviewKeyEvent { event ->
@@ -579,13 +588,11 @@ class PlayerMorePanel(
         }
         Header(title = s.playerMoreOptions, subtitle = host.title().ifBlank { null })
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().padding(horizontal = PAD).then(pageKeys)) {
-            ChoiceList {
+            ChoiceList(groups = cards) {
                 lines.forEachIndexed { index, line ->
                     val requester = requesters.getOrPut(line.kind) { FocusRequester() }
                     // A headed group starts with its heading: spoken as one, never a stop for the remote.
-                    if (groups.isNotEmpty() && (index == 0 || groups[index] != groups[index - 1])) {
-                        groupTitle(groups[index], s)?.let { ChoiceSection(it) }
-                    }
+                    if (places[index].first) headings[index]?.let { ChoiceSection(it) }
                     // Player volume steps on its own line with Left and Right, held to repeat,
                     // so the remote need not open its page for a few per cent.
                     val keys = if (line.kind == Kind.PlayerVolume && !touch) {
@@ -598,14 +605,8 @@ class PlayerMorePanel(
                         detail = line.detail,
                         icon = line.icon,
                         modifier = keys.onFocusChanged { if (it.hasFocus) focusedLine = index }.focusRequester(requester),
+                        place = places[index],
                     ) { choose(line.kind) }
-                    // Lock the screen heads the list in a group of its own.
-                    if (index == 0 && line.kind == Kind.LockScreen && lines.size > 1) {
-                        HorizontalDivider(
-                            color = Tone.outline,
-                            modifier = Modifier.padding(vertical = if (touch) 4.dp else 6.dp),
-                        )
-                    }
                 }
             }
         }
