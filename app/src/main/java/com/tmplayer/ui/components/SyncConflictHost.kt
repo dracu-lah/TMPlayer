@@ -83,13 +83,14 @@ fun TvSyncConflictPanel(conflict: SyncConflict, onChoose: (SyncChoice) -> Unit, 
 /** An answer on the television: the app's own button, so focus and OK are the same as everywhere. */
 @Composable
 internal fun TvSyncOption(option: SyncOption) {
+    val detail = option.detail
     val content: @Composable RowScope.() -> Unit = {
         Icon(option.icon, contentDescription = null, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 6.dp)) {
             Text(option.title, style = MaterialTheme.typography.titleMedium)
-            if (option.detail != null) Text(option.detail, style = MaterialTheme.typography.bodySmall)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall)
         }
-        if (option.detail != null) Icon(TmIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(24.dp))
+        if (detail != null) Icon(TmIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(24.dp))
     }
     if (option.primary) {
         TmButton(onClick = option.onClick, modifier = option.modifier, content = content)
