@@ -13,7 +13,7 @@
   background: var(--dialog); color: var(--fg);
 }
 /* Over the button where it stands at the foot of a sheet. */
-.confirm-buttons .tags-tip { top: auto; bottom: 100%; margin: 0 0 4px; }
+.tags-up .tags-tip, .confirm-buttons .tags-tip { top: auto; bottom: 100%; margin: 0 0 4px; }
 /* The tooltip stays while the pointer crosses the gap to it. */
 .tags-tip::before { content: ''; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; z-index: -1; }
 @media (hover: hover) { .tags-info:not(.tags-hushed):hover .tags-tip { visibility: visible; } }

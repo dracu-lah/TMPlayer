@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -214,16 +215,21 @@ private fun FullScreenChoiceSheet(
     ) {
         // The divider runs the full width; the words and the lines keep clear of a cutout.
         val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-        Row(
+        // The buttons drop to a line of their own where the title's longest word has no room beside
+        // them (a small phone at the largest font), rather than the word breaking in two.
+        FlowRow(
             sides.fillMaxWidth().heightIn(min = 64.dp).padding(start = PANEL_PAD_TOUCH, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Column(Modifier.weight(1f).align(Alignment.CenterVertically).padding(vertical = 8.dp)) {
                 Text(title, style = MaterialTheme.typography.headlineSmall, color = Tone.text)
                 if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             }
-            beforeClose?.invoke()
-            CloseButton(onClose, label = closeLabel)
+            Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
+                beforeClose?.invoke()
+                CloseButton(onClose, label = closeLabel)
+            }
         }
         HorizontalDivider(color = Tone.outline)
         CompositionLocalProvider(LocalChoiceWide provides wide, LocalChoiceFullScreen provides true) {

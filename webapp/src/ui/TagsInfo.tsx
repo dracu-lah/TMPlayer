@@ -15,6 +15,13 @@ export function TagsInfo(props: { facts: readonly (readonly string[])[] }) {
     let dialog!: HTMLDialogElement
     const notes = () => tagNotes(props.facts)
     const [hushed, setHushed] = createSignal(false)
+    // Under the button, or over it where the window ends first and there is room above.
+    const [up, setUp] = createSignal(false)
+    const place = (info: HTMLElement) => {
+        const tip = info.querySelector<HTMLElement>('.tags-tip')!.offsetHeight + 4
+        const button = info.getBoundingClientRect()
+        setUp(button.bottom + tip > window.innerHeight && button.top >= tip)
+    }
     const lines = () => (
         <ul class="tags-lines">
             <For each={notes()}>{(note) => <li>{line(note)}</li>}</For>
@@ -22,7 +29,7 @@ export function TagsInfo(props: { facts: readonly (readonly string[])[] }) {
     )
     return (
         <Show when={notes().length}>
-            <span class="tags-info" classList={{ 'tags-hushed': hushed() }} onPointerEnter={() => setHushed(false)} onFocusOut={() => setHushed(false)}>
+            <span class="tags-info" classList={{ 'tags-hushed': hushed(), 'tags-up': up() }} onPointerEnter={(e) => { setHushed(false); place(e.currentTarget) }} onFocusIn={(e) => place(e.currentTarget)} onFocusOut={() => setHushed(false)}>
                 <button
                     type="button"
                     class="tags-button"
