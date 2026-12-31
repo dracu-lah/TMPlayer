@@ -126,4 +126,21 @@ class VideoSortTest {
         assertTrue(VideoSorting.compareNames("éclair", "Eclipse", collator) < 0)
         assertEquals(0, VideoSorting.compareNames("The Run", "run", collator))
     }
+
+    @Test
+    fun `release date is newest first, a year alone after that year's days, unknown last as added`() {
+        val dates = mapOf(
+            "The Harbour Part 10 (2015).mkv" to ReleaseDate(2015),
+            "Harbour.Notes.S01E01.mkv" to ReleaseDate(2015, 16_500),
+            "Harbour.Notes.S01E02.mkv" to ReleaseDate(2026, 20_500),
+            "Harbour Part 2 (2015).mkv" to ReleaseDate(2015, 16_400),
+        )
+        val order = VideoSorting.sort(entries, VideoSort.Released, locale = Locale.ENGLISH, released = { dates[it.fileName] })
+            .map { if (it is ShelfEntry.File) it.item.fileName else "show" }
+        assertEquals(
+            listOf("show", "Harbour Part 2 (2015).mkv", "The Harbour Part 10 (2015).mkv", "Coast Run (2014).mkv", "anchor point.mp4"),
+            order,
+        )
+        assertFalse(VideoSort.Released in VideoSort.inChats)
+    }
 }

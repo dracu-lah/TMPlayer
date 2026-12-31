@@ -24,6 +24,7 @@ fun videoSortLabel(sort: VideoSort, s: Messages): String = when (sort) {
     VideoSort.Longest -> s.gridSortLongest
     VideoSort.LastPlayed -> s.gridSortLastPlayed
     VideoSort.Unwatched -> s.gridSortUnwatched
+    VideoSort.Released -> s.gridSortReleased
 }
 
 /**
@@ -39,6 +40,7 @@ fun videoSortIcon(sort: VideoSort): ImageVector = when (sort) {
     VideoSort.Longest -> TmIcons.Frames
     VideoSort.LastPlayed -> TmIcons.History
     VideoSort.Unwatched -> TmIcons.PlayCircle
+    VideoSort.Released -> TmIcons.Flash
 }
 
 /** What [filter] is called in the Show group, and in the "Showing ..." line over the grid. */
@@ -193,7 +195,7 @@ fun videoMenuGroups(state: VideoMenuState, s: Messages): List<ChoiceGroup> = bui
     state.onReadAll?.let { read -> add(ChoiceGroup(s.libraryHeading, listOf(GroupedChoice(s.libraryReadAll, TmIcons.Download, false, read)))) }
     val facets = state.facets
     val pick: (VideoFacets) -> Unit = state.onFacets
-    add(ChoiceGroup(s.gridSortLabel, VideoSort.entries.map { sort -> GroupedChoice(videoSortLabel(sort, s), videoSortIcon(sort), sort == state.sort) { state.onSort(sort) } }))
+    add(ChoiceGroup(s.gridSortLabel, VideoSort.inChats.map { sort -> GroupedChoice(videoSortLabel(sort, s), videoSortIcon(sort), sort == state.sort) { state.onSort(sort) } }))
     state.onLayout?.let { pickLayout ->
         add(ChoiceGroup(s.gridLayoutLabel, com.tmplayer.data.VideoLayout.entries.map { layout ->
             GroupedChoice(videoLayoutLabel(layout, s), if (layout == com.tmplayer.data.VideoLayout.Posters) TmIcons.Grid else TmIcons.List, layout == state.layout) { pickLayout(layout) }

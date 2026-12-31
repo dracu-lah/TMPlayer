@@ -1190,7 +1190,7 @@ fun facetsWith(line: String?, field: String, value: String?): String {
 fun videoFilters(): Array<String> = VideoFilter.entries.map { it.name }.toTypedArray()
 
 /** The orders in the order the menu lists them ([VideoSort]). */
-fun videoSorts(): Array<String> = VideoSort.entries.map { it.name }.toTypedArray()
+fun videoSorts(): Array<String> = VideoSort.inChats.map { it.name }.toTypedArray()
 
 /**
  * Which of [videos] "Play random" plays (U16, [RandomPick]): unwatched while any is left ([watched]

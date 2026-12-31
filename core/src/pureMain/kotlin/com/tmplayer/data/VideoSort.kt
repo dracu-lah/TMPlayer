@@ -28,10 +28,15 @@ enum class VideoSort {
     /** The one watched most recently first; a show by its latest episode, never played last. */
     LastPlayed,
     Unwatched,
+    /** By release date ([Releases]), the newest first. Offered on Recently added's See all only, never in a chat. */
+    Released,
     ;
 
     companion object {
         val DEFAULT = Newest
+
+        /** The orders a chat's Sort menu lists. */
+        val inChats: List<VideoSort> = entries.filter { it != Released }
 
         /** A stored name back to a sort; anything unknown is [DEFAULT]. */
         fun decode(name: String?): VideoSort = entries.firstOrNull { it.name == name } ?: DEFAULT
@@ -67,6 +72,8 @@ object VideoSorting {
      * @param locale the app's language, for the order of names.
      * @param lastPlayed when one file was last watched, in any unit that grows with time, or null
      *   for never ([NewEpisodes.touchTimes]); for [VideoSort.LastPlayed].
+     * @param released when one file came out ([LibraryIndex.releaseDates]), or null when unknown;
+     *   for [VideoSort.Released]. A show stands by its newest episode held.
      */
     fun sort(
         entries: List<ShelfEntry>,
@@ -74,6 +81,7 @@ object VideoSorting {
         progress: (MediaItem) -> Progress = { Progress.Untouched },
         locale: TmLocale = L.messages.locale,
         lastPlayed: (MediaItem) -> Long? = { null },
+        released: (MediaItem) -> ReleaseDate? = { null },
     ): List<ShelfEntry> {
         if (sort == VideoSort.Newest || entries.size < 2) return entries
         val indexed = entries.withIndex().toList()
@@ -104,6 +112,14 @@ object VideoSorting {
                 compareBy<IndexedValue<ShelfEntry>> { played[it.index] == null }.thenByDescending { played[it.index] ?: 0L }
             }
             VideoSort.Unwatched -> compareBy { progressOf(it.value, progress) }
+            VideoSort.Released -> {
+                val dates = indexed.map { entry -> items(entry.value).mapNotNull(released).maxOrNull() }
+                compareBy<IndexedValue<ShelfEntry>> { dates[it.index] == null }.thenComparator { a, b ->
+                    val x = dates[a.index]
+                    val y = dates[b.index]
+                    if (x == null || y == null) 0 else y.compareTo(x)
+                }
+            }
         }
         // sortedWith is stable, and the index as the last word makes it so whatever the order says.
         return indexed.sortedWith(order.thenBy { it.index }).map { it.value }
@@ -133,6 +149,7 @@ object VideoSorting {
         VideoSort.Longest -> lengthOf(entry)
         VideoSort.LastPlayed -> null
         VideoSort.Unwatched -> null
+        VideoSort.Released -> null
     }
 
     /** The title an entry is listed under: the show's, or the file's own without its year. */
