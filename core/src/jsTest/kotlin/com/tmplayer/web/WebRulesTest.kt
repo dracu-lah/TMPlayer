@@ -322,7 +322,10 @@ class WebRulesTest {
         assertTrue(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay part1.rar", 2_000 * mb))
         assertTrue(looksLikeVideoArchive("holiday_trip_part1.rar", 2_000 * mb))
         assertFalse(looksLikeVideoArchive("holiday_photos_part1.rar", 2_000 * mb))
-        assertFalse(looksLikeVideoArchive("holiday_trip_part1.rar", 20 * mb))
+        // A small part is listed for its set's total to judge, and alone it is never a card.
+        assertTrue(looksLikeVideoArchive("holiday_trip_part1.rar", 20 * mb))
+        val lone = screen(arrayOf(raw(9, "holiday_trip_part1.rar", size = 20 * mb))).videos
+        assertEquals(0, shelf(lone, "Newest", 50 * mb, 8 * 1024 * mb, emptyArray(), emptyArray()).tiles.size)
         val pieces = (1..3).map { raw(it, "Quiet.Valley.2019.1080p.mkv.00$it", size = 3_900 * mb, mime = "application/octet-stream") }
         val videos = screen(pieces.toTypedArray()).videos
         val tile = shelf(videos, "Newest", 50 * mb, 8 * 1024 * mb, emptyArray(), emptyArray()).tiles.single()
