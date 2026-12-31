@@ -231,6 +231,12 @@ as a workflow artifact named `mapping-<v>` on the release run, for 90 days. Down
 the run's page (or `gh run download <run id> -n mapping-<v>`) and keep it with your own
 records if a crash from that build may need decoding later.
 
+Two other readers choose among the three APKs. Installed copies older than the per-ABI updater take
+the name with `universal` in it, so that file keeps its name. Obtainium (read in its source,
+2026-12-31) filters by the device's ABI by default and keeps the universal file beside the match; an
+existing install stays on the universal file. An app entry with that filter off preselects the first
+name in the list, `arm64-v8a`, which a 32-bit device refuses (INSTALL.md says so).
+
 These names are what the website matches on: `site/src/scripts/app.js` reads the release list from the GitHub
 API and finds each file by the end of its name (`universal.apk`, `windows-x64.msi`, `.AppImage`,
 `macos-arm64.dmg` and so on), because the version in the middle rules out GitHub's fixed `latest/download/<name>`

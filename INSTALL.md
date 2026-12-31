@@ -85,7 +85,9 @@ to; a truncated transfer otherwise looks like a broken app.
    another phone, scan the QR code from that phone instead.
 
 Or add it to [Obtainium](https://github.com/ImranR98/Obtainium), which installs it from GitHub and
-keeps it up to date.
+keeps it up to date. A release lists three APKs. Leave Obtainium's option to filter APKs by
+architecture on. With it off, Obtainium may preselect the `arm64-v8a` file, which a 32-bit TV stick
+refuses to install: pick the `universal` one then, or turn the option on.
 
 ## Using the remote
 
