@@ -1,0 +1,8 @@
+- Android TV: Home rows reach the bottom of the screen again
+- Smaller app and smaller updates
+- TMPlayer tells you when your device blocks an update
+- Clearer settings: filled choices, related settings together
+- Reduce blur is its own setting
+- Menus and downloaded episodes grouped into cards
+- Titles and posters from Spain, if you choose them
+- Many smaller fixes
