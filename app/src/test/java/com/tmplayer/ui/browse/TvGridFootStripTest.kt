@@ -118,7 +118,10 @@ class TvGridFootStripTest {
         }
     }
 
+    private var gridShown = false
+
     private fun grid(font: Float, arabic: Boolean) {
+        gridShown = true
         val oldest = videos.minOf { it.messageId }
         PageQueries.cache.put(
             QueryKey.ChatMedia(chatId),
@@ -192,6 +195,12 @@ class TvGridFootStripTest {
         val room = with(rule.density) { 27.dp.toPx() }
         val top = strip()?.boundsInRoot?.top ?: (screen.bottom - room)
         val clear = with(rule.density) { 4.dp.toPx() }
+        // A grid card, its grown ring included, starts under the filter row.
+        all().firstOrNull { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }
+            ?.takeIf { gridShown }?.let { grid ->
+                val head = focused().positionInRoot.y - clear
+                if (head < grid.boundsInRoot.top) faults += "$step: focus top ${focused().positionInRoot.y} above the grid's ${grid.boundsInRoot.top}"
+            }
         // With no pill, nothing lies over the card: the safe area is the only line.
         if (box.bottom > top - (if (strip() == null) 0f else clear)) faults += "$step: focus $box under the pill at $top"
     }
@@ -260,6 +269,8 @@ class TvGridFootStripTest {
     @Test @Config(qualifiers = GRID_540) fun `grid 540 large text`() = gridWalk("540-13", 1.3f)
 
     @Test @Config(qualifiers = GRID_540) fun `grid 540 Arabic`() = gridWalk("540-10-ar", 1f, arabic = true)
+
+    @Test @Config(qualifiers = GRID_540) fun `grid 540 Arabic large text`() = gridWalk("540-13-ar", 1.3f, arabic = true)
 
     @Test fun `history 1080`() = historyWalk("1080-10", 1f)
 

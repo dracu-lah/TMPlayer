@@ -1045,7 +1045,17 @@ fun MediaGridScreen(
             OnlineMetaInvite(onAnswered = { if (!touch) { val _ = runCatching { firstItem.requestFocus() } } })
             // A television's listing runs to the screen's foot; only its end, and the focused card,
             // keep clear of the foot strip.
-            val footRoom = if (touch) 0.dp else tvFootRoom() + connectionOffset
+            // Where the tallest card does not fit above a two-line strip (large text on a small
+            // screen), the name takes one line: the card already says it.
+            val twoLinesPx = with(LocalDensity.current) { if (touch) 0f else (tvFootRoom() + connectionOffset).toPx() }
+            val nameLines by remember(twoLinesPx) {
+                derivedStateOf {
+                    val page = gridState.layoutInfo
+                    val tallest = page.visibleItemsInfo.maxOfOrNull { it.size.height } ?: 0
+                    if (page.beforeContentPadding + tallest > page.viewportSize.height - twoLinesPx) 1 else 2
+                }
+            }
+            val footRoom = if (touch) 0.dp else tvFootRoom(nameLines) + connectionOffset
             val footPx = with(LocalDensity.current) { footRoom.toPx() }
             fun focusOf(entry: ShelfEntry): Modifier {
                 val lands = if (entry.key == looking.landKey) Modifier.focusRequester(landing) else Modifier
@@ -1489,6 +1499,7 @@ fun MediaGridScreen(
                         hint = { tileStrip.hint },
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = connectionOffset),
                         ground = Tone.background,
+                        lines = nameLines,
                     )
                 }
             }
@@ -2970,12 +2981,12 @@ private fun Pill(
  * cards stay in sight around the pill. The words' contrast is the pill's own.
  */
 @Composable
-internal fun TvFootStrip(name: () -> String?, hint: () -> String?, modifier: Modifier = Modifier, ground: Color? = null) {
+internal fun TvFootStrip(name: () -> String?, hint: () -> String?, modifier: Modifier = Modifier, ground: Color? = null, lines: Int = 2) {
     val named = name()
     val hinted = hint()
     if (named == null && hinted == null) return
     if (ground == null) {
-        TvFootPill(named, hinted, modifier)
+        TvFootPill(named, hinted, modifier, lines)
         return
     }
     Box(
@@ -2989,7 +3000,7 @@ internal fun TvFootStrip(name: () -> String?, hint: () -> String?, modifier: Mod
             .padding(start = Tv.SafeH, top = FOOT_FADE, end = Tv.SafeH, bottom = Tv.SafeV),
         contentAlignment = Alignment.BottomEnd,
     ) {
-        TvFootPill(named, hinted, Modifier)
+        TvFootPill(named, hinted, Modifier, lines)
     }
 }
 
@@ -3025,11 +3036,11 @@ internal fun ClearOfFootStrip(room: Dp, viewport: () -> Int, content: @Composabl
 
 /** The pill itself, black on every theme, so its words are white on every theme. */
 @Composable
-private fun TvFootPill(named: String?, hinted: String?, modifier: Modifier) {
+private fun TvFootPill(named: String?, hinted: String?, modifier: Modifier, lines: Int) {
     val style = tvCardName(MaterialTheme.typography.bodyMedium).copy(textDirection = TextDirection.Content)
     Row(
         modifier
-            .heightIn(max = tvFootHeight())
+            .heightIn(max = tvFootHeight(lines))
             .testTag(TV_FOOT_STRIP)
             .clip(RoundedCornerShape(Corner.Small))
             .background(Color.Black.copy(alpha = 0.82f))
@@ -3038,29 +3049,36 @@ private fun TvFootPill(named: String?, hinted: String?, modifier: Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (named != null) {
-            Text(named, style = style, color = Tone.onArt, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(named, style = style, color = Tone.onArt, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         }
         if (hinted != null) {
-            Text(hinted, style = style, color = Tone.onArtMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = FOOT_HINT_WIDTH))
+            // At one line the hint takes what it needs and the name, which the card says too, gives way.
+            val width = if (lines == 1) Modifier else Modifier.widthIn(max = FOOT_HINT_WIDTH)
+            Text(hinted, style = style, color = Tone.onArtMuted, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = width)
         }
     }
 }
 
-/** The room a television page keeps under its listing for [TvFootStrip] at its two lines, safe area included. */
+/**
+ * The room a television page keeps under its listing for [TvFootStrip] at [lines] (one or two), safe
+ * area included. At one line room is already short, so the gap over the strip is given up.
+ */
 @Composable
-internal fun tvFootRoom(): Dp = tvFootHeight() + Tv.FocusClearance + Tv.SafeV
+internal fun tvFootRoom(lines: Int = 2): Dp =
+    tvFootHeight(lines) + (if (lines == 1) 0.dp else Tv.FocusClearance) + Tv.SafeV
 
 /**
- * [TvFootStrip] at two lines, as this device's fonts draw them: Arabic, Malayalam or Burmese fall
+ * [TvFootStrip] at [lines], as this device's fonts draw them: Arabic, Malayalam or Burmese fall
  * back to faces taller than the style's line. A script taller still is cut at this height.
  */
 @Composable
-private fun tvFootHeight(): Dp {
+private fun tvFootHeight(lines: Int): Dp {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val style = tvCardName(MaterialTheme.typography.bodyMedium)
-    return remember(measurer, density, style) {
-        with(density) { measurer.measure(FOOT_SAMPLE, style).size.height.toDp() } + FOOT_PAD * 2
+    return remember(measurer, density, style, lines) {
+        val sample = if (lines == 1) FOOT_SAMPLE.substringBefore('\n') else FOOT_SAMPLE
+        with(density) { measurer.measure(sample, style).size.height.toDp() } + FOOT_PAD * 2
     }
 }
 
