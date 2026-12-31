@@ -386,6 +386,7 @@ class App : Application() {
         // Home's thumbnails by Telegram's stable id, drawn sharp on a cold start's first frame: in
         // the cache folder, so the system's cache clear takes them too (HomeThumbs, SP1).
         com.tmplayer.data.HomeThumbs.dir = cacheDir
+        com.tmplayer.data.PieceHeadsDisk.attach(java.io.File(filesDir, "piece_heads"))
         com.tmplayer.data.HomeThumbs.capBytes = if (com.tmplayer.ui.theme.Motion.television) com.tmplayer.data.HomeThumbs.CAP_BYTES_TV else com.tmplayer.data.HomeThumbs.CAP_BYTES
         // The seek bar's own storyboard frames, kept while videos play (TP1): the cache folder too.
         com.tmplayer.data.PreviewStore.dir = cacheDir

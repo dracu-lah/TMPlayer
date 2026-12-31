@@ -341,6 +341,16 @@ if (flags.has('zipped')) {
     ])
 }
 
+// `wholeparts`: a chat of its own (/chat/-1014, in no list): two whole videos named as split parts, and a video cut
+// into three raw pieces under the same kind of name.
+const wholeParts = peer(-1014, 'Parts Room', 'chat')
+if (flags.has('wholeparts')) {
+    messages.set(wholeParts.id, [
+        ...[1, 2].map((i) => msg(wholeParts, `Paper.Boat.2026.part00${i}.mkv`, { file: 'h264-aac.mkv' })),
+        ...[1, 2, 3].map((i) => msg(wholeParts, `Raw.Clip.2026.part00${i}.mkv`, { file: `raw.mkv.00${i}` })),
+    ])
+}
+
 // `oldformats`: a chat of its own (/chat/-1008, in no list) of the formats libav.js plays beyond AVI (player/libav.ts).
 const oldFormats = peer(-1008, 'Old Formats', 'chat')
 if (flags.has('oldformats')) {
@@ -807,7 +817,13 @@ export class TelegramClient {
             yield { peer: list[i], isPinned: p?.archived !== 'only' && i < 2, raw }
         }
     }
-    async downloadAsBuffer(t: { url: string; bytes?: Uint8Array; uniqueFileId?: string }) {
+    async downloadAsBuffer(t: { url: string; bytes?: Uint8Array; uniqueFileId?: string; location?: { file?: string | null } }, p?: { limit?: number }) {
+        // A message's own file, not a thumbnail: its first bytes, as a read of a piece's head asks for.
+        if (t.location?.file) {
+            calls.push(`head ${t.location.file}`)
+            const res = await fetch(`/__e2e/media/${t.location.file}`, { headers: { Range: `bytes=0-${(p?.limit ?? 4096) - 1}` } })
+            return new Uint8Array(await res.arrayBuffer())
+        }
         // A thumbnail fetch (e2e/home-defer.spec.ts counts them); `slowthumbs` answers after 150 ms, so a queue forms.
         thumbFetches.push(t.uniqueFileId ?? t.url)
         if (flags.has('slowthumbs')) await delay(150)

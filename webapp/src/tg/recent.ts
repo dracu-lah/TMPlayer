@@ -1,7 +1,7 @@
 // Recently added's See all: Telegram's search across chats, read on a page at a time into one kept state.
 // Worker only.
 import type { Message, TelegramClient } from '@mtcute/web'
-import { addedSetOf, DOC_FILTER, PAGE, tilesOf, VIDEO_FILTER } from './library'
+import { addedSetOf, DOC_FILTER, PAGE, readPieceHeads, tilesOf, VIDEO_FILTER } from './library'
 import { rules, type Video } from '../rules'
 import { chatProtects, itemOf, rawOf, videoId } from './media'
 import type { ListView, RecentPage, VideoItem } from './types'
@@ -121,6 +121,7 @@ async function loadRecent(tg: TelegramClient, s: RecentState, signal: AbortSigna
             s.items.set(v.id, item)
             added++
         }
+        await readPieceHeads(tg, r, [...s.videos.values()])
     }
 }
 
