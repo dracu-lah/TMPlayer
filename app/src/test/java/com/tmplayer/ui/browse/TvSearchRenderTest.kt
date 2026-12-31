@@ -316,10 +316,10 @@ class TvSearchTelevisionRtlRenderTest : TvSearchWalk() {
     fun televisionRtl() = run("tv-search-rtl.png")
 }
 
-/** The TV Search walk at 720p, and the rule for how far a poster scrolls in. */
+/** The TV Search walk at 720p, in a class of its own like the walks above: after the note's screens it met the same stall. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class TvSearchRenderTest : TvSearchWalk() {
+class TvSearchTelevision720RenderTest : TvSearchWalk() {
 
     /** A state write left on the looper must not silence Compose for the next test (HX92). */
     @get:Rule
@@ -328,6 +328,16 @@ class TvSearchRenderTest : TvSearchWalk() {
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-tvdpi")
     fun television720() = run("tv-search-720.png")
+}
+
+/** The every-chat note's screens, and the rule for how far a poster scrolls in. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TvSearchRenderTest : TvSearchWalk() {
+
+    /** A state write left on the looper must not silence Compose for the next test (HX92). */
+    @get:Rule
+    val drain = DrainMainLooperRule()
 
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
