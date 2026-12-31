@@ -97,8 +97,17 @@ data class HomeLayout(
     val needsRecent: Boolean get() = carousel || recentlyAdded || isOn(HomeOrder.RELEASES)
 
     /** Every row off: Home says so and offers its settings, rather than standing blank. */
-    val allOff: Boolean get() = !carousel && !continueWatching && !recentlyAdded && !starredRows && folders.isEmpty() && added.isEmpty() &&
-        !isOn(HomeOrder.RELEASES)
+    val allOff: Boolean get() = othersOff && !isOn(HomeOrder.RELEASES)
+
+    /**
+     * [allOff] for a Home that drew no row. New releases alone switched on draws none while its
+     * videos are too few, so that says the same, but only once they have been read
+     * ([releasesRead]): the card must not flash over an index still being read.
+     */
+    fun allOff(releasesRead: Boolean): Boolean = othersOff && (releasesRead || !isOn(HomeOrder.RELEASES))
+
+    private val othersOff: Boolean
+        get() = !carousel && !continueWatching && !recentlyAdded && !starredRows && folders.isEmpty() && added.isEmpty()
 
     companion object {
         private val CHAT_KEY = HomeOrder.chatKey(0).dropLast(1)

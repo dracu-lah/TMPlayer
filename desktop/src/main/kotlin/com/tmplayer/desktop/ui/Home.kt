@@ -198,7 +198,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     // Until the setting is read, the layout Home had last: for drawing only.
     val savedLayout by model.savedLayout.collectAsState()
     val drawn = layout ?: savedLayout ?: HomeLayout()
-    val allOff = layout?.allOff == true
+    val allOff = layout?.allOff(releasesRead = model.loadState(rows).ready) == true
     val waitForChats = (rows.isEmpty() && !allOff) || (starredUnknown && listBriefly && layout?.starredRows != false)
     if (waitForChats && (chatState is UiState.Loading || chatState is UiState.Error)) {
         // Retry goes on with the load that is running rather than asking again from the top.
@@ -482,7 +482,7 @@ internal fun HomeRowsView(
                     HomeBrand(Modifier.align(Alignment.TopStart).padding(start = side, top = BRAND_TOP))
                 }
                 // Every row off in Settings: say so, with the way back to them.
-                if (layout.allOff) {
+                if (layout.allOff(releasesRead = rowsReady)) {
                     Box(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
                         contentAlignment = Alignment.Center,
