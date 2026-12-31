@@ -42,6 +42,7 @@ class DownloadServiceMoveTest {
         val _ = gate.complete(Unit)
         DownloadService.beforeMove = {}
         DownloadService.beforeRecord = {}
+        DownloadService.afterFailed = {}
         DownloadService.eraseWaitMs = 5_000L
         services.forEach { it.destroy() }
         AndroidStorage.profileDownloadsDir(context, null).listFiles()?.forEach { it.delete() }
@@ -254,6 +255,24 @@ class DownloadServiceMoveTest {
         assertEquals(null, recorded(FIRST))
         full = false
         service.ask(FIRST)
+        await("recorded") { stage(FIRST) == null && recorded(FIRST) != null }
+        assertEquals(1, moved().size)
+    }
+
+    @Test fun `Try again pressed while the failed move winds up still moves the video`() {
+        DownloadService.beforeMove = {}
+        val _ = cached(FIRST)
+        var full = true
+        DownloadService.beforeRecord = { if (full) throw java.io.IOException("write failed") }
+        DownloadService.afterFailed = { gate.await() }
+        val service = controller().get()
+        service.ask(FIRST)
+        await("failed") { stage(FIRST) == OfflineDownloads.Stage.Failed }
+        full = false
+        service.ask(FIRST)
+        await("the second try reaches its move") { stage(FIRST) == OfflineDownloads.Stage.Moving }
+        settle()
+        val _ = gate.complete(Unit)
         await("recorded") { stage(FIRST) == null && recorded(FIRST) != null }
         assertEquals(1, moved().size)
     }

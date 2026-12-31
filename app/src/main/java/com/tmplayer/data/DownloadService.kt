@@ -98,7 +98,10 @@ class DownloadService : Service() {
     /** The video this service is moving right now, which only Cancel stops. Guarded by [lock]. */
     private var moving: DownloadRequest? = null
 
-    private class Move(val request: DownloadRequest, val job: Job)
+    private class Move(val request: DownloadRequest, val job: Job) {
+        /** Its row reads Failed and only the winding up is left: Try again starts a move of its own. Guarded by [lock]. */
+        var failed = false
+    }
 
     /**
      * The profile each request was asked under (HX88, review LOW 2), taken when it is queued, not
@@ -1274,7 +1277,7 @@ class DownloadService : Service() {
         }
         synchronized(lock) {
             val key = MoveKey.of((owner?.stamp ?: stampOf(id)).folder, request)
-            if (moves.containsKey(key)) return
+            if (moves[key]?.failed == false) return
             val job = scope.launch(work, start = CoroutineStart.LAZY) {
                 val self = coroutineContext[Job]
                 try {
@@ -1466,6 +1469,8 @@ class DownloadService : Service() {
                 }
                 is DownloadFinisher.Outcome.Failed -> {
                     Log.w(TAG, "Could not move ${request.title} into Downloads: ${outcome.reason}")
+                    // Before the row says so: a Try again pressed at once must not be taken for this move.
+                    synchronized(lock) { moves.values.forEach { if (it.request === request) it.failed = true } }
                     ownRows {
                         OfflineDownloads.rowOf(request)?.let { row ->
                             OfflineDownloads.note(
@@ -1473,6 +1478,7 @@ class DownloadService : Service() {
                             )
                         }
                     }
+                    afterFailed(id)
                     settled(request, ok = false, reason = outcome.reason)
                 }
             }
@@ -2395,6 +2401,9 @@ class DownloadService : Service() {
 
         /** For tests: runs once the file is in Downloads, before its record is written. */
         internal var beforeRecord: suspend (fileId: Int) -> Unit = {}
+
+        /** For tests: runs when a failed move's row reads Failed, before the move winds up. */
+        internal var afterFailed: suspend (fileId: Int) -> Unit = {}
 
         /** For tests: holds back the first reading of the line and the Wi-Fi only setting. */
         @Volatile internal var beforeLineRead: suspend () -> Unit = {}
