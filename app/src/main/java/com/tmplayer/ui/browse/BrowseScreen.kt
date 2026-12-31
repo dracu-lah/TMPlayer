@@ -3063,19 +3063,19 @@ internal fun TouchFilterChip(
     val scheme = androidx.compose.material3.MaterialTheme.colorScheme
     val sliding = LocalChipSlider.current != null
     val ink by androidx.compose.animation.animateColorAsState(
-        if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+        if (selected) Tone.onSelected else scheme.onSurfaceVariant,
         Motion.standard(Motion.Fast),
         label = "chipInk",
     )
     val glyph by androidx.compose.animation.animateColorAsState(
-        if (selected) scheme.onSecondaryContainer else scheme.primary,
+        if (selected) Tone.onSelected else scheme.primary,
         Motion.standard(Motion.Fast),
         label = "chipIcon",
     )
     val toggleTick = com.tmplayer.ui.components.rememberToggleTick()
     com.tmplayer.ui.components.TmFilterChip(
         selected = selected,
-        selectedFill = if (sliding) Color.Transparent else scheme.secondaryContainer,
+        selectedFill = if (sliding) Color.Transparent else Tone.selectedFill,
         // A chip taken is felt; pressing the one already chosen is not news.
         onClick = { if (!selected) toggleTick(true); onClick() },
         label = {
