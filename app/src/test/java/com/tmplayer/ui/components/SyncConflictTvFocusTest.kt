@@ -29,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The sync question's answers on a television (HX96), by remote alone: the remote starts on
- * "Merge, newest wins", Down walks to "Use this device" and "Use Mi TV", Up walks back, OK answers.
+ * "Merge", Down walks to "Use this device" and "Use Mi TV", Up walks back, OK answers.
  * The answers are drawn inline here: Robolectric gives no focus order inside a dialog window, and
  * the panel's Back is the window's own dismiss (FloatingWindow), which puts the question off.
  */
@@ -78,7 +78,7 @@ class SyncConflictTvFocusTest {
         rule.setContent {
             TmMaterialTheme(dark = true) {
                 Column(Modifier.fillMaxSize()) {
-                    SyncConflictChoices(asked, onChoose = { chosen += it }, takeFocus = true)
+                    SyncConflictChoices(asked, onChoose = { chosen += it }, takeFocus = true) { TvSyncOption(it) }
                 }
             }
         }
@@ -107,7 +107,7 @@ class SyncConflictTvFocusTest {
         rule.setContent {
             TmMaterialTheme(dark = true) {
                 Column(Modifier.fillMaxSize()) {
-                    SyncConflictChoices(asked, onChoose = { chosen += it }, takeFocus = true)
+                    SyncConflictChoices(asked, onChoose = { chosen += it }, takeFocus = true) { TvSyncOption(it) }
                 }
             }
         }
@@ -121,9 +121,17 @@ class SyncConflictTvFocusTest {
         rule.onNode(hasTestTag(SyncConflictTags.BACK)).assertIsFocused()
         press(Key.DirectionCenter)
         rule.onNode(hasTestTag(SyncConflictTags.THERE)).assertIsFocused()
+        // The clock is held from here, so the second step's first moment can be pressed in.
+        rule.mainClock.autoAdvance = false
         press(Key.DirectionCenter)
+        rule.mainClock.advanceTimeBy(50)
         press(Key.DirectionDown)
+        rule.mainClock.advanceTimeBy(50)
         rule.onNode(hasTestTag(SyncConflictTags.CONFIRM)).assertIsFocused()
+        // Straight after the step appears OK does nothing there: a repeated press removes nothing.
+        press(Key.DirectionCenter)
+        assertEquals(emptyList<SyncChoice>(), chosen)
+        rule.mainClock.advanceTimeBy(400)
         press(Key.DirectionCenter)
         assertEquals(listOf(SyncChoice.TakeThere), chosen)
     }

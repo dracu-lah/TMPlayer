@@ -1,10 +1,19 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.SyncChoice
@@ -25,7 +35,12 @@ import com.tmplayer.data.SyncSide
 import com.tmplayer.i18n.Messages
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.theme.Corner
+import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
+import com.tmplayer.ui.theme.focusRing
+import kotlinx.coroutines.delay
 
 /**
  * The words of the question asked when this device and the sync file disagree (HX96), the same on
@@ -38,19 +53,19 @@ object SyncConflictWords {
     /** The other device by the name the file carries, or "your other device" for a file from a build that wrote none. */
     fun otherDevice(s: Messages, conflict: SyncConflict): String = conflict.device.trim().ifEmpty { s.syncplaceConflictOtherDevice }
 
-    fun message(s: Messages, conflict: SyncConflict): String =
-        if (conflict.firstSync) s.syncplaceConflictMessageFirst else s.syncplaceConflictMessage
-
     fun there(s: Messages, conflict: SyncConflict): String = s.syncplaceConflictThere(otherDevice(s, conflict))
 
     fun thereDetail(s: Messages, conflict: SyncConflict): String {
-        val counts = counts(s, conflict.there)
-        // A file with no time (an older build's, or garbage) says only what it holds.
-        if (conflict.at <= 0L) return "$counts."
+        val counts = shortCounts(s, conflict.there)
+        // A file with no time (an older build's, or garbage) says what it holds, and the same warning.
+        if (conflict.at <= 0L) return s.syncplaceConflictHereDetail(counts)
         return s.syncplaceConflictThereDetail(s.formatter.dateTime(conflict.at), counts)
     }
 
-    fun hereDetail(s: Messages, conflict: SyncConflict): String = s.syncplaceConflictHereDetail(counts(s, conflict.here))
+    fun hereDetail(s: Messages, conflict: SyncConflict): String = s.syncplaceConflictHereDetail(shortCounts(s, conflict.here))
+
+    /** [counts] in the few words an answer's own line has room for. */
+    fun shortCounts(s: Messages, side: SyncSide): String = s.syncplaceConflictShortCounts(side.resume, side.watchLater, side.favourites)
 
     /**
      * What [choice] takes away from every device (HX96 review): the entries only the losing side
@@ -72,6 +87,9 @@ object SyncConflictWords {
     }
 }
 
+private const val CONFIRM_ARM_MS = 300L
+private const val ANSWER_REOPEN_MS = 2_000L
+
 /** Test tags of the three answers, for the focus tests of every platform. */
 object SyncConflictTags {
     const val MERGE = "sync-conflict-merge"
@@ -83,7 +101,68 @@ object SyncConflictTags {
 }
 
 /**
- * The three answers, the recommended one first: Merge, newest wins; Use this device; Use the other
+ * One answer of the question, for the platform to draw as a button: [primary] is the filled one
+ * (the answer that loses nothing), and [modifier] carries its focus and test tag.
+ */
+class SyncOption(
+    val title: String,
+    val detail: String?,
+    val icon: ImageVector,
+    val primary: Boolean,
+    val modifier: Modifier,
+    val onClick: () -> Unit,
+)
+
+/**
+ * [SyncOption] on a phone and a computer: a full width button, filled or outlined, with its icon,
+ * its words and a chevron. The television passes its own.
+ */
+@Composable
+fun SyncOptionButton(option: SyncOption) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusVisibleAsState()
+    val shape = RoundedCornerShape(Corner.Large)
+    val modifier = option.modifier.heightIn(min = 56.dp).focusRing(focused, shape, color = Tone.text)
+    val padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+    val content: @Composable RowScope.() -> Unit = {
+        Icon(option.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(option.title, style = MaterialTheme.typography.titleSmall)
+            if (option.detail != null) Text(option.detail, style = MaterialTheme.typography.bodySmall)
+        }
+        if (option.detail != null) Icon(TmIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp))
+    }
+    if (option.primary) {
+        val scheme = MaterialTheme.colorScheme
+        PressButton(
+            onClick = option.onClick,
+            modifier = modifier,
+            shape = shape,
+            // The pair TmButton fills with: a dark theme's primary is a pale tint.
+            colors = if (LocalDarkTheme.current) {
+                ButtonDefaults.buttonColors(containerColor = scheme.primaryContainer, contentColor = scheme.onPrimaryContainer)
+            } else {
+                ButtonDefaults.buttonColors()
+            },
+            contentPadding = padding,
+            interactionSource = source,
+            content = content,
+        )
+    } else {
+        PressOutlinedButton(
+            onClick = option.onClick,
+            modifier = modifier,
+            shape = shape,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Tone.text),
+            contentPadding = padding,
+            interactionSource = source,
+            content = content,
+        )
+    }
+}
+
+/**
+ * The three answers as buttons, the recommended one first and filled: Merge; Use this device; Use the other
  * device, each with what it keeps. With [takeFocus] the first takes the remote or the keyboard as it
  * appears, so a television's OK on the first press is the answer that loses nothing.
  */
@@ -93,6 +172,7 @@ fun SyncConflictChoices(
     onChoose: (SyncChoice) -> Unit,
     modifier: Modifier = Modifier,
     takeFocus: Boolean = false,
+    option: @Composable (SyncOption) -> Unit = { SyncOptionButton(it) },
 ) {
     val s = LocalStrings.current
     val first = remember { FocusRequester() }
@@ -103,53 +183,67 @@ fun SyncConflictChoices(
     var pending by remember(conflict) { mutableStateOf<SyncChoice?>(null) }
     // The row to give the remote back to after Back, so the viewer is where they were.
     var returnTo by remember(conflict) { mutableStateOf<SyncChoice?>(null) }
+    // One answer only: a second press before the question is gone must not take anything twice.
+    var answered by remember(conflict) { mutableStateOf(false) }
+    // The question goes as soon as an answer is stored: still up after this, it was not, so ask again.
+    if (answered) {
+        LaunchedEffect(conflict) {
+            delay(ANSWER_REOPEN_MS)
+            answered = false
+        }
+    }
+    val answer = { choice: SyncChoice ->
+        if (!answered) {
+            answered = true
+            onChoose(choice)
+        }
+    }
     val confirming = pending
+    // "Remove them" can be drawn under a finger that is still double tapping: it waits a moment.
+    var armed by remember(pending) { mutableStateOf(false) }
     if (confirming != null) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LaunchedEffect(confirming) {
+            delay(CONFIRM_ARM_MS)
+            armed = true
+        }
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(s.syncplaceConflictConfirmTitle, style = MaterialTheme.typography.titleMedium, color = Tone.text)
             Text(SyncConflictWords.confirm(s, conflict, confirming), style = MaterialTheme.typography.bodyMedium, color = Tone.text)
-            // Back first and focused: the press that loses nothing is the easy one.
-            ChoiceRow(
-                title = s.commonBack,
-                icon = TmIcons.ArrowBack,
-                modifier = Modifier.fillMaxWidth().focusRequester(back).testTag(SyncConflictTags.BACK),
-                onClick = {
+            // Back first, filled and focused: the press that loses nothing is the easy one.
+            option(
+                SyncOption(s.commonBack, null, TmIcons.ArrowBack, primary = true, Modifier.fillMaxWidth().focusRequester(back).testTag(SyncConflictTags.BACK)) {
                     returnTo = confirming
                     pending = null
                 },
             )
-            ChoiceRow(
-                title = s.syncplaceConflictConfirmYes,
-                icon = TmIcons.Delete,
-                modifier = Modifier.fillMaxWidth().testTag(SyncConflictTags.CONFIRM),
-                onClick = { onChoose(confirming) },
+            option(
+                SyncOption(s.syncplaceConflictConfirmYes, null, TmIcons.Delete, primary = false, Modifier.fillMaxWidth().testTag(SyncConflictTags.CONFIRM)) {
+                    if (armed) answer(confirming)
+                },
             )
         }
         if (takeFocus) LaunchedEffect(confirming) { runCatching { back.requestFocus() } }
         return
     }
-    val choose = { choice: SyncChoice -> if (SyncConflictWords.confirms(conflict, choice)) pending = choice else onChoose(choice) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ChoiceRow(
-            title = s.syncplaceConflictMerge,
-            detail = s.syncplaceConflictMergeDetail,
-            icon = TmIcons.Sync,
-            modifier = Modifier.fillMaxWidth().focusRequester(first).testTag(SyncConflictTags.MERGE),
-            onClick = { onChoose(SyncChoice.Merge) },
+    val choose = { choice: SyncChoice -> if (SyncConflictWords.confirms(conflict, choice)) pending = choice else answer(choice) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        option(
+            SyncOption(
+                s.syncplaceConflictMerge, s.syncplaceConflictMergeDetail, TmIcons.Sync, primary = true,
+                Modifier.fillMaxWidth().focusRequester(first).testTag(SyncConflictTags.MERGE),
+            ) { answer(SyncChoice.Merge) },
         )
-        ChoiceRow(
-            title = s.syncplaceConflictHere,
-            detail = SyncConflictWords.hereDetail(s, conflict),
-            icon = TmIcons.Phone,
-            modifier = Modifier.fillMaxWidth().focusRequester(hereRow).testTag(SyncConflictTags.HERE),
-            onClick = { choose(SyncChoice.KeepHere) },
+        option(
+            SyncOption(
+                s.syncplaceConflictHere, SyncConflictWords.hereDetail(s, conflict), TmIcons.Phone, primary = false,
+                Modifier.fillMaxWidth().focusRequester(hereRow).testTag(SyncConflictTags.HERE),
+            ) { choose(SyncChoice.KeepHere) },
         )
-        ChoiceRow(
-            title = SyncConflictWords.there(s, conflict),
-            detail = SyncConflictWords.thereDetail(s, conflict),
-            icon = TmIcons.Tv,
-            modifier = Modifier.fillMaxWidth().focusRequester(thereRow).testTag(SyncConflictTags.THERE),
-            onClick = { choose(SyncChoice.TakeThere) },
+        option(
+            SyncOption(
+                SyncConflictWords.there(s, conflict), SyncConflictWords.thereDetail(s, conflict), TmIcons.Tv, primary = false,
+                Modifier.fillMaxWidth().focusRequester(thereRow).testTag(SyncConflictTags.THERE),
+            ) { choose(SyncChoice.TakeThere) },
         )
     }
     if (takeFocus) {
@@ -174,16 +268,16 @@ fun SyncConflictDialog(conflict: SyncConflict, onChoose: (SyncChoice) -> Unit, o
     val s = LocalStrings.current
     TmAlertDialog(
         onDismissRequest = onLater,
-        icon = { androidx.compose.material3.Icon(TmIcons.Sync, contentDescription = null, tint = Tone.accent) },
+        icon = { Icon(TmIcons.Sync, contentDescription = null, tint = Tone.accent) },
         title = { Text(s.syncplaceConflictTitle) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(SyncConflictWords.message(s, conflict), style = MaterialTheme.typography.bodyMedium)
+                Text(s.syncplaceConflictMessage, style = MaterialTheme.typography.bodyMedium)
                 SyncConflictChoices(conflict, onChoose, takeFocus = LocalRemoteArrows.current)
             }
         },
         confirmButton = {
-            TextButton(onClick = onLater, modifier = Modifier.testTag(SyncConflictTags.LATER)) { Text(s.syncplaceConflictLater) }
+            TextButton(onClick = onLater, modifier = Modifier.heightIn(min = 48.dp).testTag(SyncConflictTags.LATER)) { Text(s.syncplaceConflictLater) }
         },
         textTakesFocus = true,
     )
