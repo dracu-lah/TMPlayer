@@ -3,8 +3,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { fakeCase, leftPartWay, noSizeFloor, openCard, openClips, playsPast } from './helpers'
 import { shotsDir } from './shots'
 
-async function resumed(page: Page) {
-    await leftPartWay(page)
+async function resumed(page: Page, position?: number) {
+    await leftPartWay(page, position)
     await page.goto('/watch/-1001/1')
     // The clip is 4 s long and the saved place is past it: the end card would lie over the controls.
     await page.addStyleTag({ content: '.pc-end { display: none !important; }' })
@@ -44,7 +44,8 @@ for (const [form, width, height, touch] of [['desktop', 1280, 720, false], ['pho
         test.use({ viewport: { width, height }, screen: { width, height }, hasTouch: touch, isMobile: touch })
 
         test('More, Playback options, Start over plays from the beginning', async ({ page }) => {
-            await resumed(page)
+            // A place inside the 4 s clip: WebKit, sent past the end, never plays and shows the "hasn't started" card.
+            await resumed(page, 1)
             const video = await playedAndPaused(page)
             const press = (l: ReturnType<Page['locator']>) => (touch ? l.tap() : l.click())
             if (!touch) await page.mouse.move(200, 200)
