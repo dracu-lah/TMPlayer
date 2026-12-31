@@ -273,8 +273,8 @@ Other ways:
   with `makepkg -si` from that folder. It builds from the release's `linux-x64.tar.xz`. It is not
   on the AUR: the `tmplayer` package there is a different app. The AppImage also runs on Arch.
 - **The plain folder.** Unpack `TMPlayer-<version>-linux-x64.tar.xz` anywhere and run
-  `bin/TMPlayer` inside it. It does not update itself: TMPlayer tells you when a new version is
-  out, and you unpack the new one over it.
+  `bin/tmplayer-start` inside it (`bin/TMPlayer` up to 1.29.12). It does not update itself:
+  TMPlayer tells you when a new version is out, and you unpack the new one over it.
 
 To upgrade, the AppImage updates itself from inside the app (see below), or you replace the file
 by hand. Your sign-in and history live in your home directory and are kept.
@@ -542,7 +542,7 @@ air mouse), choose **Settings > Appearance and language > Layout > TV**, or star
 - `--tv` also starts in full screen (add `--windowed` to keep a window); **Start in full screen**
   under Layout does the same for any layout, for a computer that starts TMPlayer with the TV.
   `--desktop` keeps the desktop layout for one run. Put the flag on the launcher or autostart entry:
-  `TMPlayer.exe --tv` on Windows, `TMPlayer.AppImage --tv` (or `bin/TMPlayer --tv`) on Linux,
+  `TMPlayer.exe --tv` on Windows, `TMPlayer.AppImage --tv` (or `bin/tmplayer-start --tv`) on Linux,
   `open -a TMPlayer --args --tv` on a Mac. Started again while it is open, TMPlayer switches the
   open window to the layout the flag names.
 
