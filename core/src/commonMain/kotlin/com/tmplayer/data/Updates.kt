@@ -278,19 +278,26 @@ object Updates {
             _state.value = UpdateState.Failed(L.updateNoApk, release)
             return null
         }
+        _state.value = UpdateState.Downloading(release, null)
+        val universal = release.assets["android-universal"]?.takeIf { it != asset }
+        val hashes = listOfNotNull(asset.sha256, universal?.sha256)
+        // A download an install did not take is used again, if it is still the release's file.
+        val kept = withContext(Dispatchers.IO) { runCatching { keptApk(dir, release, hashes) }.getOrNull() }
+        if (kept != null) {
+            _state.value = if (installing) UpdateState.Installing(release) else UpdateState.Ready(release, kept)
+            return kept
+        }
         if (!canTryInternet()) {
             _state.value = UpdateState.Failed(UpdateWords.UNREACHABLE, release)
             return null
         }
-        _state.value = UpdateState.Downloading(release, null)
-        val universal = release.assets["android-universal"]?.takeIf { it != asset }
 
         val attempt = withContext(Dispatchers.IO) {
             runCatching {
                 dir.mkdirs()
                 // One file, overwritten: a half-finished download from last time is worthless.
                 dir.listFiles()?.forEach { it.delete() }
-                val target = File(dir, "TMPlayer-${release.version}.apk")
+                val target = File(dir, apkName(release))
 
                 fun open(from: ReleaseAsset) = (URI(from.url).toURL().openConnection() as HttpURLConnection).apply {
                     connectTimeout = UpdateFeed.CONNECT_TIMEOUT_MS
@@ -361,6 +368,28 @@ object Updates {
 
         _state.value = if (installing) UpdateState.Installing(release) else UpdateState.Ready(release, file)
         return file
+    }
+
+    /** What [download] calls [release]'s APK. */
+    fun apkName(release: Release): String = "TMPlayer-${release.version}.apk"
+
+    /** [release]'s APK already whole in [dir], by one of [hashes]; anything else there is removed. */
+    private fun keptApk(dir: File, release: Release, hashes: List<String>): File? {
+        val target = File(dir, apkName(release))
+        if (hashes.isEmpty() || !target.isFile) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+        target.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (hashes.none { it.equals(actual, ignoreCase = true) }) return null
+        dir.listFiles()?.filter { it.name != target.name }?.forEach { it.delete() }
+        return target
     }
 
     /**

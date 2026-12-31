@@ -4986,6 +4986,8 @@
     "appimage_not_writable": "{folder} tidak bisa ditulis, jadi AppImage tidak bisa diganti",
     "asking_github": "Bertanya ke GitHub…",
     "bad_zip": "Zip tidak berisi folder TMPlayer",
+    "blocked_device": "Perangkat ini memblokir pembaruan. Periksa setelan keamanannya, lalu coba lagi.",
+    "blocked_device_samsung": "Perangkat ini memblokir pembaruan. Matikan Auto Blocker di Setelan, Keamanan dan privasi, lalu coba lagi.",
     "blocked_phone": "Ponsel ini memblokir pemasangan dari TMPlayer. Izinkan di pengaturan yang dibuka ini, lalu kembali ke sini.",
     "blocked_tv": "TV ini memblokir pemasangan dari TMPlayer. Izinkan di Pengaturan, Aplikasi, Keamanan dan pembatasan, lalu kembali.",
     "check_again": "Periksa lagi",

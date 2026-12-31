@@ -534,6 +534,39 @@ class UpdateFeedTest {
     }
 
     @Test
+    fun `a kept apk is not fetched twice, a damaged one is`() = runBlocking {
+        val body = "the apk".toByteArray()
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(body).joinToString("") { "%02x".format(it) }
+        var fetched = 0
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            fetched++
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.write(body)
+            exchange.close()
+        }
+        server.start()
+        val dir = kotlin.io.path.createTempDirectory("updates").toFile()
+        try {
+            val url = "http://127.0.0.1:${server.address.port}/TMPlayer-9.0.0-universal.apk"
+            val release = Release("9.0.0", "page", assets = mapOf("android-universal" to ReleaseAsset(url, hash)))
+            Updates.configure(installedVersion = "1.19.1", abis = listOf("arm64-v8a"))
+            val first = Updates.download(release, dir)!!
+            java.io.File(dir, "TMPlayer-8.0.0.apk").writeText("old")
+            assertEquals(first, Updates.download(release, dir, installing = true))
+            assertEquals(1, fetched)
+            assertEquals(UpdateState.Installing(release), Updates.state.value)
+            assertEquals(listOf(first.name), dir.list()!!.toList())
+            first.writeText("the ap")
+            assertEquals("the apk", Updates.download(release, dir)!!.readText())
+            assertEquals(2, fetched)
+        } finally {
+            server.stop(0)
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `the feed's changes are the popup's points, one each`() {
         val release = UpdateFeed.parseFeed(
             """{ "schema": 1, "version": "1.28.0", "notes": "One. Two.", "changes": ["Casting: MKV plays", " ", "Fixes"] }""",

@@ -4986,6 +4986,8 @@
     "appimage_not_writable": "Do {folder} nelze zapisovat, proto nelze AppImage nahradit",
     "asking_github": "Dotaz na GitHub…",
     "bad_zip": "Zip neobsahoval složku TMPlayeru",
+    "blocked_device": "Toto zařízení aktualizaci zablokovalo. Zkontrolujte nastavení zabezpečení a zkuste to znovu.",
+    "blocked_device_samsung": "Toto zařízení aktualizaci zablokovalo. Vypněte Auto Blocker v Nastavení, Zabezpečení a soukromí, a zkuste to znovu.",
     "blocked_phone": "Tento telefon blokuje instalace z TMPlayeru. Povolte je v nastavení, které se otevře, a vraťte se sem.",
     "blocked_tv": "Tato televize blokuje instalace z TMPlayeru. Povolte je v Nastavení, Aplikace, Zabezpečení a omezení, a vraťte se.",
     "check_again": "Zkontrolovat znovu",

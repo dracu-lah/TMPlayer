@@ -53,8 +53,8 @@ val UPDATE_WAITS_FOR_WIFI: String get() = L.updateWaitsForWifi
  * is fetched either without room for the APK and Android's copy of it ([AutoInstall.spaceNeeded]),
  * and the popup says how much is needed and how much is free.
  *
- * The file lands in the cache directory and is deleted once installed or refused: there is no
- * reason to keep a second copy of the app around on a stick with eight gigabytes on it.
+ * The file lands in the cache directory and is deleted once installed or found unfit; after a
+ * blocked, cancelled or failed install it is kept for the next try.
  */
 suspend fun Updates.downloadAndInstall(context: Context, release: Release) {
     if (onMeteredNetwork() && MeteredPolicy.wifiOnlyInForce(SettingsStore(context).wifiOnlyDownloadsNow(), FormFactor.isTv(context))) {
@@ -62,7 +62,10 @@ suspend fun Updates.downloadAndInstall(context: Context, release: Release) {
         return
     }
     val size = apkFor(release)?.size ?: 0L
-    if (DiskSpace.read(context, context.cacheDir).freeBytes < AutoInstall.spaceNeeded(size)) {
+    // An APK kept from the last try already takes its share of that.
+    val dir = File(context.cacheDir, "updates")
+    val have = File(dir, apkName(release)).length()
+    if (DiskSpace.read(context, context.cacheDir).freeBytes < AutoInstall.spaceNeeded(size) - have) {
         refuse(SelfInstaller.spaceWords(context, size))
         return
     }
@@ -71,7 +74,7 @@ suspend fun Updates.downloadAndInstall(context: Context, release: Release) {
     // Whether an APK for Android 9 carries its profile is only known once it is here, and one
     // that does not is handed over, which closes the popup as well.
     val session = SilentUpdateRule.usesSession(Build.VERSION.SDK_INT, hasProfile = true)
-    val file = download(release, File(context.cacheDir, "updates"), installing = session) ?: return
+    val file = download(release, dir, installing = session) ?: return
     when (val result = SelfInstaller.install(context, file, release, foreground = true)) {
         // The process usually ends before this; if not, the restart notice still follows.
         SelfInstaller.Result.Installed -> Unit

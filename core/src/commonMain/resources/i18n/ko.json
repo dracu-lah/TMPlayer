@@ -4986,6 +4986,8 @@
     "appimage_not_writable": "{folder}에 쓸 수 없어서 AppImage를 교체할 수 없어요",
     "asking_github": "GitHub에 확인하는 중…",
     "bad_zip": "zip 안에 TMPlayer 폴더가 없었어요",
+    "blocked_device": "이 기기에서 업데이트를 차단했습니다. 보안 설정을 확인한 후 다시 시도하세요.",
+    "blocked_device_samsung": "이 기기에서 업데이트를 차단했습니다. 설정의 보안 및 개인정보 보호에서 Auto Blocker를 끈 후 다시 시도하세요.",
     "blocked_phone": "이 휴대폰에서 TMPlayer의 설치가 차단돼 있어요. 열리는 설정에서 허용한 다음 여기로 돌아오세요.",
     "blocked_tv": "이 TV가 TMPlayer의 설치를 막고 있어요. 설정, 앱, 보안 및 제한에서 허용한 다음 돌아오세요.",
     "check_again": "다시 확인",

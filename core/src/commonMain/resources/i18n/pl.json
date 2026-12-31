@@ -4986,6 +4986,8 @@
     "appimage_not_writable": "Folder {folder} nie jest zapisywalny, więc nie można zastąpić AppImage",
     "asking_github": "Pytanie GitHuba…",
     "bad_zip": "W archiwum zip nie było folderu TMPlayer",
+    "blocked_device": "To urządzenie zablokowało aktualizację. Sprawdź ustawienia zabezpieczeń i spróbuj ponownie.",
+    "blocked_device_samsung": "To urządzenie zablokowało aktualizację. Wyłącz Auto Blocker w Ustawieniach, Bezpieczeństwo i prywatność, i spróbuj ponownie.",
     "blocked_phone": "Ten telefon blokuje instalacje z TMPlayer. Zezwól na nie w otwieranym ustawieniu, potem wróć tutaj.",
     "blocked_tv": "Ten telewizor blokuje instalacje z TMPlayera. Zezwól na nie w Ustawieniach, Aplikacjach, Zabezpieczeniach i ograniczeniach, potem wróć.",
     "check_again": "Sprawdź ponownie",
