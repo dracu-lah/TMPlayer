@@ -7,7 +7,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -174,6 +177,20 @@ class SeasonsSectionTest {
 
         KnownMedia.note(listOf(video(3, "Harbour.Lights.Season.1.Complete.1080p.mkv", 57)))
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(L.detailNotInChat).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun `choosing a season moves no chip`() = runComposeUiTest {
+        WholeSeries.search = { _, _, _, _ -> error("nothing to search for") }
+        val pack = video(1, "Harbour.Lights.Season.2.Complete.1080p.mkv", 59)
+        setContent { TmMaterialTheme(dark = true) { SeasonsSection(pack, show, extras, onOpenItem = {}) } }
+        untilText("S02E03")
+        val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        fun widths() = onAllNodes(tab).fetchSemanticsNodes().map { it.boundsInRoot.width to it.boundsInRoot.left }
+        val before = widths()
+        onAllNodes(tab)[0].performClick()
+        untilText("S01E01")
+        assertEquals(before, widths())
     }
 
     @Test

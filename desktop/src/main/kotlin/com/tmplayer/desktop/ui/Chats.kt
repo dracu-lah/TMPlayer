@@ -409,12 +409,12 @@ internal fun ChoiceChips(choices: List<Choice>, inset: androidx.compose.ui.unit.
                 // and the chip gives a little under the press, as on the phone.
                 val scheme = MaterialTheme.colorScheme
                 val ink by androidx.compose.animation.animateColorAsState(
-                    if (choice.selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+                    if (choice.selected) Tone.onSelected else scheme.onSurfaceVariant,
                     com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
                     label = "chipInk",
                 )
                 val glyph by androidx.compose.animation.animateColorAsState(
-                    if (choice.selected) scheme.onSecondaryContainer else scheme.primary,
+                    if (choice.selected) Tone.onSelected else scheme.primary,
                     com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
                     label = "chipIcon",
                 )

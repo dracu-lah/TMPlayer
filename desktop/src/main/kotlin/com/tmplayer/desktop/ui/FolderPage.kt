@@ -2,6 +2,7 @@ package com.tmplayer.desktop.ui
 
 import com.tmplayer.ui.browse.rememberLateShelf
 import com.tmplayer.ui.browse.CalmPage
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
@@ -37,6 +38,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -650,16 +652,19 @@ private fun SideRow(label: String, count: String?, chosen: Boolean, onClick: () 
             .height(SIDE_ROW)
             .keyboardRing(interactions, shape)
             .clip(shape)
-            .background(if (chosen) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .background(if (chosen) Tone.selectedFill else androidx.compose.ui.graphics.Color.Transparent)
             // no-press: desktop row: hover and ripple are the recipe
             .selectable(chosen, interactions, androidx.compose.foundation.LocalIndication.current, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { lead() }
-        Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (count != null) Text(count, style = MaterialTheme.typography.labelMedium, color = Tone.muted)
+        val ink = if (chosen) Tone.onSelected else Tone.text
+        CompositionLocalProvider(LocalContentColor provides ink) {
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { lead() }
+        }
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (count != null) Text(count, style = MaterialTheme.typography.labelMedium, color = if (chosen) Tone.onSelected.copy(alpha = 0.8f) else Tone.muted)
     }
 }
 

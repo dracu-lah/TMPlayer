@@ -3,6 +3,8 @@ package com.tmplayer.ui.browse
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.lookalikeRing
+import com.tmplayer.ui.components.focusLineInside
 import com.tmplayer.ui.components.overhang
 import com.tmplayer.ui.components.glideJumps
 import com.tmplayer.ui.components.rememberGlideRoom
@@ -46,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
@@ -256,17 +259,18 @@ private fun SeasonChip(season: EpisodeGuide.Season, chosen: Boolean, tv: Boolean
     val shape = RoundedCornerShape(Corner.Small)
     val fill = when {
         focused -> Tone.focusFill
-        chosen -> Tone.accent.copy(alpha = 0.18f)
+        chosen -> Tone.selectedFill
         else -> Tone.surfaceHigh
     }
+    val lookalike = lookalikeRing()
     Column(
         Modifier
             .alpha(if (usable) 1f else 0.5f)
             .pressScale(interactions, Micro.PillPressScale)
             .clip(shape)
             .background(fill)
-            .border(if (chosen && !focused) 1.5.dp else 0.dp, if (chosen && !focused) Tone.accent else Color.Transparent, shape)
             .focusRing(focused, shape)
+            .focusLineInside(shape, if (focused) lookalike else Color.Unspecified)
             .semantics {
                 role = Role.Tab
                 this.selected = chosen
@@ -277,17 +281,23 @@ private fun SeasonChip(season: EpisodeGuide.Season, chosen: Boolean, tv: Boolean
             .padding(horizontal = if (tv) 20.dp else 16.dp, vertical = if (tv) 10.dp else 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            s.seriesSeason(season.number),
-            style = if (tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
-            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
-            color = when {
-                focused -> Tone.onFocusFill
-                chosen -> Tone.accent
-                else -> Tone.text
-            },
-            maxLines = 1,
-        )
+        val title = s.seriesSeason(season.number)
+        val style = if (tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge
+        Box(contentAlignment = Alignment.Center) {
+            // The bold word's width is held whether chosen or not, so the row never shifts on a pick.
+            Text(title, style = style, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
+            Text(
+                title,
+                style = style,
+                fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                color = when {
+                    focused -> Tone.onFocusFill
+                    chosen -> Tone.onSelected
+                    else -> Tone.text
+                },
+                maxLines = 1,
+            )
+        }
         Text(
             when (season.state) {
                 EpisodeGuide.State.InChat -> season.total?.let { s.detailInChatCount(season.inChat, it) } ?: s.seriesEpisodesCount(season.inChat)
@@ -295,7 +305,11 @@ private fun SeasonChip(season: EpisodeGuide.Season, chosen: Boolean, tv: Boolean
                 EpisodeGuide.State.Upcoming -> season.airDate?.let { s.detailAirsOn(day(it, s)) } ?: s.detailUpcoming
             },
             style = MaterialTheme.typography.labelSmall,
-            color = if (focused) Tone.onFocusFill.copy(alpha = 0.85f) else Tone.muted,
+            color = when {
+                focused -> Tone.onFocusFill.copy(alpha = 0.85f)
+                chosen -> Tone.onSelected.copy(alpha = 0.8f)
+                else -> Tone.muted
+            },
             maxLines = 1,
         )
     }
