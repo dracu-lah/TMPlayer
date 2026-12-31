@@ -99,7 +99,9 @@ test('TV: the remote’s Back closes the panel, then takes the filters off, then
     await noSizeFloor(page)
     await page.goto('/?tv=1')
     const row = page.locator('.home-row[data-row="new-releases"]')
-    await expect(row.locator('.card')).toHaveCount(5)
+    // Five videos, then See all's card, the strip's last on a TV.
+    await expect(row.locator('.card:not(.see-all-card)')).toHaveCount(5)
+    await expect(row.locator('.see-all-card')).toHaveAttribute('href', /\/recent\?new=1/)
     await row.locator('.card').first().focus()
     await page.waitForTimeout(800)
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tv-row.png` })
