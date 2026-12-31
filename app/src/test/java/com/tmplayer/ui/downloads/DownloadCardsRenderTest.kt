@@ -1,5 +1,8 @@
 package com.tmplayer.ui.downloads
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.activity.ComponentActivity
@@ -22,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.DownloadRequest
@@ -269,6 +273,54 @@ class DownloadCardsRenderTest {
         show(tv = false)
         rule.onNodeWithText(L.commonResume).assertExists()
         rule.onNodeWithText(L.commonCancel).assertExists()
+    }
+
+    // A show's episodes are one grouped card (X8).
+
+    private fun top(title: String) = rule.onNodeWithText(title, substring = true).fetchSemanticsNode().boundsInRoot.top
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `a show's episodes sit closer than single cards and stay so as each place is removed`() {
+        val ids = androidx.compose.runtime.mutableStateListOf(1, 2, 3, 4, 5)
+        var grouped by androidx.compose.runtime.mutableStateOf(false)
+        var held = 0
+        rule.setContent {
+            TMPlayerTheme {
+                Column(Modifier.fillMaxSize().background(Tone.background)) {
+                    val places = com.tmplayer.ui.components.groupPlaces(List(ids.size) { 0 })
+                    ids.forEachIndexed { at, id ->
+                        androidx.compose.runtime.key(id) {
+                            DownloadCard(
+                                row = row(id.toLong(), "Episode $id", 800),
+                                picking = false, checked = false,
+                                onPlay = {}, onShare = {}, onDelete = {}, onToggle = {},
+                                onHold = { held = id },
+                                place = places[at].takeIf { grouped },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        fun pitches() = ids.map { top("Episode $it") }.zipWithNext { a, b -> b - a }.distinct()
+        val alone = pitches().single()
+        grouped = true
+        rule.waitForIdle()
+        val together = pitches().single()
+        // 6 dp under and over each single card, 2 dp between two episodes (xhdpi).
+        assertEquals(20f, alone - together, 1f)
+        val first = top("Episode 1")
+        for (gone in listOf(1, 3, 5)) {
+            ids.remove(gone)
+            rule.waitForIdle()
+            assertEquals(together, pitches().single(), 1f)
+            assertEquals("the new first row stands where the group began", first, top("Episode ${ids.first()}"), 1f)
+        }
+        rule.onNodeWithText("Episode 2", substring = true).performTouchInput { longClick() }
+        rule.waitForIdle()
+        assertEquals(2, held)
     }
 
     private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithMore() =
