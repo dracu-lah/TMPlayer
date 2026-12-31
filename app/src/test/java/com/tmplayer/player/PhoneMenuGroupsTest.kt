@@ -1,6 +1,8 @@
 package com.tmplayer.player
 
 import com.tmplayer.i18n.L
+import com.tmplayer.ui.components.GroupPlace
+import com.tmplayer.ui.components.cardPlaces
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -69,6 +71,21 @@ class PhoneMenuGroupsTest {
             if (PlayerMenu.groupOf(tv) == PlayerMenuGroup.Top) continue
             assertEquals("$name is in one group on both", PlayerMenu.groupOf(tv), phone)
         }
+    }
+
+    @Test
+    fun `each headed group is a card and Lock is a card of its own`() {
+        // Lock (-1), two daily lines, then two headed groups of two and one.
+        val cards = listOf(-1, 0, 0, 1, 1, 2)
+        val places = cardPlaces(cards) { cards[it] > 0 }
+        assertEquals(GroupPlace.Alone, places[0])
+        // No heading over the daily card, so it takes the gap between groups.
+        assertEquals(GroupPlace(first = true, last = false, afterGroup = true), places[1])
+        assertEquals(GroupPlace(first = false, last = true, afterGroup = true), places[2])
+        // A headed card leaves the space to its heading.
+        assertEquals(GroupPlace(first = true, last = false), places[3])
+        assertEquals(GroupPlace(first = false, last = true), places[4])
+        assertEquals(GroupPlace(first = true, last = true), places[5])
     }
 
     @Test

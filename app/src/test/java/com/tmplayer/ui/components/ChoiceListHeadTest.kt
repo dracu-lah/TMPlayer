@@ -47,14 +47,20 @@ class ChoiceListHeadTest {
     fun tearDown() = FormFactor.override(false)
 
     @Test
-    fun `Up to the first line scrolls back to the top`() {
+    fun `Up to the first line scrolls back to the top`() = upToTheTop(groups = null)
+
+    @Test
+    fun `a list in cards scrolls back to the top too`() = upToTheTop(groups = List(12) { it / 4 })
+
+    private fun upToTheTop(groups: List<Int>?) {
         FormFactor.override(true)
         rule.setContent {
             TMPlayerTheme {
                 Column(Modifier.height(320.dp)) {
-                    ChoiceList {
+                    val places = groups?.let { cardPlaces(it) { line -> line % 4 == 0 } }
+                    ChoiceList(groups = groups) {
                         ChoiceSection("Heading")
-                        repeat(12) { line -> ChoiceLine(title = "Line $line", onClick = {}) }
+                        repeat(12) { line -> ChoiceLine(title = "Line $line", place = places?.get(line), onClick = {}) }
                     }
                 }
             }

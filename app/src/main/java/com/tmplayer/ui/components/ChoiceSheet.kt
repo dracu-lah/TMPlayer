@@ -47,6 +47,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -297,6 +298,12 @@ private fun ChoiceDivider() {
 /** Material's padding inside a dialog, on a phone. */
 private val PANEL_PAD_TOUCH = 24.dp
 
+/** A card's own inset from the panel's edge, and its lines' inside it: together [PANEL_PAD_TOUCH]. */
+private val CARD_PAD_TOUCH = 12.dp
+
+/** The cards' colour, set by a [ChoiceList] that was told its groups. */
+private val LocalChoiceCard = compositionLocalOf { Color.Unspecified }
+
 /** The fill under a [ChoiceList], for the fade at its foot; set by a panel that is not the dialog's colour. */
 val LocalChoiceGround = compositionLocalOf { Color.Unspecified }
 
@@ -306,6 +313,9 @@ private val LocalListScrolls = compositionLocalOf<MutableState<Boolean>?> { null
 /**
  * One line of a [ChoiceSheet] on a television: the language picker's tile, which fills with the
  * focus colour under the remote and ticks the choice in force.
+ *
+ * In a card ([ChoiceList] told its groups) the tile has no fill of its own at rest, its corners are
+ * the card's at its [place] and nothing is clipped, so a long list adds no layer per line (HX76).
  *
  * [selected] true draws the tick, false the tick's empty place; null is a line that does something
  * rather than being chosen, with its [icon] in the tick's place. [trailing] sits at the far end
@@ -326,19 +336,26 @@ fun TvChoiceRow(
     tags: List<com.tmplayer.data.FormatFacts.Tag> = emptyList(),
     /** The service the line is about: its badge takes the icon's place and is never a focus stop. */
     service: Service? = null,
+    place: GroupPlace? = null,
     onClick: () -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(Corner.Medium)
+    val shape = if (place != null) groupedCardShape(place) else RoundedCornerShape(Corner.Medium)
+    // The current choice tinted as well as ticked, as the phone's popover draws it.
+    val fill = when {
+        focused -> Tone.focusFill
+        selected == true -> Tone.accent.copy(alpha = 0.14f)
+        place != null -> Color.Transparent
+        else -> Tone.surface
+    }
     Row(
         modifier
+            .inCard(place)
             .fillMaxWidth()
             .heightIn(min = if (isTouch()) 52.dp else 56.dp)
             .tvPressScale(interactions)
-            .clip(shape)
-            // The current choice tinted as well as ticked, as the phone's popover draws it.
-            .background(if (focused) Tone.focusFill else if (selected == true) Tone.accent.copy(alpha = 0.14f) else Tone.surface)
+            .then(if (place == null) Modifier.clip(shape).background(fill) else Modifier.background(fill, shape))
             .focusRing(focused, shape)
             .clickable(
                 interactionSource = interactions,
@@ -388,9 +405,22 @@ fun TvChoiceRow(
  * The lines of a [ChoiceSheet], in a column that scrolls inside the panel when they outgrow it and
  * leaves a short list short. On a television it keeps the focus ring's room above and below.
  * Rows sit edge to edge, as a Material list's do; groups are parted by [ChoiceSection].
+ *
+ * With [groups], one number for each [ChoiceLine] in order, each run of one number is a card under
+ * its heading ([Tone.cardOnSheet], or [card] where the list stands on something else): the lines
+ * take their place from [cardPlaces], a touch screen's cards are inset from the panel's edges, and
+ * the only spaces are the card's own, so a heading adds what it asks for itself.
  */
 @Composable
-fun ColumnScope.ChoiceList(content: @Composable ColumnScope.() -> Unit) {
+fun ColumnScope.ChoiceList(content: @Composable ColumnScope.() -> Unit) = ChoiceList(groups = null, content = content)
+
+/** [ChoiceList] told its [groups]; null is the plain list. */
+@Composable
+fun ColumnScope.ChoiceList(
+    groups: List<Int>?,
+    card: Color = Color.Unspecified,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val touch = isTouch()
     val scroll = rememberScrollState()
     val scrolls = LocalListScrolls.current
@@ -401,7 +431,14 @@ fun ColumnScope.ChoiceList(content: @Composable ColumnScope.() -> Unit) {
     // and the radios still line up with the headline. A television's tiles stay inside it, so a
     // focused tile's fill and ring have the panel's edge around them.
     val ground = LocalChoiceGround.current.takeOrElse { FloatingTone.dialog }
-    CompositionLocalProvider(LocalChoiceInset provides if (touch) PANEL_PAD_TOUCH else 20.dp) {
+    val cards = groups != null
+    val inset = when {
+        !touch -> 20.dp
+        cards -> CARD_PAD_TOUCH
+        else -> PANEL_PAD_TOUCH
+    }
+    val cardColor = card.takeOrElse { Tone.cardOnSheet }
+    CompositionLocalProvider(LocalChoiceInset provides inset, LocalChoiceCard provides if (cards) cardColor else Color.Unspecified) {
         // The focused line stands above the fade that says more lines follow.
         EdgeStep(start = Tv.FocusClearance, end = MoreBelow.Fade, enabled = !touch, column = scroll) {
             Column(
@@ -409,19 +446,32 @@ fun ColumnScope.ChoiceList(content: @Composable ColumnScope.() -> Unit) {
                     .weight(1f, fill = false)
                     .then(
                         if (touch) {
-                            Modifier.bleed(PANEL_PAD_TOUCH)
+                            // A card stops short of the panel's edge; its words still line up with the headline.
+                            Modifier.bleed(if (cards) PANEL_PAD_TOUCH - CARD_PAD_TOUCH else PANEL_PAD_TOUCH)
                         } else {
                             Modifier.moreBelow(scroll, Tone.muted).bottomFade(scroll, MoreBelow.Fade, ground)
                         },
                     )
                     .verticalScroll(scroll)
                     .padding(vertical = if (touch) 0.dp else Tv.FocusClearance),
-                verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 8.dp),
+                verticalArrangement = Arrangement.spacedBy(if (touch || cards) 0.dp else 8.dp),
                 content = content,
             )
         }
     }
 }
+
+/**
+ * The places of a [ChoiceList]'s lines from their [groups]. A group that has a heading over it
+ * ([headed], by line index) leaves the space to the heading; one without takes the gap between groups.
+ */
+fun cardPlaces(groups: List<Int>, headed: (Int) -> Boolean): List<GroupPlace> =
+    groupPlaces(groups).mapIndexed { index, place -> if (headed(index)) place.copy(afterGroup = false) else place }
+
+/** This line's share of its card, or nothing for a line that is in none. */
+@Composable
+private fun Modifier.inCard(place: GroupPlace?): Modifier =
+    if (place == null) this else groupedCard(place, color = LocalChoiceCard.current)
 
 /**
  * [ChoiceList] for a list that can be long (the player's chapters, up to hundreds): only the lines
@@ -475,7 +525,10 @@ private fun Modifier.bleed(by: Dp): Modifier = layout { measurable, constraints 
 @Composable
 fun ChoiceSection(title: String, detail: String? = null) {
     val touch = isTouch()
-    val start = if (touch) PANEL_PAD_TOUCH else 20.dp
+    // Where the lines' marks start, in a plain list or a card.
+    val start = LocalChoiceInset.current.takeIf { it >= CARD_PAD_TOUCH } ?: if (touch) PANEL_PAD_TOUCH else 20.dp
+    // Over a card a television's heading keeps 8 dp; a plain list already has its rows' spacing.
+    val above = if (touch) 16.dp else if (LocalChoiceCard.current.isSpecified) 8.dp else 12.dp
     Text(
         title,
         style = MaterialTheme.typography.titleSmall,
@@ -483,7 +536,7 @@ fun ChoiceSection(title: String, detail: String? = null) {
         // A heading for TalkBack, and never a focus stop: the remote walks the lines only.
         modifier = Modifier.semantics { heading() }.padding(
             start = start,
-            top = if (touch) 16.dp else 12.dp,
+            top = above,
             bottom = if (detail != null) 0.dp else if (touch) 4.dp else 2.dp,
         ),
     )
@@ -512,12 +565,14 @@ fun ChoiceLine(
     enabled: Boolean = true,
     tags: List<com.tmplayer.data.FormatFacts.Tag> = emptyList(),
     service: Service? = null,
+    /** Where this line sits in its card, from [cardPlaces]; null in a plain list. */
+    place: GroupPlace? = null,
     onClick: () -> Unit,
 ) {
     if (isTouch()) {
-        ChoiceRow(title, modifier.fillMaxWidth(), detail, selected, icon, enabled, tags, service, onClick)
+        ChoiceRow(title, modifier.inCard(place).fillMaxWidth(), detail, selected, icon, enabled, tags, service, onClick)
     } else {
-        TvChoiceRow(title, modifier, detail, selected = selected, icon = icon, enabled = enabled, tags = tags, service = service, onClick = onClick)
+        TvChoiceRow(title, modifier, detail, selected = selected, icon = icon, enabled = enabled, tags = tags, service = service, place = place, onClick = onClick)
     }
 }
 
