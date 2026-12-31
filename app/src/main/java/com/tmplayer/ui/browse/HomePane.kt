@@ -976,7 +976,7 @@ internal fun HomePane(
                             seeAll,
                             poster = row is HomeRow.Recent || row is HomeRow.Chat || row is HomeRow.FolderVideos,
                             label = title,
-                            landing = landingFocus.takeIf { row.key == landingSeeAll },
+                            landing = landingFocus.takeIf { row.key == landingSeeAll || row.key == returnTo },
                         )
                         // This row's tiles, for the remote to be put back into: back from its See all
                         // page, or from the player.
@@ -1203,11 +1203,13 @@ internal fun HomePane(
                                     // which reads on through Home's chats. Read on in the row itself,
                                     // it asked Telegram for more each time it neared its end, on every
                                     // device (user, 2026-10-28: fewer requests, and See all for the rest).
-                                    // Back from its See all page, the remote lands on this row again.
+                                    // Back from its See all page, the remote lands on this row's See all again.
                                     if (!touch) LaunchedEffect(returnTo) {
                                         if (returnTo != row.key) return@LaunchedEffect
                                         withFrameNanos {}
-                                        val _ = runCatching { tilesFocus.requestFocus() }
+                                        if (!runCatching { landingFocus.requestFocus() }.getOrDefault(false)) {
+                                            val _ = runCatching { tilesFocus.requestFocus() }
+                                        }
                                         returnTo = null
                                     }
                                     ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, inOrder(row.entries, onPlay), onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
@@ -1853,7 +1855,8 @@ private fun RowSeeAll(
         com.tmplayer.ui.components.LoadMoreAhead(
             grid,
             // By release date nothing joins while scrolling, so no tile moves under a finger.
-            enabled = !byRelease && (fed == null || fed.wants(scrolling = false) || (fed.wants(scrolling = true) && grid.isScrollInProgress)),
+            // Not before the kept order is read: a page asked for then would stand in that order's way.
+            enabled = (!filterable || stored != null) && !byRelease && (fed == null || fed.wants(scrolling = false) || (fed.wants(scrolling = true) && grid.isScrollInProgress)),
         ) { more() }
     }
     // Choosing Release date reads a go of pages, once: coming back from a video does not read again.
@@ -1863,6 +1866,8 @@ private fun RowSeeAll(
         if (!byRelease) {
             readForOrder = false
         } else if (!readForOrder) {
+            // A read already running would swallow this one.
+            feed.state.first { !it.loading }
             readForOrder = true
             feed.loadMore({ 0 }, want = 1)
         }
@@ -1881,6 +1886,21 @@ private fun RowSeeAll(
         if (!ready) return@LaunchedEffect
         withFrameNanos {}
         val _ = runCatching { firstTile.requestFocus() }
+        if (filterable) {
+            // The pills stay in view where they and the whole first card fit (a large font may not let
+            // them); else the page opens on the card at the top, and Up reaches the pills.
+            withFrameNanos {}
+            withFrameNanos {}
+            grid.scrollToItem(0)
+            val card = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 1 }
+            if (card == null || card.offset.y + card.size.height > grid.layoutInfo.viewportEndOffset) {
+                grid.scrollToItem(1)
+                // A card a few pixels short of fitting takes them from the room kept over it for the focus.
+                val top = grid.layoutInfo
+                val over = top.visibleItemsInfo.firstOrNull { it.index == 1 }?.let { it.offset.y + it.size.height - top.viewportEndOffset } ?: 0
+                if (over > 0) grid.scrollBy(minOf(over, top.beforeContentPadding).toFloat())
+            }
+        }
     }
     val lastTile = remember { FocusRequester() }
     val keepLooking: () -> Unit = {
@@ -1914,8 +1934,7 @@ private fun RowSeeAll(
                         title,
                         style = M3MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = Tone.text,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        // Wraps as far as it needs: a large font beside the button takes four lines.
                         modifier = Modifier.weight(1f).padding(start = 4.dp),
                     )
                     if (filterable) {

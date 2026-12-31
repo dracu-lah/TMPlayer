@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.HomeRow
@@ -64,9 +65,18 @@ class PhoneSeeAllFiltersTest {
     private val watched = video(-1, 1, "Harbour walk.mp4")
     private val fresh = video(-2, 2, "Harbour talk.mp4")
 
-    private fun open(feed: RowFeed? = null, shelf: List<MediaItem> = listOf(watched, fresh), seen: (MediaItem) -> Boolean = { it == watched }) {
+    private fun open(
+        feed: RowFeed? = null,
+        shelf: List<MediaItem> = listOf(watched, fresh),
+        seen: (MediaItem) -> Boolean = { it == watched },
+        font: Float = 1f,
+    ) {
         Motion.reduced = true
         rule.setContent {
+            val base = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density, font),
+            ) {
             TMPlayerTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomePane(
@@ -81,6 +91,7 @@ class PhoneSeeAllFiltersTest {
                         carouselOn = false,
                     )
                 }
+            }
             }
         }
         rule.waitForIdle()
@@ -110,6 +121,20 @@ class PhoneSeeAllFiltersTest {
         assertEquals(1, listed("Harbour talk"))
         press(hasTestTag("see-all-clear"))
         assertEquals(1, listed("Harbour walk"))
+    }
+
+    @Test
+    fun atTheLargestFontTheTitleWrapsWholeWithAFilterOn() {
+        open(font = 2f)
+        unwatched()
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        // The page's title is drawn after the Home row's own, which lies under it.
+        val titles = rule.onAllNodes(hasText("Recently added", substring = true), useUnmergedTree = true)
+        titles[titles.fetchSemanticsNodes().lastIndex].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val title = layouts.single()
+        val words = title.layoutInput.text.text
+        assertEquals("cut short", false, title.isLineEllipsized(title.lineCount - 1))
+        for (line in 1 until title.lineCount) assertEquals("broken inside a word", ' ', words[title.getLineStart(line) - 1])
     }
 
     @Test

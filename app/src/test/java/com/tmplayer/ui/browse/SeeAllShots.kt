@@ -103,12 +103,27 @@ abstract class SeeAllShots(private val device: String, private val tv: Boolean =
     private fun chip(tag: String) {
         if (tv) {
             focus(hasTestTag(tag))
-            rule.onAllNodes(isFocused()).onFirst().performKeyInput { pressKey(Key.DirectionCenter) }
-            settle()
+            press(hasTestTag(tag))
         } else {
             rule.onAllNodes(hasClickAction() and (hasAnyAncestor(hasTestTag(tag)) or hasTestTag(tag))).onFirst().performClick()
             settle()
         }
+    }
+
+    /** The television's panel opens in touch mode, where no line shows the focus ring. */
+    private fun ring() {
+        val window = org.robolectric.shadows.ShadowDialog.getLatestDialog()?.window?.decorView?.parent ?: return
+        rule.runOnUiThread {
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+                window, "ensureTouchMode",
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+            )
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+                window, "windowFocusChanged",
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true),
+            )
+        }
+        settle()
     }
 
     private fun open(
@@ -186,12 +201,12 @@ abstract class SeeAllShots(private val device: String, private val tv: Boolean =
         shot("1-plain", v)
         unwatched()
         sortPanel()
+        if (tv) ring()
         shot("2-panel", v)
-        // Open: a chat picked in the television's panel; its rows are not reached from here yet.
-        if (tv) return
-        press(hasText("Chat"))
+        // A television's panel lists the chats flat and closes on the pick.
+        if (!tv) press(hasText("Chat"))
         press(hasText("Riverside garden club") and hasClickAction())
-        press(hasText("Done"))
+        if (!tv) press(hasText("Done"))
         shot("3-filtered", v)
     }
 
