@@ -2136,6 +2136,8 @@ html[data-motion="reduce"] .wide-card:active .wide-card-art { transform: none; }
   opacity: .72;
   transform: scale(1.08);
 }
+/* "Reduce blur": the fill stays, sharp and dimmed. An 18+ picture keeps its blur. */
+html[data-noblur] .wide-card-art:not(.blurred) > .wide-card-fill:not(.blurred) { filter: none; opacity: .3; }
 :root[data-form="tv"] .wide-card-fill { display: none; }
 .wide-card-hover {
   position: absolute;
