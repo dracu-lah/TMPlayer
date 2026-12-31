@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,8 +39,10 @@ import com.tmplayer.desktop.cast.CastPlaybackEngine
 import com.tmplayer.desktop.cast.DesktopCast
 import com.tmplayer.desktop.cast.ReceiverKind
 import com.tmplayer.ui.components.AddTvDialog
+import com.tmplayer.ui.components.MenuGap
 import com.tmplayer.ui.components.TmDropdownMenu
 import com.tmplayer.ui.components.PressButton
+import com.tmplayer.ui.components.TmMenuItem
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
@@ -131,7 +131,7 @@ internal fun CastButton(presence: CastBarPresence) {
                 }
                 for (device in devices) {
                     val busy = (state as? DesktopCast.State.Connecting)?.device?.id == device.id
-                    DropdownMenuItem(
+                    TmMenuItem(
                         text = {
                             Column {
                                 Text(device.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -156,8 +156,8 @@ internal fun CastButton(presence: CastBarPresence) {
                         },
                     )
                 }
-                HorizontalDivider()
-                DropdownMenuItem(
+                MenuGap()
+                TmMenuItem(
                     text = { Text(s.castAddEntry) },
                     leadingIcon = { Icon(TmIcons.Add, null, Modifier.size(18.dp)) },
                     onClick = {
@@ -166,7 +166,7 @@ internal fun CastButton(presence: CastBarPresence) {
                     },
                 )
                 if (connected != null) {
-                    DropdownMenuItem(
+                    TmMenuItem(
                         text = { Text(s.castStop) },
                         leadingIcon = { Icon(TmIcons.Close, null, Modifier.size(18.dp)) },
                         onClick = {
