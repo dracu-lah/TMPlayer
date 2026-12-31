@@ -179,6 +179,7 @@ export function TvBar() {
         if (s !== scrolled()) setScrolled(s)
     }
     onMount(() => {
+        tvMark('bar')
         onScroll()
         addEventListener('scroll', onScroll, { passive: true })
         onCleanup(() => removeEventListener('scroll', onScroll))

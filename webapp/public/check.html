@@ -357,7 +357,9 @@ function telegramCall() {
   var gone = function () { return request(indexedDB.deleteDatabase(WORKER_DB)) }
   return new Promise(function (ok, no) {
     var w = new Worker(url, { name: WORKER_NAME })
-    var end = function (e) { w.terminate(); if (e) no(e); else ok() }
+    var end = function (e) { clearTimeout(timer); w.terminate(); if (e) no(e); else ok() }
+    // Sooner than the step's own limit: a silent worker must not stay, with its storage, beside the next one.
+    var timer = setTimeout(function () { end(new Error('no answer from the worker')) }, WORKER_MS * 2)
     w.onmessage = function (ev) {
       var m = ev.data
       if (!m || m.id !== 1) return
