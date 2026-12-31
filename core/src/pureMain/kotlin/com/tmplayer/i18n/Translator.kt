@@ -23,6 +23,13 @@ object Translator {
     @Volatile
     var pseudoEnabled: Boolean = false
 
+    /** The key list the flat catalogs share, read once. */
+    private val flatKeys: FlatCatalog.Keys? by lazy {
+        bundledCatalog("keys", "flat")?.let { source ->
+            FlatCatalog.readKeys(source) ?: null.also { Logger.w(TAG, "i18n/keys.flat is damaged") }
+        }
+    }
+
     private val englishPatterns: Map<String, LazyPattern> by lazy {
         val texts = texts(Languages.ENGLISH) ?: error("i18n/en.json is missing")
         texts.mapValues { LazyPattern(it.value) }
@@ -106,13 +113,13 @@ object Translator {
      */
     private fun texts(tag: String): Map<String, String>? =
         provided[tag]?.let { fromJson(tag, it) }
-            ?: textsFrom(tag, bundledCatalog(tag, "flat"), null)
+            ?: textsFrom(tag, flatKeys, bundledCatalog(tag, "flat"), null)
             ?: resource(tag)?.let { fromJson(tag, it) }
 
     /** [flat] when it is whole, else [json]: a damaged flat file never loses a language. */
-    internal fun textsFrom(tag: String, flat: String?, json: String?): Map<String, String>? {
+    internal fun textsFrom(tag: String, keys: FlatCatalog.Keys?, flat: String?, json: String?): Map<String, String>? {
         if (flat != null) {
-            FlatCatalog.read(flat)?.let { return it }
+            keys?.let { FlatCatalog.read(it, flat) }?.let { return it }
             Logger.w(TAG, "i18n/$tag.flat is damaged")
         }
         return json?.let { fromJson(tag, it) }
