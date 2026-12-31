@@ -141,6 +141,11 @@ data class MediaItem(
      * Only tells bare numbered files of two senders apart ([SplitPieces.join]); not part of equality.
      */
     val senderId: Long = 0,
+    /**
+     * Whether the file's first bytes open a video container of its own ([SplitPieces.withHeads]):
+     * null where they were not read, which is most files. Not part of equality.
+     */
+    val opensAsVideo: Boolean? = null,
 ) {
     /**
      * Telegram's stable id of the picture [thumbnailFileId] names (`file.remote.uniqueId`), or empty

@@ -4,6 +4,9 @@ import com.tmplayer.platform.putIfMissing
 import com.tmplayer.platform.sortedByKey
 import com.tmplayer.platform.sortedDistinct
 import com.tmplayer.i18n.L
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -312,11 +315,52 @@ object SplitPieces {
 
     /**
      * Whether [ordered] files named like ordinary ones are whole videos each: a later one states a
-     * length of its own, which takes a header, and a raw byte piece after the first has none. Such
-     * files play one after another ([MediaItem.parts]), their bytes never joined. A later file sent
-     * as a document states no length and is judged by its size alone ([cutAlike]).
+     * length of its own, which takes a header, or opens as a container itself
+     * ([MediaItem.opensAsVideo]), and a raw byte piece after the first does neither. Such files play
+     * one after another ([MediaItem.parts]), their bytes never joined. Where no later file's start
+     * was read, a picture of its own on a later "Name.part002.mkv" sent as a document stands in:
+     * Telegram draws none from bytes with no header. A start that was read overrules the picture.
      */
-    fun wholeVideos(ordered: List<MediaItem>): Boolean = ordered.drop(1).any { it.durationSec > 0 }
+    fun wholeVideos(ordered: List<MediaItem>): Boolean {
+        val later = ordered.drop(1)
+        if (later.any { it.durationSec > 0 || it.opensAsVideo == true }) return true
+        return later.none { it.opensAsVideo != null } && later.any { namedAsPartVideo(it) && hasOwnPicture(it) }
+    }
+
+    /** A "Name.part002.mkv": a splitter's byte piece, or a whole video that is one part of several. */
+    private fun namedAsPartVideo(item: MediaItem): Boolean = item.splitPiece?.certain == false &&
+        item.fileName.trim().substringAfterLast('.', "").lowercase() in MediaText.VIDEO_EXTENSIONS
+
+    private fun hasOwnPicture(item: MediaItem): Boolean =
+        item.thumbnailFileId != 0 && item.thumbnailFileId != item.albumPhotoFileId
+
+    /**
+     * [items] with [MediaItem.opensAsVideo] read for the later parts whose name leaves it open
+     * whether they are byte pieces ("Name.part002.mkv"), through [head], a file's first bytes. At
+     * most [HEAD_READS] files, all at once and within [HEAD_WAIT_MS], so a listing never waits long
+     * on a slow connection: a read that fails or is late leaves null, for [wholeVideos] to judge.
+     */
+    suspend fun withHeads(items: List<MediaItem>, head: suspend (MediaItem) -> ByteArray?): List<MediaItem> {
+        val asked = items.asSequence()
+            .filter { it.durationSec <= 0 && (it.splitPiece?.number ?: 0) > 1 && namedAsPartVideo(it) }
+            .take(HEAD_READS)
+            .toList()
+        if (asked.isEmpty()) return items
+        val read = coroutineScope {
+            asked.map { item ->
+                async {
+                    val bytes = withTimeoutOrNull(HEAD_WAIT_MS) { runCatchingCancellable { head(item) }.getOrNull() }
+                    // Too few bytes to hold either mark say nothing.
+                    item.id to bytes?.takeIf { it.size >= HEAD_MARK }?.let(ArchiveSniff::videoHead)
+                }
+            }.awaitAll()
+        }.toMap()
+        return items.map { item -> read[item.id]?.let { item.copy(opensAsVideo = it).keptReads(item) } ?: item }
+    }
+
+    private const val HEAD_READS = 8
+    private const val HEAD_WAIT_MS = 3_000L
+    private const val HEAD_MARK = 8
 
     /** The number of a file named by a number alone, "001.mkv", or null for any other name. */
     fun bareNumber(fileName: String): Int? {

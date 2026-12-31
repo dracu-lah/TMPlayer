@@ -291,6 +291,8 @@ class ChatRepository(private val td: TdlClient) {
                 .distinctBy { it.messageId }.sortedByDescending { it.messageId }
                 // An album's videos without a caption of their own read as the album's.
                 .let(MediaMapper::shareAlbumCaptions)
+                // "Name.part002.mkv" may be a whole video or a byte piece: its first bytes say.
+                .let { SplitPieces.withHeads(it, ::headOf) }
 
             val next = cursors.copy(
                 video = settled.lanes[0].next,
