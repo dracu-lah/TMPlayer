@@ -217,6 +217,9 @@ export interface Header {
  * A failed read is kept in `failure.error`, so a lost connection is not taken for a damaged file.
  * Throws Unplayable `no-picture` for a file without a picture; the caller checks the rest.
  */
+/** Where to start, asked once the header has said how long the file is (seconds). */
+export type Place = (duration: number) => Promise<number>
+
 export async function readHeader(L: LibAV, file: MediaFile, container: string, durationHint: number, failure: { error: unknown }): Promise<Header> {
     const name = `in-${file.key.replace(/[^\w.-]/g, '_')}`
     const onRead = async (n: string, pos: number, len: number) => {
@@ -346,7 +349,7 @@ export class LibavEngine extends FeedEngine {
      * Reads the header of `file` and plays it from `start` with the first sound it decodes; with
      * `start` null it only reads the header (the survey), and the caller destroys it.
      */
-    static async open(file: MediaFile, video: HTMLVideoElement, container: string, durationHint: number, start: number | null, ev: EngineEvents): Promise<LibavEngine> {
+    static async open(file: MediaFile, video: HTMLVideoElement, container: string, durationHint: number, start: number | null, ev: EngineEvents, place?: Place): Promise<LibavEngine> {
         const t0 = performance.now()
         const L = await startLibav()
         /** A read that failed (a lost connection), so the failure is not taken for a damaged file. */
@@ -376,7 +379,7 @@ export class LibavEngine extends FeedEngine {
             }
             engine.pkt = await L.av_packet_alloc()
             if (debug) console.debug('[libav] opened', container, vname, sounds.map((s) => s.internalCodecId), Math.round(performance.now() - t0), 'ms')
-            if (start !== null) engine.begin(start)
+            if (start !== null) engine.begin(place ? await place(h.duration) : start)
             return engine
         } catch (e) {
             terminateLibav(L)

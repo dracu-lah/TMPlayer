@@ -13,7 +13,7 @@ import { startDrawing, type Drawing } from './canvasdraw.ts'
 import { cueOverlay } from './cueoverlay.ts'
 import { boostLevel, limiterBetween } from './boost.ts'
 import { codecName, SeekThrottle, Unplayable, type Engine, type EngineEvents, type SoundTrack } from './engines.ts'
-import { AV_PKT_FLAG_KEY, debug, phone, readHeader, terminateLibav, toSeconds, type Header, type LibavSound, type Picture } from './libav.ts'
+import { AV_PKT_FLAG_KEY, debug, phone, readHeader, terminateLibav, toSeconds, type Header, type LibavSound, type Picture, type Place } from './libav.ts'
 import { downmix, soundPlanes, yuvPlanes, type Planes } from './libavplanes.ts'
 import { startLibav, type LibAV } from './libavload.ts'
 import { screenAwake } from './wakeLock.ts'
@@ -372,7 +372,7 @@ export class CanvasEngine implements Engine {
      * cannot (no decoder in the build, a picture larger than it decodes in time, nothing to draw
      * on), with everything let go.
      */
-    static async open(file: MediaFile, video: HTMLVideoElement, container: string, durationHint: number, start: number, ev: EngineEvents): Promise<CanvasEngine> {
+    static async open(file: MediaFile, video: HTMLVideoElement, container: string, durationHint: number, start: number, ev: EngineEvents, place?: Place): Promise<CanvasEngine> {
         const t0 = performance.now()
         if (!canvasSupported()) throw new Unplayable({ kind: 'picture', codec: container })
         const L = await startLibav()
@@ -381,6 +381,7 @@ export class CanvasEngine implements Engine {
         let ctx: AudioContext | null = null
         try {
             const h = await readHeader(L, file, container, durationHint, failure)
+            if (place) start = await place(h.duration)
             const words = h.codecWords
             if (!(await L.avcodec_find_decoder(h.pic.codecId))) throw new Unplayable({ kind: 'picture', codec: words })
             const cores = navigator.hardwareConcurrency || 2
