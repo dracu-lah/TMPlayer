@@ -1,3 +1,6 @@
+// RowFeed's constructor is the ui module's own: the app's SeeAllFixture reaches it the same way.
+@file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+
 package com.tmplayer.desktop.ui
 
 import androidx.compose.ui.semantics.getOrNull
@@ -15,6 +18,20 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.performScrollToNode
+import com.tmplayer.data.AddedChats
+import com.tmplayer.data.AddedChoice
+import com.tmplayer.data.AddedMode
+import com.tmplayer.data.ChatGate
+import com.tmplayer.data.FeedLane
+import com.tmplayer.data.LibraryIndex
+import com.tmplayer.data.MediaCursors
+import com.tmplayer.data.MediaPage
+import com.tmplayer.data.PlayPolicy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.DownloadRunner
 import com.tmplayer.data.HomeRow
@@ -92,6 +109,9 @@ class HomeReleasesDesktopTest {
     fun tidy() {
         ReleasesNote.thisStart = null
         HomeReleasesHold.held = false
+        PlayPolicy.storeBuild = false
+        ChatGate.set(null)
+        BigScreen.override = null
     }
 
     private fun androidx.compose.ui.test.ComposeUiTest.home() {
@@ -183,5 +203,113 @@ class HomeReleasesDesktopTest {
         seeAll(L.homeRowRecent)
         waitUntil(timeoutMillis = 10_000) { count(L.homeSeeAllReleasedOrder) == 1 }
         waitUntil(timeoutMillis = 10_000) { count("Night ferry") == 1 }
+    }
+
+    private val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+
+    private fun plain(n: Int, name: String) = video(n, name).copy(date = 1_700_000_000 - n)
+
+    private fun letters(n: Int) = "${'a' + n / 26}${'a' + n % 26}${'a' + n * 7 % 26}"
+
+    private var shelf = holidays(8)
+
+    private fun holidays(count: Int) = (1..count).map { plain(it, "Holiday ${letters(it)}") }
+
+    /** A feed over one chat, two videos of [older] a page, as the app's SeeAllFixture. */
+    private fun feed(older: List<MediaItem>, page: Int = 2, before: () -> Unit) = com.tmplayer.ui.browse.RowFeed(
+        CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        listOf(FeedLane(-1L, MediaCursors(video = 0), oldest = shelf.minOf { it.date })),
+        shelf,
+        recent(),
+        { _: Long, cursors: MediaCursors ->
+            before()
+            val from = cursors.video.toInt()
+            val items = older.drop(from).take(page)
+            MediaPage(items, MediaCursors(video = (from + items.size).toLong()), endReached = from + items.size >= older.size)
+        },
+        { items: List<MediaItem> -> items },
+        Dispatchers.Unconfined,
+    )
+
+    private fun recent() = HomeRow.Recent(shelf.map { ShelfEntry.File(it) }, loaded = true, chatIds = listOf(-1L), beside = shelf.map { ShelfEntry.File(it) })
+
+    private fun androidx.compose.ui.test.ComposeUiTest.paged(feed: com.tmplayer.ui.browse.RowFeed?) {
+        setContent {
+            TmMaterialTheme(dark = true) {
+                androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.nav.LocalBackStack provides shell.backStack) {
+                    androidx.compose.material3.Surface(color = com.tmplayer.ui.theme.Tone.background) {
+                        HomeRowsView(shell, listOf(recent()), emptyList(), emptyMap(), seeAll = { feed }, onRowShown = {}, onArtWanted = {}, onRefresh = {}, layout = com.tmplayer.data.HomeLayout(carousel = false))
+                    }
+                }
+            }
+        }
+        seeAll(L.homeRowRecent)
+    }
+
+    /** A page read after the chip went on is asked of the index, so its new releases count. */
+    @Test
+    fun `new releases of the pages just read count towards the screenful`() = runComposeUiTest {
+        PlayPolicy.storeBuild = false
+        ChatGate.set(setOf(-1L))
+        AddedChats.set(AddedChoice(AddedMode.All))
+        val older = (1..200).map { plain(100 + it, "Harbour day ${letters(it)} $year") }
+        // Long enough that nothing is read before the chip is on.
+        shelf = holidays(60)
+        var reads = 0
+        // As the app: a page's videos are in the index once it has been read.
+        val feed = feed(older, page = 8) { LibraryIndex.note(older.drop(8 * reads++).take(8)) }
+        paged(feed)
+        tag("see-all-fresh").performClick()
+        waitUntil(timeoutMillis = 10_000) { !feed.state.value.loading && reads >= 2 }
+        waitForIdle()
+        assertFalse("rests at Keep looking after $reads reads though matches arrived", feed.state.value.resting)
+        assert(reads < 6) { "read every page of a go: $reads" }
+    }
+
+    @Test
+    fun `the keyboard stays on a chip that is turned on`() = runComposeUiTest {
+        paged(null)
+        tag("see-all-fresh").requestFocus()
+        tag("see-all-fresh").performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Enter) }
+        waitUntil(timeoutMillis = 10_000) { count(L.homeSeeAllNone) == 1 }
+        tag("see-all-fresh").assertIsSelected().assertIsFocused()
+    }
+
+    @Test
+    fun `by Release date one go of pages is read, and Keep looking reads the next`() = runComposeUiTest {
+        kotlinx.coroutines.runBlocking { settings.setRecentSort(com.tmplayer.data.VideoSort.Released) }
+        var reads = 0
+        val feed = feed((1..200).map { plain(20 + it, "Harbour day ${letters(it)}") }) { reads++ }
+        paged(feed)
+        runCatching { waitUntil(timeoutMillis = 10_000) { reads == 6 && !feed.state.value.loading } }
+        assert(reads == 6 && !feed.state.value.loading) { "reads $reads ${feed.state.value.copy(entries = emptyList())}" }
+        fun toFoot() {
+            onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.hasAnyDescendant(hasText("Holiday", substring = true)))
+                .performScrollToNode(hasText(L.commonKeepLooking))
+        }
+        toFoot()
+        assert(reads == 6) { "scrolling read more: $reads" }
+        onNodeWithText(L.commonKeepLooking).performClick()
+        waitUntil(timeoutMillis = 10_000) { reads == 12 && !feed.state.value.loading }
+    }
+
+    @Test
+    fun `big screen Back closes the card, then takes the filters off, then leaves`() = runComposeUiTest {
+        BigScreen.override = com.tmplayer.desktop.DesktopLayout.Tv
+        paged(null)
+        fun back() {
+            runOnIdle { shell.backStack.handleBack() }
+            waitForIdle()
+        }
+        tag("see-all-unwatched").performClick()
+        tag("see-all-sort").performClick()
+        waitUntil(timeoutMillis = 10_000) { count(L.gridSortReleased) > 0 }
+        back()
+        tag("see-all-unwatched").assertIsSelected()
+        assert(count(L.gridSortReleased) == 0) { "the card is still up" }
+        back()
+        tag("see-all-unwatched").assertIsNotSelected()
+        back()
+        tag("see-all-unwatched").assertDoesNotExist()
     }
 }

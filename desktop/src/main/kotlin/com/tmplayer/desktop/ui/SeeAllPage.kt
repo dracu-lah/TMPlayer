@@ -60,6 +60,7 @@ import com.tmplayer.ui.components.rememberPopoverAnchor
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -82,6 +83,8 @@ internal class RecentSeeAll(
     val read: Int,
     /** True while the index has not answered for the order or the New releases chip. */
     val waitingDates: Boolean,
+    /** False until the kept order has been read: a page asked for before would stand in that order's way. */
+    val orderRead: Boolean,
     val line: String,
     val chips: List<SeeAllChip>,
     val menu: VideoMenuState,
@@ -129,12 +132,7 @@ internal fun rememberRecentSeeAll(
     var releases by remember { mutableStateOf<Pair<List<Long>, SeeAllReleases>?>(null) }
     LaunchedEffect(asksIndex, entries, row.chatIds) {
         if (!asksIndex) return@LaunchedEffect
-        val fresh = LibraryIndex.releases(row.chatIds.toSet(), limit = Int.MAX_VALUE)
-        releases = row.chatIds to SeeAllReleases(
-            entries,
-            LibraryIndex.releaseDates(),
-            fresh.flatMapTo(HashSet()) { SeeAllReleases.ids(it.entry) },
-        )
+        releases = row.chatIds to SeeAllReleases(entries, LibraryIndex.releaseDates(), freshIds(row.chatIds))
     }
     // The list the index answered about, so a page that lands moves in once its dates are known.
     val known = releases?.takeIf { asksIndex && it.first == row.chatIds }?.second
@@ -149,9 +147,8 @@ internal fun rememberRecentSeeAll(
         }
     }
     // Reads the picks when called, so a read already running counts under the ones in force.
-    val screened: (List<ShelfEntry>) -> List<ShelfEntry> = {
-        SeeAllFilters.screen(SeeAllFilters.ordered(it, order, known), inForce(), chatIds, progressOf, System.currentTimeMillis() / 1000, known?.fresh)
-    }
+    fun screened(list: List<ShelfEntry>, fresh: Set<String>? = known?.fresh) =
+        SeeAllFilters.screen(SeeAllFilters.ordered(list, order, known), inForce(), chatIds, progressOf, System.currentTimeMillis() / 1000, fresh)
     // By release date nothing is drawn before the dates are in, so no card is seen to move.
     val shown = remember(listed, memory.picks, row.chatIds, watch, order, known) { if (byRelease && known == null) emptyList() else screened(listed) }
     val sortAnchor = rememberPopoverAnchor()
@@ -169,6 +166,8 @@ internal fun rememberRecentSeeAll(
         if (!byRelease) {
             memory.readForOrder = false
         } else if (!memory.readForOrder) {
+            // A read already running would swallow this one.
+            feed.state.first { !it.loading }
             memory.readForOrder = true
             feed.loadMore({ 0 }, want = 1)
         }
@@ -179,8 +178,12 @@ internal fun rememberRecentSeeAll(
             // One go of pages, then Keep looking: the order moves only when asked.
             byRelease && !picks.on -> feed.loadMore({ 0 }, want = 1)
             !picks.on -> feed.loadMore()
-            // Short of three lines: one go of pages towards a screenful, then Keep looking.
-            else -> feed.loadMore({ screened(it).size }, want = maxOf(shown.size + 1, perLine * 3))
+            // Short of three lines: one go of pages towards a screenful, then Keep looking. The pages
+            // just read are asked of the index again: `known` was answered before them.
+            else -> feed.loadMore(
+                { screened(it, if (inForce().fresh) freshIds(chatIds) else null).size },
+                want = maxOf(shown.size + 1, perLine * 3),
+            )
         }
     }
     val menu = VideoMenuState(
@@ -206,6 +209,7 @@ internal fun rememberRecentSeeAll(
     )
     return RecentSeeAll(
         picks, order, shown, entries.size, waitingDates,
+        orderRead = !offered || stored != null,
         line = SeeAllFilters.line(picks, shown.size, fed?.done != false, s, chatTitle, order),
         chips = SeeAllFilters.chips(picks, s, chatTitle),
         menu = menu,
@@ -215,6 +219,10 @@ internal fun rememberRecentSeeAll(
         type = typeCard,
     )
 }
+
+/** The videos of [chatIds] that are new releases, as [SeeAllReleases] names them. */
+private suspend fun freshIds(chatIds: List<Long>): Set<String> =
+    LibraryIndex.releases(chatIds.toSet(), limit = Int.MAX_VALUE).flatMapTo(HashSet()) { SeeAllReleases.ids(it.entry) }
 
 /** The header's Sort and filter button. */
 @Composable

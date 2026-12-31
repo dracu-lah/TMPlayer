@@ -97,9 +97,10 @@ class RowFeed internal constructor(
     /**
      * As [loadMore], for a page that screens its tiles: reads on until [shown] counts [want] of
      * them (one more than now when null), so a filter that leaves the page short stops after one
-     * go of [STEPS] pages and rests.
+     * go of [STEPS] pages and rests. [shown] may wait: a filter the index answers asks it again
+     * about the pages just read.
      */
-    fun loadMore(shown: (List<ShelfEntry>) -> Int, want: Int?) {
+    fun loadMore(shown: suspend (List<ShelfEntry>) -> Int, want: Int?) {
         if (job?.isActive == true || _state.value.done) return
         _state.update { it.copy(loading = true, failure = null, resting = false) }
         job = scope.launch {
