@@ -29,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The sync question's answers on a television (HX96), by remote alone: the remote starts on
- * "Merge, newest wins", Down walks to "Use this device" and "Use Mi TV", Up walks back, OK answers.
+ * "Merge", Down walks to "Use this device" and "Use Mi TV", Up walks back, OK answers.
  * The answers are drawn inline here: Robolectric gives no focus order inside a dialog window, and
  * the panel's Back is the window's own dismiss (FloatingWindow), which puts the question off.
  */

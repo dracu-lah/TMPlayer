@@ -158,7 +158,7 @@ fun SyncOptionButton(option: SyncOption) {
 }
 
 /**
- * The three answers, the recommended one first: Merge, newest wins; Use this device; Use the other
+ * The three answers as buttons, the recommended one first and filled: Merge; Use this device; Use the other
  * device, each with what it keeps. With [takeFocus] the first takes the remote or the keyboard as it
  * appears, so a television's OK on the first press is the answer that loses nothing.
  */

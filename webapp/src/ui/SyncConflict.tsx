@@ -1,5 +1,5 @@
 // Which lists to keep, when this browser and the sync file disagree on the main things (HX96, the
-// apps' SyncConflictDialog): Merge, newest wins (recommended, and where focus starts, so a stray
+// apps' SyncConflictDialog): Merge (recommended, and where focus starts, so a stray
 // Enter or a TV remote's OK loses nothing), Use this device, Use the other device, each with what it
 // keeps. Escape, the TV's Back, a press on the backdrop and "Ask me next time" all put it off: this
 // browser's lists stay as they are and it is asked again when the app opens next.

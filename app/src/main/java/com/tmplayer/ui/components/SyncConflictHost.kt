@@ -48,7 +48,7 @@ fun SyncConflictHost(settings: SettingsStore, active: Boolean) {
 }
 
 /**
- * The television's panel: the remote starts on "Merge, newest wins", Down walks the answers and
+ * The television's panel: the remote starts on "Merge", Down walks the answers and
  * "Ask me next time", and Back is the same as that last one: this device's lists stay as they are
  * and the question comes back at the next start.
  */
