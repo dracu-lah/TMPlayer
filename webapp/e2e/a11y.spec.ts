@@ -175,11 +175,15 @@ test('Sign out is a quiet row that asks first', async ({ page }) => {
     await page.goto('/settings')
     const button = page.getByRole('button', { name: 'Sign out of Telegram' })
     await expect(button).toBeVisible()
+    // Every row is a tile: this one carries the same fill as the rest, never a red one.
     const look = await button.evaluate((el) => {
-        const s = getComputedStyle(el)
-        return { background: s.backgroundColor }
+        const probe = el.parentElement!.appendChild(document.createElement('i'))
+        probe.style.backgroundColor = 'var(--group-card)'
+        const tile = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        return { background: getComputedStyle(el).backgroundColor, tile }
     })
-    expect(look.background, 'no filled background').toMatch(/^rgba\(0, 0, 0, 0\)$|^transparent$/)
+    expect(look.background, 'the fill of any other row').toBe(look.tile)
     await expect(page.locator('.set-card').filter({ has: button }), 'a row in its own card, not a wide button').toHaveCount(1)
     await button.click()
     const ask = page.getByRole('dialog')
