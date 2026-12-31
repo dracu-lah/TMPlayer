@@ -113,6 +113,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tmplayer.data.HomeRow
+import com.tmplayer.data.HomeOrder
 import com.tmplayer.data.HomeRows
 import com.tmplayer.data.WorkStatus
 import com.tmplayer.data.MediaItem
@@ -402,6 +403,27 @@ internal fun HomePane(
     // Recently added's See all page, by the row's key, so a turn of the phone keeps it open.
     var seeAllKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val seeAllRow = seeAllKey?.let { key -> rows.firstOrNull { it.key == key && (it is HomeRow.Recent || it is HomeRow.FolderVideos) } }
+    // The New releases row's key while the page opened from it, and so with its chip on, is up.
+    var freshFrom by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // The rows' own scroll, for [HomeReleasesHold].
+    val releasesScroll = com.tmplayer.ui.components.rememberAheadListState()
+    val recentScroll = com.tmplayer.ui.components.rememberAheadListState()
+    var fingerOn by remember { mutableStateOf<String?>(null) }
+    var remoteOn by remember { mutableStateOf<String?>(null) }
+    // Read off the frame: a scroll must not recompose Home.
+    LaunchedEffect(releasesScroll, recentScroll) {
+        androidx.compose.runtime.snapshotFlow {
+            fingerOn != null || remoteOn == HomeOrder.RELEASES || remoteOn == HomeOrder.RECENT ||
+                listOf(releasesScroll, recentScroll).any { it.isScrollInProgress || it.firstVisibleItemIndex > 0 || it.firstVisibleItemScrollOffset > 0 }
+        }.collect { com.tmplayer.ui.browse.HomeReleasesHold.held = it }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.tmplayer.ui.browse.HomeReleasesHold.held = false } }
+    // The "New row" line under New releases' heading, and its Hide.
+    val noteContext = androidx.compose.ui.platform.LocalContext.current
+    val noteSettings = remember(noteContext) { SettingsStore(noteContext) }
+    val releasesNote = com.tmplayer.ui.browse.rememberReleasesNote(noteSettings, rows.any { it is HomeRow.Releases })
+    val noteScope = rememberCoroutineScope()
+    val hideReleases: () -> Unit = { noteScope.launch { noteSettings.setHomeRowOn(HomeOrder.RELEASES, false) } }
     // The row whose tiles the remote goes back to once its page closes.
     var returnTo by remember { mutableStateOf<String?>(null) }
     // More behind than a chat's grid: on the way up to the hero the row under the peeking one stays
@@ -954,7 +976,10 @@ internal fun HomePane(
                         // time, and again only when a refresh passed it by (HomeViewModel.request).
                         androidx.compose.runtime.DisposableEffect(row.key) {
                             onRowSeen(row)
-                            onDispose { onRowLeft(row) }
+                            onDispose {
+                                if (fingerOn == row.key) fingerOn = null
+                                onRowLeft(row)
+                            }
                         }
                         val isFirst = row === listed.first()
                         val title = homeRowTitle(row, s)
@@ -966,7 +991,9 @@ internal fun HomePane(
                             is HomeRow.Listed -> { { onSeeList(row.listId) } }
                             is HomeRow.Chat -> { { if (!touch) HomeChannelReturn.seeAll = row.key; onOpenChat(row.chatId) } }
                             is HomeRow.Recent, is HomeRow.FolderVideos -> { { seeAllKey = row.key } }
-                            is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Releases -> null
+                            is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders -> null
+                            // Recently added's page, New releases already on.
+                            is HomeRow.Releases -> rows.firstOrNull { it is HomeRow.Recent && it.hasMore }?.let { recent -> { freshFrom = row.key; seeAllKey = recent.key } }
                         }?.takeIf { row.hasMore || row is HomeRow.Listed }
                         // On a television "See all" is the row's last tile, where Right past the last
                         // video lands, as a television's rows end (user, 2026-10-28); a phone keeps it
@@ -974,7 +1001,7 @@ internal fun HomePane(
                         // Up stopping there made going up two presses a row.
                         val seeAllEnd = if (touch || seeAll == null) null else SeeAllEnd(
                             seeAll,
-                            poster = row is HomeRow.Recent || row is HomeRow.Chat || row is HomeRow.FolderVideos,
+                            poster = row is HomeRow.Recent || row is HomeRow.Releases || row is HomeRow.Chat || row is HomeRow.FolderVideos,
                             label = title,
                             landing = landingFocus.takeIf { row.key == landingSeeAll },
                         )
@@ -991,11 +1018,13 @@ internal fun HomePane(
                             Modifier.onFocusChanged { state ->
                                 if (state.hasFocus) {
                                     focusedSpot[0] = row.key
+                                    remoteOn = row.key
                                     HomeFocusMemory.spot = row.key
                                     HomeRowAsk.focused = HomeRowTarget(row.key, title)
                                     HomeRowAsk.focusedAt = listed.indexOf(row)
                                 } else if (focusedSpot[0] == row.key) {
                                     focusedSpot[0] = null
+                                    remoteOn = null
                                     HomeRowAsk.focused = null
                                 }
                             }
@@ -1015,7 +1044,24 @@ internal fun HomePane(
                                 }
                                 .then(if (lostTile?.row == row.key && lostTile.key == entry.key) Modifier.focusRequester(tileStandIn) else Modifier)
                         }
-                        Column(joinMotion(few = true).then(rowSpot)) {
+                        val heldState = when (row) {
+                            is HomeRow.Releases -> releasesScroll
+                            is HomeRow.Recent -> recentScroll
+                            else -> null
+                        }
+                        val finger = if (!touch || heldState == null) {
+                            Modifier
+                        } else {
+                            Modifier.pointerInput(row.key) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val down = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.any { it.pressed }
+                                        if (down) fingerOn = row.key else if (fingerOn == row.key) fingerOn = null
+                                    }
+                                }
+                            }
+                        }
+                        Column(joinMotion(few = true).then(rowSpot).then(finger)) {
                             RowHeading(
                                 title,
                                 start = start,
@@ -1023,7 +1069,9 @@ internal fun HomePane(
                                 seeAll = seeAll.takeIf { touch },
                                 onHold = edit?.let { { it.open(row.key, title) } }.takeIf { touch },
                                 mark = (row as? HomeRow.FolderVideos)?.let { folder -> { FolderHeadingMark(folder.folderId, layout.folderMarks) } },
+                                after = if (!touch && releasesNote && row is HomeRow.Releases) ({ ReleasesNoteLine(start = 0.dp, end = 0.dp, onHide = hideReleases) }) else null,
                             )
+                            if (touch && releasesNote && row is HomeRow.Releases) ReleasesNoteLine(start, rowEnd, hideReleases)
                             if (!loaded) {
                                 PlaceholderRow(start, endClearance = rowEndClearance, poster = row is HomeRow.Recent || row is HomeRow.Chat || row is HomeRow.FolderVideos)
                                 return@Column
@@ -1190,8 +1238,16 @@ internal fun HomePane(
                                     }
                                 }
                                 is HomeRow.FolderVideos -> ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
-                                // Not drawn yet: nothing builds it before the row's own screens do.
-                                is HomeRow.Releases -> Unit
+                                is HomeRow.Releases -> {
+                                    // Back from its See all page, the remote lands on this row again.
+                                    if (!touch) LaunchedEffect(returnTo) {
+                                        if (returnTo != row.key) return@LaunchedEffect
+                                        withFrameNanos {}
+                                        val _ = runCatching { tilesFocus.requestFocus() }
+                                        returnTo = null
+                                    }
+                                    ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, state = heldState, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
+                                }
                                 is HomeRow.Unwatched -> ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
                                 is HomeRow.Chat -> ShelfRows(row.entries, watch, touch, isFirst, first, { row.title }, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
                                 is HomeRow.Recent -> if (row.noneChosen) {
@@ -1212,7 +1268,7 @@ internal fun HomePane(
                                         val _ = runCatching { tilesFocus.requestFocus() }
                                         returnTo = null
                                     }
-                                    ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, inOrder(row.entries, onPlay), onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
+                                    ShelfRows(row.drawn, watch, touch, isFirst, first, chatTitle, inOrder(row.drawn, onPlay), onHoldMedia, start, end, rowTiles, seeAllEnd, state = heldState, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
                                 }
                             }
                             // "Keep my place on all my devices?" (FQ12), right under Continue watching and
@@ -1519,6 +1575,7 @@ internal fun HomePane(
     seeAllRow?.takeIf { paneShown }?.let { row ->
         RowSeeAll(
             row = row,
+            startFresh = freshFrom != null,
             title = homeRowTitle(row, LocalStrings.current),
             feed = remember(row.key) { feedOf(row) },
             watch = watch,
@@ -1530,7 +1587,8 @@ internal fun HomePane(
             onHold = onHoldMedia,
             onOpenSeries = { opened.open(it) },
             onClose = {
-                returnTo = row.key
+                returnTo = freshFrom ?: row.key
+                freshFrom = null
                 seeAllKey = null
             },
         )
@@ -1690,6 +1748,8 @@ private fun ShelfRows(
     /** A television's See all tile at the row's end; null on a phone and for a row that holds everything. */
     seeAll: SeeAllEnd? = null,
     endClearance: Dp = 0.dp,
+    /** The row's scroll where Home watches it ([com.tmplayer.ui.browse.HomeReleasesHold]). */
+    state: androidx.compose.foundation.lazy.LazyListState? = null,
     tileFocus: (ShelfEntry, Int) -> Modifier = { _, _ -> Modifier },
     onOpenSeries: (Series) -> Unit,
 ) {
@@ -1697,7 +1757,7 @@ private fun ShelfRows(
     TileRow(
         start, end, modifier,
         // Back from the chat its See all opened: the row starts at that tile.
-        row = com.tmplayer.ui.components.rememberAheadListState(if (seeAll?.landing != null) entries.size else 0),
+        row = state ?: com.tmplayer.ui.components.rememberAheadListState(if (seeAll?.landing != null) entries.size else 0),
         endClearance = endClearance,
         seeAll = seeAll?.copy(width = if (poster) posterWidth(touch) else wideWidth(touch), poster = poster),
     ) {
@@ -1750,6 +1810,8 @@ private fun RowSeeAll(
     onHold: (MediaItem, String) -> Unit,
     onOpenSeries: (Series) -> Unit,
     onClose: () -> Unit,
+    /** Opened from the New releases row: its chip is on already. */
+    startFresh: Boolean = false,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -1760,7 +1822,7 @@ private fun RowSeeAll(
     val poster = remember(entries) { SeriesShelf.posterKeys(entries).isNotEmpty() }
     // Recently added's filters: kept while a video is opened from the page, gone when it is left.
     val filterable = row is HomeRow.Recent
-    var saved by rememberSaveable { mutableStateOf(SeeAllPicks().encode()) }
+    var saved by rememberSaveable { mutableStateOf(SeeAllPicks(fresh = startFresh).encode()) }
     // A kept New releases pick does nothing where releases are not offered.
     val offered = SeeAllFilters.releasesOffered
     val picks = SeeAllPicks.decode(saved).let { if (offered) it else it.copy(fresh = false) }
@@ -2288,6 +2350,8 @@ internal fun RowHeading(
     onHold: (() -> Unit)? = null,
     /** A folder row's own coloured mark, before the name. */
     mark: (@Composable () -> Unit)? = null,
+    /** What stands at the heading's right end on a television: New releases' line and its Hide. */
+    after: (@Composable () -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -2335,6 +2399,7 @@ internal fun RowHeading(
                 modifier = Modifier.weight(1f).semantics { heading() },
             )
         }
+        after?.invoke()
         if (seeAll != null) {
             // The touch target is Material's 48 dp round the link.
             SeeAllLink(
@@ -2342,6 +2407,35 @@ internal fun RowHeading(
                 onClick = seeAll,
                 modifier = Modifier.padding(start = 12.dp).minimumInteractiveComponentSize(),
             )
+        }
+    }
+}
+
+/** "New row: ..." and Hide: under the heading on a phone, at its right end on a television, one stop for the remote. */
+@Composable
+private fun ReleasesNoteLine(start: Dp, end: Dp, onHide: () -> Unit) {
+    val s = LocalStrings.current
+    if (isTouch()) {
+        Row(Modifier.fillMaxWidth().padding(start = start, end = end, bottom = HEADING_TO_ROW), verticalAlignment = Alignment.CenterVertically) {
+            M3Text(
+                s.homeRowNewReleasesNote,
+                style = M3MaterialTheme.typography.bodyMedium,
+                color = Tone.muted,
+                modifier = Modifier.weight(1f).testTag("releases-note"),
+            )
+            SeeAllLink(label = s.commonHide, onClick = onHide, modifier = Modifier.padding(start = 12.dp).minimumInteractiveComponentSize(), chevron = false)
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                s.homeRowNewReleasesNote,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Tone.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 12.dp).testTag("releases-note"),
+            )
+            TvPill(s.commonHide, null, modifier = Modifier.testTag("releases-hide"), onClick = onHide)
         }
     }
 }
@@ -2792,7 +2886,7 @@ private const val NO_CAROUSEL_SETTLE_TV_MS = 300L
  * underlined, so the place reads from across the room without a pill round it.
  */
 @Composable
-private fun SeeAllLink(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun SeeAllLink(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, chevron: Boolean = true) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val pressed by interactions.collectIsPressedAsState()
@@ -2826,7 +2920,7 @@ private fun SeeAllLink(label: String, onClick: () -> Unit, modifier: Modifier = 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         M3Text(label, style = M3MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
-        androidx.compose.material3.Icon(TmIcons.ChevronRight, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+        if (chevron) androidx.compose.material3.Icon(TmIcons.ChevronRight, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
     }
 }
 
