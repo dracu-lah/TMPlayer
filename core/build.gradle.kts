@@ -188,9 +188,10 @@ val generateStrings = tasks.register("generateStrings") {
     }
 }
 
-// Each catalog again as `i18n/<tag>.flat`, one `key<TAB>text` line per message (FlatCatalog.kt), so
-// the apps read a language in one pass instead of building a JSON tree before the first frame. The
-// JSON stays the source, the web player's file and the fallback. Generated, never checked in.
+// Each catalog again as `i18n/<tag>.flat`, one line per key of `i18n/keys.flat` (FlatCatalog.kt),
+// so the apps read a language in one pass instead of building a JSON tree before the first frame,
+// and the keys ship once rather than once per language. The JSON stays the source, the web player's
+// file and the fallback. Generated, never checked in.
 val generateFlatCatalogs = tasks.register("generateFlatCatalogs") {
     val source = layout.projectDirectory.dir("src/commonMain/resources/i18n")
     val out = layout.buildDirectory.dir("generated/i18n-flat")
@@ -198,15 +199,24 @@ val generateFlatCatalogs = tasks.register("generateFlatCatalogs") {
     outputs.dir(out)
     doLast {
         val dir = out.get().asFile.apply { deleteRecursively() }.resolve("i18n").apply { mkdirs() }
-        source.asFile.listFiles { f -> f.extension == "json" }.orEmpty().forEach { file ->
+        fun read(file: File): Map<String, String> {
             @Suppress("UNCHECKED_CAST")
             val root = groovy.json.JsonSlurper().parse(file, "UTF-8") as Map<String, Any?>
-            val catalog = LinkedHashMap<String, String>().also { flattenCatalog("", root, it) }
-            val lines = catalog.entries.joinToString("") { (key, text) ->
-                val escaped = text.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
-                "$key\t$escaped\n"
+            return LinkedHashMap<String, String>().also { flattenCatalog("", root, it) }
+        }
+        // English's keys are the list: a key only a translation has is one no screen asks for.
+        val keys = read(source.file("en.json").asFile).keys.toList()
+        val stamp = "${keys.size}\t${keys.joinToString("\n").hashCode().toUInt().toString(16)}"
+        dir.resolve("keys.flat").writeText("tmkeys1\t$stamp\n" + keys.joinToString("") { "$it\n" }, Charsets.UTF_8)
+        source.asFile.listFiles { f -> f.extension == "json" }.orEmpty().forEach { file ->
+            val catalog = read(file)
+            val lines = keys.joinToString("") { key ->
+                val escaped = catalog[key]
+                    ?.replace("\\", "\\\\")?.replace("\t", "\\t")?.replace("\n", "\\n")?.replace("\r", "\\r")
+                // A raw tab is "not translated": a tab inside a text is written escaped.
+                "${escaped ?: "\t"}\n"
             }
-            dir.resolve("${file.nameWithoutExtension}.flat").writeText("tmflat1\t${catalog.size}\n$lines", Charsets.UTF_8)
+            dir.resolve("${file.nameWithoutExtension}.flat").writeText("tmflat2\t$stamp\n$lines", Charsets.UTF_8)
         }
     }
 }

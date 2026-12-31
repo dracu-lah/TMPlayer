@@ -175,7 +175,8 @@ installers for the system it runs on. For a tag `v<v>` the assets are:
 
 | Asset | Built on |
 | --- | --- |
-| `TMPlayer-<v>-universal.apk` | Linux, signed with the release key |
+| `TMPlayer-<v>-universal.apk` | Linux, signed with the release key: what the site, `tmplayer.org/apk` and the install guides name. Recompressed with Zopfli and signed again (`scripts/recompress-apk.sh`) |
+| `TMPlayer-<v>-arm64-v8a.apkabi`, `TMPlayer-<v>-armeabi-v7a.apkabi` | Same build, key and versionCode: the in-app updater's smaller download. A prebuilt draft without them still releases |
 | `TMPlayer-<v>-windows-x64.msi` | Windows, unsigned (SmartScreen help: tmplayer.org/install-warnings/) |
 | `TMPlayer-<v>-macos-arm64.dmg` | macOS 26 on Apple Silicon, signed ad hoc (not notarized), from 1.26.0 (Gatekeeper help: tmplayer.org/install-warnings/) |
 | `TMPlayer-<v>-x86_64.AppImage`, `TMPlayer-<v>-linux-x64.tar.xz` | Linux, wrapped from the app folder by `desktop/packaging/linux/package.sh`; the tarball is what the AUR PKGBUILD builds from |
@@ -184,7 +185,7 @@ installers for the system it runs on. For a tag `v<v>` the assets are:
 Releases up to 1.25.0 also carried `TMPlayer.apk`, the same APK under a fixed name for the
 `tmplayer.org/apk` short link. That link now points at the versioned APK: the publish job runs
 `scripts/point-apk-redirect.py <v>` and commits `site/vercel.json` with the update feed, so a
-release carries one APK.
+link stays on the universal APK.
 
 The macOS build bundles Homebrew's libraries, so its corresponding source is a second archive,
 `mediamp-corresponding-source-<mediamp>-macos.tar.gz` from `scripts/build-mediamp-source.sh --macos`.
@@ -221,7 +222,7 @@ is attached to 1.28.2, the `tm1` archive (the decoders alone) is what 1.28.1 lin
 `scripts/build-media3ext.sh` moves the patch on, without a matching `LINKED` or `COVERED`, so a
 bump comes with a new archive.
 
-Up to 1.21.0 a release also carried per-ABI APKs, a Windows portable zip, a deb, an rpm, a
+Up to 1.21.0 a release also carried a Windows portable zip, a deb, an rpm, a
 Flatpak, a TMPlayer source tarball, the R8 mapping, the licence files, the nextlib source and
 `SHA256SUMS`; none of those are attached any more.
 
@@ -229,6 +230,26 @@ The R8 mapping, which turns a stack trace from the released APK back into readab
 as a workflow artifact named `mapping-<v>` on the release run, for 90 days. Download it from
 the run's page (or `gh run download <run id> -n mapping-<v>`) and keep it with your own
 records if a crash from that build may need decoding later.
+
+The per-ABI files are APKs under another ending, `.apkabi`, for two readers that must keep taking
+the universal file. Installed copies older than the per-ABI updater take the name with `universal`
+in it. Obtainium offers files ending in `.apk`, `.xapk`, `.apkm` or `.apks` (and archives when
+asked to), whatever its architecture filter says, so it never sees them (read in its source,
+2026-12-31). The updater saves what it downloads as `.apk`, and takes the universal file when the
+server refuses the per-ABI one.
+
+**The download mirror has to know `.apkabi` before the first release that carries it**, or the
+publish job stops at "Check the download mirror serves every file". With the change on `main`,
+deploy it by hand: `gh workflow run download-mirror.yml` (Actions, Download mirror, Run workflow).
+Then check:
+
+```sh
+curl -sI https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.15/TMPlayer-1.29.15-arm64-v8a.apkabi
+```
+
+It must answer 404 with an `X-Upstream-Status: 404` header (the worker asked GitHub, which has no
+such file yet). A 404 without that header is the old worker refusing the name. Also check that
+`/download/v1.29.15/TMPlayer-1.29.15-universal.apk` there still downloads.
 
 These names are what the website matches on: `site/src/scripts/app.js` reads the release list from the GitHub
 API and finds each file by the end of its name (`universal.apk`, `windows-x64.msi`, `.AppImage`,

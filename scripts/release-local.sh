@@ -181,7 +181,7 @@ fi
 echo "Release $tag: version $v, versionCode $code, $([ "$prerelease" = true ] && echo "a test version" || echo "a release")"
 echo "Commit $commit"
 echo "Builds into $out/:"
-echo "  TMPlayer-$v-universal.apk, mapping-$v.txt"
+echo "  TMPlayer-$v-universal.apk, -arm64-v8a.apkabi, -armeabi-v7a.apkabi, mapping-$v.txt"
 [ "$linux" = 1 ] && echo "  TMPlayer-$v-x86_64.AppImage, its .zsync, TMPlayer-$v-linux-x64.tar.xz"
 echo "  BUILD-INFO.txt, SHA256SUMS"
 echo "Steps: $([ "${SKIP_TESTS:-}" = 1 ] && echo "unit tests skipped (SKIP_TESTS=1)" || echo "unit tests"), FFmpeg extension, signed APK, 16 KB check, signer check$([ "$linux" = 1 ] && echo ", desktop tests, Linux packages and their self-tests (here and on Ubuntu 22.04 in podman)")"
@@ -219,11 +219,18 @@ JOBS="${JOBS:-4}" scripts/build-media3ext.sh
 rm -rf app/build/outputs/apk/release app/build/outputs/mapping/release
 SENTRY_AUTH_TOKEN="${SENTRY_AUTH_TOKEN:-}" ./gradlew ${gradle_flags[@]+"${gradle_flags[@]}"} :app:assembleRelease \
   -PtmRequireMedia3ext=true -PtmVersionName="$v" -PtmVersionCode="$code"
-apk=app/build/outputs/apk/release/app-universal-release.apk
-[ -f "$apk" ] || { echo "$apk was not built. Check the splits block in app/build.gradle.kts" >&2; exit 1; }
-scripts/check-16kb.sh "$apk"
-scripts/verify-apk-signer.sh "$apk" "$v" "$code"
-cp "$apk" "$out/TMPlayer-$v-universal.apk"
+for abi in universal arm64-v8a armeabi-v7a; do
+  apk="app/build/outputs/apk/release/app-$abi-release.apk"
+  [ -f "$apk" ] || { echo "$apk was not built. Check the splits block in app/build.gradle.kts" >&2; exit 1; }
+  # ".apkabi" for the per-ABI files, and the universal one deflated again, as release.yml does.
+  ext=apkabi
+  [ "$abi" != universal ] || ext=apk
+  file="$out/TMPlayer-$v-$abi.$ext"
+  cp "$apk" "$file"
+  [ "$abi" != universal ] || scripts/recompress-apk.sh "$file"
+  scripts/check-16kb.sh "$file"
+  scripts/verify-apk-signer.sh "$file" "$v" "$code"
+done
 cp app/build/outputs/mapping/release/mapping.txt "$out/mapping-$v.txt"
 
 platforms=android

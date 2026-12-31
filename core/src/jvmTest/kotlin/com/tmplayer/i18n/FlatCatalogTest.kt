@@ -25,10 +25,13 @@ class FlatCatalogTest {
     @Test
     fun `every catalog says the same words flat as in json`() {
         assertEquals(22, catalogs.size)
+        val english = Translator.parse(File(dir, "en.json").readText())
+        val keys = FlatCatalog.readKeys(flat("keys") ?: throw AssertionError("no flat keys"))!!
+        assertEquals(english.keys.toList(), keys.names)
         for (file in catalogs) {
             val tag = file.nameWithoutExtension
-            val read = FlatCatalog.read(flat(tag) ?: throw AssertionError("no flat $tag"))
-            assertEquals(tag, Translator.parse(file.readText()), read)
+            val read = FlatCatalog.read(keys, flat(tag) ?: throw AssertionError("no flat $tag"))
+            assertEquals(tag, Translator.parse(file.readText()).filterKeys { it in english }, read)
         }
     }
 
@@ -65,32 +68,64 @@ class FlatCatalogTest {
         assertEquals(1, fresh.parsedPatterns())
     }
 
+    private val twoKeys = listOf("a.b", "a.c")
+
+    private fun keys(names: List<String>) = FlatCatalog.readKeys(FlatCatalog.writeKeys(names))!!
+
     @Test
     fun `text with tabs, newlines and backslashes comes back`() {
-        val texts = mapOf("a.b" to "one\ttwo\nthree\r\\four\\n", "a.c" to "{x}", "a.d" to "")
-        assertEquals(texts, FlatCatalog.read(FlatCatalog.write(texts)))
+        val texts = mapOf("a.b" to "one\ttwo\nthree\r\\four\\n", "a.c" to "{x}", "a.d" to "", "a.e" to "\t")
+        val names = texts.keys.toList()
+        assertEquals(texts, FlatCatalog.read(keys(names), FlatCatalog.write(names, texts)))
+    }
+
+    @Test
+    fun `a key with no text is left out, so it reads in english`() {
+        val names = listOf("a.b", "a.c", "a.d")
+        val texts = mapOf("a.b" to "Bee", "a.d" to "")
+        assertEquals(texts, FlatCatalog.read(keys(names), FlatCatalog.write(names, texts)))
+    }
+
+    @Test
+    fun `texts written against another key list are refused`() {
+        val texts = FlatCatalog.write(twoKeys, mapOf("a.b" to "Bee", "a.c" to "Sea"))
+        for (other in listOf(listOf("a.c", "a.b"), listOf("a.b", "a.d"), listOf("a.b"), listOf("a.b", "a.c", "a.d"))) {
+            assertNull("$other", FlatCatalog.read(keys(other), texts))
+        }
     }
 
     @Test
     fun `a truncated or garbage flat file is refused`() {
-        val good = FlatCatalog.write(mapOf("a.b" to "Bee", "a.c" to "Sea"))
-        for (cut in 0 until good.length) assertNull("cut at $cut", FlatCatalog.read(good.take(cut)))
+        val good = FlatCatalog.write(twoKeys, mapOf("a.b" to "Bee", "a.c" to "Sea"))
+        val keys = keys(twoKeys)
+        for (cut in 0 until good.length) assertNull("cut at $cut", FlatCatalog.read(keys, good.take(cut)))
+        val head = good.substringBefore('\n') + "\n"
         for (bad in listOf(
-            "garbage", "tmflat1", "tmflat1\t-1\n", "tmflat1\t999999999999\n", "tmflat1\t2\na.b\tx\n",
-            good + "a.d\tx\n", "tmflat1\t1\nno tab\n", "tmflat1\t1\na.b\tbad \\q\n", "tmflat1\t1\na.b\tends \\\n",
-            "tmflat1\t2\na.b\tx\na.b\ty\n", "tmflat1\t1\n\tx\n", "tmflat1\t1\na.b\tx\ty\n", "\u0000\u0001\n",
-        )) assertNull(bad, FlatCatalog.read(bad))
+            "garbage", "tmflat2", "tmflat2\t-1\n", "tmflat1\t2\nx\ny\n", head + "x\n", head + "x\ny\nz\n",
+            head + "bad \\q\ny\n", head + "ends \\\ny\n", head + "x\ty\ny\n", "\u0000\u0001\n",
+        )) assertNull(bad, FlatCatalog.read(keys, bad))
+        val list = FlatCatalog.writeKeys(twoKeys)
+        for (cut in 0 until list.length) assertNull("keys cut at $cut", FlatCatalog.readKeys(list.take(cut)))
+        for (bad in listOf(
+            "garbage", "tmkeys1\t-1\n", "tmkeys1\t999999999999\n", "tmkeys1\t1\t0\n\n", "tmkeys1\t1\t0\na\tb\n",
+            list + "a.d\n",
+        )) assertNull(bad, FlatCatalog.readKeys(bad))
+        val twice = listOf("a.b", "a.b")
+        assertNull(FlatCatalog.read(keys(twice), FlatCatalog.write(twice, mapOf("a.b" to "x"))))
     }
 
     @Test
     fun `a bad flat file falls back to the json`() {
         val json = """{"a":{"b":"From JSON"}}"""
-        for (bad in listOf(null, "", "garbage", "tmflat1\t5\na.b\tx\n")) {
-            assertEquals(mapOf("a.b" to "From JSON"), Translator.textsFrom("fr", bad, json))
+        val names = listOf("a.b")
+        val good = FlatCatalog.write(names, mapOf("a.b" to "Flat"))
+        for (bad in listOf(null, "", "garbage", "tmflat2\t5\t0\nx\n")) {
+            assertEquals(mapOf("a.b" to "From JSON"), Translator.textsFrom("fr", keys(names), bad, json))
         }
-        assertEquals(mapOf("a.b" to "Flat"), Translator.textsFrom("fr", "tmflat1\t1\na.b\tFlat\n", json))
-        assertNull(Translator.textsFrom("fr", null, null))
-        assertNull(Translator.textsFrom("fr", "garbage", "not json"))
+        assertEquals(mapOf("a.b" to "Flat"), Translator.textsFrom("fr", keys(names), good, json))
+        assertEquals(mapOf("a.b" to "From JSON"), Translator.textsFrom("fr", null, good, json))
+        assertNull(Translator.textsFrom("fr", keys(names), null, null))
+        assertNull(Translator.textsFrom("fr", keys(names), "garbage", "not json"))
     }
 
     @Test
@@ -110,12 +145,14 @@ class FlatCatalogTest {
         assumeTrue("TM_APK is not set", !path.isNullOrEmpty())
         ZipFile(path).use { apk ->
             fun text(name: String) = apk.getEntry(name)?.let { apk.getInputStream(it).readBytes().decodeToString() }
-            val english = Translator.textsFrom("en", text("i18n/en.flat"), null)!!.mapValues { LazyPattern(it.value) }
+            val keys = FlatCatalog.readKeys(text("i18n/keys.flat") ?: throw AssertionError("no flat keys"))!!
+            val source = Translator.textsFrom("en", keys, text("i18n/en.flat"), null)!!
+            val english = source.mapValues { LazyPattern(it.value) }
             assertEquals(Translator.parse(File(dir, "en.json").readText()), Translator.parse(text("i18n/en.json")!!))
             for (file in catalogs) {
                 val tag = file.nameWithoutExtension
-                val read = FlatCatalog.read(text("i18n/$tag.flat") ?: throw AssertionError("no flat $tag"))
-                assertEquals(tag, Translator.parse(file.readText()), read)
+                val read = FlatCatalog.read(keys, text("i18n/$tag.flat") ?: throw AssertionError("no flat $tag"))
+                assertEquals(tag, Translator.parse(file.readText()).filterKeys { it in source }, read)
                 Translator.build(tag, file.readText(), english).commonRetry
             }
             val json = apk.entries().asSequence().map { it.name }.filter { it.startsWith("i18n/") && it.endsWith(".json") }

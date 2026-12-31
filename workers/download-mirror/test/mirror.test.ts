@@ -6,6 +6,7 @@ import { HitCounter, PATH, countOrLast, githubDownloads } from '../src/index.ts'
 test('PATH accepts standard releases, apple-v releases and .ipa assets', () => {
   const valid = [
     '/download/v1.28.3/TMPlayer-1.28.3-universal.apk',
+    '/download/v1.30.0/TMPlayer-1.30.0-arm64-v8a.apkabi',
     '/download/v1.28.3-beta.1/TMPlayer-1.28.3-beta.1.dmg',
     '/download/apple-v1.29.0/TMPlayer-ios-1.29.0.ipa',
     '/download/apple-v1.28.5-2/TMPlayer-ios-1.28.5-2.ipa',

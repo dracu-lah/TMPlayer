@@ -9,7 +9,7 @@ name: Release
 # request from a stranger, can never reach it.
 #
 # One tag makes one GitHub release with a deliberately short list in it: the universal Android
-# APK, the Windows MSI, the macOS DMG (Apple Silicon, a preview), the Linux AppImage and the Linux tarball (which the AUR PKGBUILD builds
+# APK and its two per-architecture cuts (arm64-v8a and armeabi-v7a, for the in-app updater), the Windows MSI, the macOS DMG (Apple Silicon, a preview), the Linux AppImage and the Linux tarball (which the AUR PKGBUILD builds
 # from), and nothing else. Each platform builds in its own job; the last job gathers them and
 # publishes. GitHub attaches the source archives to every release by itself and shows each file's
 # SHA-256 beside it, so the licence, the notices and the nextlib and mediamp sources are links in
@@ -250,15 +250,20 @@ jobs:
           VERSION="${{ needs.version.outputs.name }}"
           OUT=app/build/outputs/apk/release
 
-          # Only the universal APK is published: it runs on every television, stick and phone the
-          # app supports, and it is what the site, the in-app updater and every install guide name.
-          # The build still makes the per-ABI splits as a by-product; they are left behind.
-          SRC="$OUT/app-universal-release.apk"
-          if [ ! -f "$SRC" ]; then
-            echo "::error::$SRC was not built. Check the splits block in app/build.gradle.kts"
-            exit 1
-          fi
-          cp "$SRC" "dist/TMPlayer-$VERSION-universal.apk"
+          # The universal APK runs on every television, stick and phone the app supports, and it is
+          # what the site and every install guide name. The two per-ABI splits go up beside it for
+          # the in-app updater, which fetches the one for the device: about 10 MB less.
+          for abi in universal arm64-v8a armeabi-v7a; do
+            SRC="$OUT/app-$abi-release.apk"
+            if [ ! -f "$SRC" ]; then
+              echo "::error::$SRC was not built. Check the splits block in app/build.gradle.kts"
+              exit 1
+            fi
+            # ".apkabi": not an APK to Obtainium, so its users stay on the universal file.
+            ext=apkabi
+            if [ "$abi" = universal ]; then ext=apk; fi
+            cp "$SRC" "dist/TMPlayer-$VERSION-$abi.$ext"
+          done
           # tmplayer.org/apk, the short address a remote's Downloader app is given, is pointed at
           # this file by the publish job (site/vercel.json), so no second copy of the APK goes up.
 
@@ -269,24 +274,42 @@ jobs:
           cp app/build/outputs/mapping/release/mapping.txt "mapping/mapping-$VERSION.txt"
           ls -la dist mapping
 
+      # The universal APK, the one people download by hand, deflated again with Zopfli: lossless,
+      # about 1.2 MB smaller. Signed again with the key restored above, so every gate below reads
+      # the file that goes up.
+      - name: Recompress the universal APK
+        if: steps.prebuilt.outputs.found != 'true'
+        run: scripts/recompress-apk.sh "dist/TMPlayer-${{ needs.version.outputs.name }}-universal.apk"
+
+      # Every APK that goes up is signed by the release key at this version, or installed copies
+      # would refuse the update (a prebuilt APK went through the same script in the prebuilt step).
+      - name: Check the APKs' signature and version
+        if: steps.prebuilt.outputs.found != 'true'
+        run: |
+          VERSION="${{ needs.version.outputs.name }}"
+          for apk in dist/*.apk dist/*.apkabi; do
+            scripts/verify-apk-signer.sh "$apk" "$VERSION" "${{ needs.version.outputs.code }}"
+          done
+
       # Google Play (apps targeting Android 15 or later) and 16 KB page-size devices need every
       # 64-bit native library aligned to 16 KB, in the zip and in its ELF segments. This only
       # reads the APK and fails the job before anything is handed on or published (RL13). A
       # prebuilt APK went through the same script in the prebuilt step.
       - name: Check 16 KB page alignment
         if: steps.prebuilt.outputs.found != 'true'
-        run: scripts/check-16kb.sh app/build/outputs/apk/release/app-universal-release.apk
+        run: |
+          for apk in dist/*.apk dist/*.apkabi; do scripts/check-16kb.sh "$apk"; done
 
       # No method of ours too large for Android to compile, or past the registers that once made
       # R8 write code Android refused to load at start. Reads R8's output, needs no device.
       - name: Check method sizes
         if: steps.prebuilt.outputs.found != 'true'
-        run: python3 -I scripts/perf/check-method-size.py app/build/outputs/apk/release/app-universal-release.apk app/build/outputs/mapping/release/mapping.txt
+        run: python3 -I scripts/perf/check-method-size.py "dist/TMPlayer-${{ needs.version.outputs.name }}-universal.apk" app/build/outputs/mapping/release/mapping.txt
 
       # The profile still names what a start runs, and names nothing that is gone.
       - name: Check the baseline profile
         if: steps.prebuilt.outputs.found != 'true'
-        run: python3 -I scripts/perf/check-profile.py app/build/outputs/apk/release/app-universal-release.apk app/build/outputs/mapping/release/mapping.txt app/src/main/baseline-prof.txt
+        run: python3 -I scripts/perf/check-profile.py "dist/TMPlayer-${{ needs.version.outputs.name }}-universal.apk" app/build/outputs/mapping/release/mapping.txt app/src/main/baseline-prof.txt
 
       # Anything holding the signing key is deleted before the job can reach a step that
       # uploads output. Workflow files are cleaned up by the runner anyway; this is belt
@@ -648,10 +671,20 @@ jobs:
             echo "::warning::No Linux files in this test version (the Linux job did not finish), so it goes out without them."
           fi
           echo "linux=$linux" >> "$GITHUB_OUTPUT"
+          # The per-ABI APKs: a build here always makes them, a prebuilt draft may hold the
+          # universal one alone, and then the updater falls back to it.
+          abi_apks=()
+          for abi in arm64-v8a armeabi-v7a; do
+            f="TMPlayer-$VERSION-$abi.apkabi"
+            if [ "${{ needs.android.outputs.prebuilt }}" != "true" ] || [ -e "dist/$f" ]; then
+              abi_apks+=("$f")
+            fi
+          done
           # An explicit list, so a job that quietly stops producing a file fails the release
           # instead of publishing a short one. The site and the Android updater match these names.
           for f in \
             "TMPlayer-$VERSION-universal.apk" \
+            ${abi_apks[@]+"${abi_apks[@]}"} \
             "TMPlayer-$VERSION-windows-x64.msi" \
             "TMPlayer-$VERSION-macos-arm64.dmg" \
             "TMPlayer-$VERSION-x86_64.AppImage" \
@@ -671,6 +704,7 @@ jobs:
           for path in dist/*; do
             case "${path#dist/}" in
               "TMPlayer-$VERSION-universal.apk" | "TMPlayer-$VERSION-windows-x64.msi" | \
+                "TMPlayer-$VERSION-arm64-v8a.apkabi" | "TMPlayer-$VERSION-armeabi-v7a.apkabi" | \
                 "TMPlayer-$VERSION-macos-arm64.dmg" | \
                 "TMPlayer-$VERSION-x86_64.AppImage" | "TMPlayer-$VERSION-x86_64.AppImage.zsync" | \
                 "TMPlayer-$VERSION-linux-x64.tar.xz" | \
@@ -696,7 +730,7 @@ jobs:
             echo "paths<<TMPLAYER_PATHS_END"
             for path in dist/*; do
               case "${path#dist/}" in
-                "TMPlayer-$VERSION-universal.apk")
+                "TMPlayer-$VERSION-universal.apk" | "TMPlayer-$VERSION-arm64-v8a.apkabi" | "TMPlayer-$VERSION-armeabi-v7a.apkabi")
                   [ "${{ needs.android.outputs.prebuilt }}" = "true" ] && continue ;;
                 "TMPlayer-$VERSION-x86_64.AppImage" | "TMPlayer-$VERSION-x86_64.AppImage.zsync" | "TMPlayer-$VERSION-linux-x64.tar.xz")
                   [ "${{ needs.desktop-linux.outputs.prebuilt }}" = "true" ] && continue ;;
@@ -847,7 +881,7 @@ jobs:
             | LG TVs, webOS 5 and newer ([Developer Mode](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/webapp/tv/README.md#2-lg-webos)) | `TMPlayer-${{ needs.version.outputs.name }}-lg-webos.ipk` |
             | Samsung TVs, Tizen 2020 and newer ([Developer Mode](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/webapp/tv/README.md#3-samsung-tizen)) | `TMPlayer-${{ needs.version.outputs.name }}-samsung-tizen.wgt` |
 
-            Installed copies offer each update. [How to install](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/INSTALL.md) · [Moving from the deb, rpm, Flatpak or Windows zip](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/INSTALL.md#moving-from-a-format-that-is-no-longer-published) · [GPL-3.0](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/LICENSE) · [Third party notices](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/THIRD_PARTY_NOTICES.md) · [nextlib source](${{ steps.nextlib.outputs.url }}) · [mediamp source](${{ steps.mediamp.outputs.url }}) · [mediamp macOS source](${{ steps.mediamp.outputs.url_mac }})
+            Installed copies offer each update, and fetch the smaller `.apkabi` file for their device (not for installing by hand). [How to install](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/INSTALL.md) · [Moving from the deb, rpm, Flatpak or Windows zip](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/INSTALL.md#moving-from-a-format-that-is-no-longer-published) · [GPL-3.0](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/LICENSE) · [Third party notices](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/THIRD_PARTY_NOTICES.md) · [nextlib source](${{ steps.nextlib.outputs.url }}) · [mediamp source](${{ steps.mediamp.outputs.url }}) · [mediamp macOS source](${{ steps.mediamp.outputs.url_mac }})
 
       # Every file the feed names must come out of the download mirror before the feed goes live
       # (scripts/check-mirror.py). 1.28.4's AppImage did not: the worker had cached an error from
@@ -906,8 +940,8 @@ jobs:
               # Switches set by hand in the live feed (the Google Play page is live) stay on.
               python3 scripts/keep-feed-switches.py site/public/latest.json "$RUNNER_TEMP/latest.json"
               cp "$RUNNER_TEMP/latest.json" site/public/latest.json
-              # tmplayer.org/apk follows the newest release's APK, named in full: a release
-              # carries one APK, whose name has the version in it.
+              # tmplayer.org/apk follows the newest release's universal APK, named in full,
+              # because the name has the version in it.
               python3 scripts/point-apk-redirect.py "$VERSION"
               python3 scripts/aur-bump.py "$VERSION" --feed "$RUNNER_TEMP/latest.json"
               MESSAGE="site: the update feed names $VERSION"

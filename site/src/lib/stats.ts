@@ -20,7 +20,7 @@ interface Asset { name: string; download_count: number }
 interface GitHubRelease { draft: boolean; assets: Asset[] }
 
 // The same files as APP_FILE in scripts/release-data.py.
-const APP_FILE = /^tmplayer(?!.*-(?:source|dsyms)\.)(?:[-_.].*)?\.(apk|msi|dmg|ipa|appimage|deb|rpm|flatpak|zip|tar\.xz|tar\.gz)$/i;
+const APP_FILE = /^tmplayer(?!.*-(?:source|dsyms)\.)(?:[-_.].*)?\.(apk|apkabi|msi|dmg|ipa|appimage|deb|rpm|flatpak|zip|tar\.xz|tar\.gz)$/i;
 
 /** Android phones, Android TV, Fire TV, Windows, macOS, Linux, the web app (a beta, since
  * 2026-10-22) and iPhone and iPad (sideloaded, the apple-v releases, on the site since 2026-12-07). */

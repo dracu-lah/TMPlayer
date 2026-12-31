@@ -110,6 +110,9 @@ class UpdateFeedTest {
             "TMPlayer-$v-arm64-v8a.apk" to "android-arm64-v8a",
             "TMPlayer-$v-armeabi-v7a.apk" to "android-armeabi-v7a",
             "TMPlayer-$v-x86_64.apk" to "android-x86_64",
+            "TMPlayer-$v-arm64-v8a.apkabi" to "android-arm64-v8a",
+            "TMPlayer-$v-armeabi-v7a.apkabi" to "android-armeabi-v7a",
+            "TMPlayer-$v-universal.apkabi" to null,
             "TMPlayer-$v-windows-x64.msi" to "windows-x64-msi-v2",
             "TMPlayer-$v-windows-x64-portable.zip" to "windows-x64-portable",
             "TMPlayer-$v-x86_64.AppImage" to "linux-x64-appimage",
@@ -185,9 +188,18 @@ class UpdateFeedTest {
         Release("2.0.1", "page", assets = keys.associateWith { ReleaseAsset("https://x/$it") })
 
     @Test
-    fun `the universal apk wins over a per architecture one`() {
+    fun `the device's own architecture wins over the universal apk`() {
+        val r = release("android-arm64-v8a", "android-armeabi-v7a", "android-universal")
+        assertEquals("https://x/android-armeabi-v7a", UpdateFeed.androidAsset(r, listOf("armeabi-v7a"))?.url)
+        assertEquals("https://x/android-arm64-v8a", UpdateFeed.androidAsset(r, listOf("arm64-v8a", "armeabi-v7a"))?.url)
+    }
+
+    @Test
+    fun `a device whose first architecture has no file takes the universal apk`() {
         val r = release("android-armeabi-v7a", "android-universal")
-        assertEquals("https://x/android-universal", UpdateFeed.androidAsset(r, listOf("armeabi-v7a"))?.url)
+        for (abis in listOf(listOf("x86_64", "armeabi-v7a"), listOf("arm64-v8a", "armeabi-v7a"), emptyList())) {
+            assertEquals("https://x/android-universal", UpdateFeed.androidAsset(r, abis)?.url)
+        }
     }
 
     @Test
@@ -212,8 +224,8 @@ class UpdateFeedTest {
     }
 
     @Test
-    fun `the minimal release still reaches every device`() {
-        // What CI publishes since 1.21.0: one APK, the MSI, the AppImage and the tarball.
+    fun `a release with the universal apk alone still reaches every device`() {
+        // What a release built from an older prebuilt draft carries, and every one from 1.21.0 to 1.29.15.
         val r = release("android-universal", "windows-x64-msi-v2", "linux-x64-appimage", "linux-x64-tarball")
         for (abis in listOf(listOf("armeabi-v7a"), listOf("arm64-v8a", "armeabi-v7a"), listOf("x86_64"))) {
             assertEquals("https://x/android-universal", UpdateFeed.androidAsset(r, abis)?.url)
@@ -484,6 +496,41 @@ class UpdateFeedTest {
         assertTrue(Updates.check(quiet = true))
         assertEquals(1, asked)
         assertTrue(Updates.state.value is UpdateState.Available)
+    }
+
+    @Test
+    fun `a refused architecture file is replaced by the universal apk, its hash checked`() = runBlocking {
+        val body = "the universal apk".toByteArray()
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(body).joinToString("") { "%02x".format(it) }
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            val found = exchange.requestURI.path.endsWith("-universal.apk")
+            exchange.sendResponseHeaders(if (found) 200 else 404, if (found) body.size.toLong() else -1)
+            if (found) exchange.responseBody.write(body)
+            exchange.close()
+        }
+        server.start()
+        val dir = kotlin.io.path.createTempDirectory("updates").toFile()
+        try {
+            val base = "http://127.0.0.1:${server.address.port}/TMPlayer-9.0.0"
+            fun release(universalHash: String) = Release(
+                "9.0.0",
+                "page",
+                assets = mapOf(
+                    "android-arm64-v8a" to ReleaseAsset("$base-arm64-v8a.apkabi", "a".repeat(64)),
+                    "android-universal" to ReleaseAsset("$base-universal.apk", universalHash),
+                ),
+            )
+            Updates.configure(installedVersion = "1.19.1", abis = listOf("arm64-v8a"))
+            val file = Updates.download(release(hash), dir)!!
+            assertEquals("TMPlayer-9.0.0.apk", file.name)
+            assertEquals("the universal apk", file.readText())
+            assertNull(Updates.download(release("b".repeat(64)), dir))
+            assertTrue(dir.listFiles().isNullOrEmpty())
+        } finally {
+            server.stop(0)
+            dir.deleteRecursively()
+        }
     }
 
     @Test
