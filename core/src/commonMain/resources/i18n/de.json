@@ -4030,7 +4030,7 @@
     "sensitive_press_ok": "OK drücken zum Anzeigen",
     "sensitive_tap": "Zum Anzeigen tippen",
     "show_sensitive": "Sensible Medien ohne Unschärfe zeigen",
-    "show_sensitive_account": "Wird von deinem Telegram-Konto gesteuert. Ändere es in den Datenschutzeinstellungen von Telegram",
+    "show_sensitive_account": "Wird von deinem Telegram-Konto gesteuert. Ändere es in Telegram unter Datenschutz",
     "show_sensitive_detail": "Videos, die Telegram mit 18+ markiert, bleiben unscharf, bis du sie antippst. Schalte dies ein, um sie unverändert zu zeigen",
     "sign_out": "Von Telegram abmelden",
     "sign_out_confirm": "Abmelden",

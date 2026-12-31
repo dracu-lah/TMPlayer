@@ -233,8 +233,8 @@ object SettingsMap {
         // Esc outside full screen leaves the video, or does nothing (WP-47): a stray Esc cannot close one.
         row("esc_leaves_video", g, "settings.esc_leaves_video", D, onOff("settings.esc_leaves_video"))
         row("player_engine", g, "settings.engine", PT, listOf("settings.engine_automatic_detail", "settings.engine_vlc_detail"), SettingsNeed.Vlc)
-        row("engine_switch", g, "settings.engine_switch", PT, onOff("settings.engine_switch"), SettingsNeed.Vlc)
         row("decoder", g, "settings.decoder", PT)
+        row("engine_switch", g, "settings.engine_switch", PT, onOff("settings.engine_switch"), SettingsNeed.Vlc)
         row("advanced", g, "settings.advanced", PT, listOf("settings.advanced_detail"))
         row("play_chat_order", g, "settings.play_chat_order", PTD, onOff("settings.play_chat_order"), SettingsNeed.Advanced)
         row("play_all_skip_watched", g, "settings.play_all_skip_watched", PTD, onOff("settings.play_all_skip_watched"), SettingsNeed.Advanced)

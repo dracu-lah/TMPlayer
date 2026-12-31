@@ -1,7 +1,9 @@
 package com.tmplayer.ui.settings
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -137,6 +139,23 @@ internal fun LazyListScope.sectionTitle(text: @Composable () -> String) {
 }
 
 /**
+ * A section without a heading on screen, for a group whose first row already says its name: the card
+ * above closes with the same gap, and the breadcrumb and the Page keys still take [name] as a section.
+ */
+internal fun LazyListScope.sectionGap(name: @Composable () -> String) {
+    if (this is GroupCollector) {
+        gapEntry(name)
+    } else {
+        item(contentType = SectionBreak) { SectionGap() }
+    }
+}
+
+@Composable
+private fun SectionGap() {
+    Spacer(Modifier.height(if (isTouch()) 24.dp else 12.dp))
+}
+
+/**
  * A row that is a switch ([ToggleRow]): plain, without a chip. A run of them sits in a card of
  * its own, apart from the rows that open something.
  */
@@ -215,6 +234,11 @@ private class GroupCollector(target: LazyListScope) : LazyListScope by target {
     /** A section title: a break like a note, which also names the rows under it. */
     fun sectionEntry(text: @Composable () -> String) {
         entries += Entry(null, SectionBreak, { SectionTitle(text()) }, section = text)
+    }
+
+    /** [sectionGap]. */
+    fun gapEntry(name: @Composable () -> String) {
+        entries += Entry(null, SectionBreak, { SectionGap() }, section = name)
     }
 
     override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
