@@ -129,6 +129,8 @@ fun <T> ChoiceGroup(
     enabled: Boolean = true,
     colors: ChoiceColors = ChoiceDefaults.colors(),
     form: DeviceForm = deviceForm(),
+    /** What a screen reader says for an answer whose word alone is not enough. */
+    spoken: ((T) -> String)? = null,
 ) {
     val desktop = form == DeviceForm.Desktop
     val style = MaterialTheme.typography.labelLarge
@@ -195,7 +197,8 @@ fun <T> ChoiceGroup(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .heightIn(min = least)
-                                .then(if (tag != null) Modifier.testTag(tag(choice)) else Modifier),
+                                .then(if (tag != null) Modifier.testTag(tag(choice)) else Modifier)
+                                .then(if (spoken != null) Modifier.semantics { contentDescription = spoken(choice) } else Modifier),
                         )
                     }
                 }

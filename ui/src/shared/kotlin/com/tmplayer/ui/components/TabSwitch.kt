@@ -1,6 +1,7 @@
 package com.tmplayer.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,8 +25,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -47,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.LocalFocusStyle
+import com.tmplayer.ui.theme.LocalHighContrast
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusRing
@@ -99,13 +103,16 @@ fun <T> TabSwitch(
         else -> Tone.onAccent
     }
     val restInk = if (block) Tone.onFocusFill else Tone.text
+    // At rest each other answer is a button of its own, a small gap apart, as [ChoiceGroup] draws them.
+    val rest = Tone.choiceRest
+    val line = if (LocalHighContrast.current) Tone.outline else Color.Unspecified
     val corner = Corner.Small
     Row(
         modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
             .clip(outer)
-            .background(if (block) Tone.focusFill else Tone.background)
+            .background(if (block) Tone.focusFill else Color.Transparent)
             // No ring on a television's block: a control that fills under focus shows the fill alone.
             .focusRing(focused, outer, filled = tv)
             .semantics {
@@ -144,6 +151,8 @@ fun <T> TabSwitch(
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(inner)
+                    .background(if (on || block) Color.Transparent else rest)
+                    .then(if (line.isSpecified && !block) Modifier.border(1.dp, line, inner) else Modifier)
                     .glideSlot(mark, on)
                     .semantics {
                         role = Role.RadioButton
