@@ -30,6 +30,13 @@ object ResumeRewind {
     }
 
     /**
+     * [startMs] where it is inside a video [durationMs] long, else the beginning: a place at or past
+     * the end (a link's time, a place saved on a longer copy) has nothing to play from there. An
+     * unknown length (zero) leaves it as it is.
+     */
+    fun inside(startMs: Long, durationMs: Long): Long = if (durationMs > 0 && startMs >= durationMs) 0L else startMs
+
+    /**
      * What to save when a video resumed from [savedMs] is now at [positionMs]: the saved place
      * while the position is still inside the rewind (with [SEEK_SLACK_MS] for a seek that landed
      * on an earlier key frame), the position otherwise. A video opened and closed again keeps its

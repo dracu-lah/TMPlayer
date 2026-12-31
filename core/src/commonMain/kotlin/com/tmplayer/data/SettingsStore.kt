@@ -815,8 +815,10 @@ class PlayerLaunchPrefs internal constructor(
     fun resumeStart(chatId: Long, messageId: Long): Long =
         ResumeRewind.start(resumePosition(chatId, messageId), resumeRewindMs)
 
-    fun resumeStartFor(item: MediaItem): Long =
-        ResumeRewind.start(resumeRecordFor(item)?.positionMs ?: resumePosition(item.chatId, item.messageId), resumeRewindMs)
+    fun resumeStartFor(item: MediaItem): Long {
+        val saved = resumeRecordFor(item)?.positionMs ?: resumePosition(item.chatId, item.messageId)
+        return ResumeRewind.inside(ResumeRewind.start(saved, resumeRewindMs), item.durationSec * 1000L)
+    }
 
     fun downloadRecord(chatId: Long, messageId: Long): ResumeRecord? {
         val ids = SettingsStore.progressKey(chatId, messageId)

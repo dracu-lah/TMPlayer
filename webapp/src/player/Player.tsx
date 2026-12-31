@@ -345,6 +345,14 @@ export function Player(props: {
             setFacts(p.facts)
             setConverting(p.transcode && !p.native)
             setAudios(p.audios)
+            // A place at or past the end (a link's time, a longer copy's) has nothing to play, and
+            // WebKit sent there never starts: from the beginning, now the file's own length is read.
+            if (at > 0) {
+                at = (await api.startInside(at * 1000, p.duration * 1000).catch(() => at * 1000)) / 1000
+                if (gen !== generation) return p.input.dispose()
+                openingAt = at
+                if (!at) setResumedAt(null)
+            }
             const wanted = await wantedAudio(p.audios)
             if (gen !== generation) return p.input.dispose()
             setAudio(wanted ?? p.audios[0] ?? null)

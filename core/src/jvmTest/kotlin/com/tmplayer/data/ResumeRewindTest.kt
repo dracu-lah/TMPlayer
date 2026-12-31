@@ -26,6 +26,14 @@ class ResumeRewindTest {
     }
 
     @Test
+    fun `a place at or past the end opens from the beginning`() {
+        assertEquals(0L, ResumeRewind.inside(20_000, 4_000))
+        assertEquals(0L, ResumeRewind.inside(4_000, 4_000))
+        assertEquals(3_999L, ResumeRewind.inside(3_999, 4_000))
+        assertEquals(20_000L, ResumeRewind.inside(20_000, 0))
+    }
+
+    @Test
     fun `a stored value off the list reads as the default`() {
         assertEquals(3_000L, ResumeRewind.sanitise(null))
         assertEquals(3_000L, ResumeRewind.sanitise(7_000))
