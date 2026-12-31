@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { createHandler, META_LIMIT, ROUTE_HEADER } from './handler.ts'
-import { ANILIST_EPISODES, ANILIST_EXTRAS, ANILIST_SEARCH, BUSY_HEADER, MAX_META_BYTES, META_TTL, UPSTREAM_PACE, UPSTREAM_TIMEOUT_MS } from './metaproxy.ts'
+import { ANILIST_EPISODES, ANILIST_EXTRAS, ANILIST_SEARCH, ANILIST_SEARCH_NO_DAY, BUSY_HEADER, MAX_META_BYTES, META_TTL, UPSTREAM_PACE, UPSTREAM_TIMEOUT_MS } from './metaproxy.ts'
 
 const ORIGIN = 'https://web.example'
 const SHOW = { id: 82, name: 'A show', premiered: '2011-04-17', summary: '<p>Words.</p>' }
@@ -326,7 +326,8 @@ function kotlinConst(source: string, name: string): string {
 test('the allowed AniList queries are word for word the ones core AniListApi sends', () => {
     const kotlin = readFileSync(new URL('../../core/src/pureMain/kotlin/com/tmplayer/online/MetaApis.kt', import.meta.url), 'utf8')
     const aniList = kotlin.slice(kotlin.indexOf('class AniListApi('))
-    assert.equal(kotlinConst(aniList, 'QUERY'), ANILIST_SEARCH)
+    // Either form: the apps gain the release day in their own change (NR-1); both are allowed.
+    assert.ok([ANILIST_SEARCH, ANILIST_SEARCH_NO_DAY].includes(kotlinConst(aniList, 'QUERY')))
     assert.equal(kotlinConst(aniList, 'EPISODES_QUERY'), ANILIST_EPISODES)
     assert.equal(kotlinConst(aniList, 'EXTRAS_QUERY'), ANILIST_EXTRAS)
     assert.ok(kotlin.includes('const val BASE = "https://api.tvmaze.com"'))

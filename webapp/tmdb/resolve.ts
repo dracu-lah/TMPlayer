@@ -20,7 +20,7 @@
 //    (`3036`, `5028`, `410`, `429`, timeouts) and upstream provider outages answer `503` with
 //    `Cache-Control: no-store` and `Retry-After`, never writing a negative entry to D1 or L1.
 
-import { MATCHER_VERSION, normalise } from './match.ts'
+import { MATCHER_VERSION, dayOf, normalise } from './match.ts'
 
 const DAY = 24 * 60 * 60
 export const RESOLVE_FOUND_TTL = 60 * DAY
@@ -84,6 +84,8 @@ export interface VerifiedMatch {
     kind: 'film' | 'show'
     title: string
     year: number | null
+    /** "YYYY-MM-DD"; absent when unknown, and in answers kept before it. */
+    released?: string
     poster: string | null
     backdrop: string | null
     overview: string
@@ -523,6 +525,7 @@ function validateStoredResult(raw: unknown): ResolveResultItem | null {
     if (typeof o.title !== 'string' || !o.title.trim() || o.title.length > 300) return null
     const year = o.year === null || o.year === undefined ? null : typeof o.year === 'number' && Number.isInteger(o.year) && o.year >= 1880 && o.year <= 2100 ? o.year : undefined
     if (year === undefined) return null
+    const released = dayOf(o.released)
     const poster = o.poster === null || o.poster === undefined ? null : typeof o.poster === 'string' && o.poster.length <= 300 ? o.poster : undefined
     const backdrop = o.backdrop === null || o.backdrop === undefined ? null : typeof o.backdrop === 'string' && o.backdrop.length <= 300 ? o.backdrop : undefined
     const posterUrl = o.posterUrl === null || o.posterUrl === undefined ? undefined : typeof o.posterUrl === 'string' && o.posterUrl.length <= 400 ? o.posterUrl : null
@@ -536,6 +539,7 @@ function validateStoredResult(raw: unknown): ResolveResultItem | null {
         kind: o.kind,
         title: o.title,
         year,
+        ...(released ? { released } : {}),
         poster,
         backdrop,
         overview,
