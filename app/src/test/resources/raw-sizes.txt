@@ -15,7 +15,7 @@
 8 app/src/main/java/com/tmplayer/ui/browse/HomeCarousel.kt
 18 app/src/main/java/com/tmplayer/ui/browse/MediaGridScreen.kt
 9 app/src/main/java/com/tmplayer/ui/browse/PhoneSearch.kt
-19 app/src/main/java/com/tmplayer/ui/browse/TouchNav.kt
+18 app/src/main/java/com/tmplayer/ui/browse/TouchNav.kt
 6 app/src/main/java/com/tmplayer/ui/browse/TvHeroStack.kt
 2 app/src/main/java/com/tmplayer/ui/browse/TvHomeCarousel.kt
 6 app/src/main/java/com/tmplayer/ui/browse/TvSearch.kt
@@ -28,7 +28,7 @@
 2 app/src/main/java/com/tmplayer/ui/components/TvMenu.kt
 2 app/src/main/java/com/tmplayer/ui/components/TvSearchField.kt
 1 app/src/main/java/com/tmplayer/ui/components/TvStatus.kt
-5 app/src/main/java/com/tmplayer/ui/downloads/DownloadsScreen.kt
+4 app/src/main/java/com/tmplayer/ui/downloads/DownloadsScreen.kt
 3 app/src/main/java/com/tmplayer/ui/downloads/TvDownloadParts.kt
 1 app/src/main/java/com/tmplayer/ui/onboarding/TvLanguages.kt
 3 app/src/main/java/com/tmplayer/ui/settings/AppearancePage.kt

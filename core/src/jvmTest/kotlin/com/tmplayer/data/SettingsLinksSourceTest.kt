@@ -81,6 +81,7 @@ class SettingsLinksSourceTest {
             "login.qr_step_devices" to "Telegram's Settings",
             "lock.forgot" to "Telegram's Settings",
             "update.blocked_tv" to "Android's Settings",
+            "update.blocked_device_samsung" to "Samsung's Settings",
             "browse.chat_hidden_where" to "read by no code since hidden chats went (docs/settings-audit.md)",
         )
         var checked = 0

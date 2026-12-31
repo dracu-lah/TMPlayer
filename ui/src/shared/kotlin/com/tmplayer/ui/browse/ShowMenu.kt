@@ -225,7 +225,6 @@ internal fun MenuRow(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
-    val tv = deviceForm() == DeviceForm.Tv
     val shape = if (place == null) RoundedCornerShape(Corner.Medium) else groupedCardShape(place)
     val card = if (place == null) Modifier else Modifier.groupedCard(place, color = Tone.cardOnDialog)
     Row(
@@ -234,10 +233,10 @@ internal fun MenuRow(
             .then(card)
             .heightIn(min = 56.dp)
             .tvPressScale(interactions)
-            // A television clips no row (HX76): the fill is drawn in the card's shape instead.
-            .then(if (tv) Modifier else Modifier.clip(shape))
+            // A television too, unlike a long list's rows: without the ripple the remote's first Down was lost.
+            .clip(shape)
             .background(if (focused) Tone.focusFill else androidx.compose.ui.graphics.Color.Transparent, shape)
-            .clickable(interactionSource = interactions, indication = if (tv) null else androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = interactions, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
