@@ -29,6 +29,10 @@ import androidx.media3.common.text.Cue
  * its row is up for the first seconds of every video and the whole of a pause, so the first lines
  * and a paused frame showed none (2026-10-22). It now climbs only as far as clearing the row
  * takes, which its picture has room for.
+ *
+ * The row can move after it has come up (the system bars it brings back pad it upwards), so the
+ * climb is measured again each time it does ([followRow]). And the climb moves the whole view, so
+ * cues placed away from the bottom are moved back down by as much ([holdTop]).
  */
 internal object SubtitleLift {
 
@@ -119,6 +123,36 @@ internal object SubtitleLift {
             StaticLayout.Builder.obtain(text, 0, text.length, paint, room).build().height
         } ?: 0
     }
+
+    /**
+     * Calls [moved] each time the [cluster] is laid out somewhere new. It grows upward from the
+     * screen's foot, so whatever raises its bar changes its top: the insets of the system bars,
+     * which arrive after the row is already up, above all.
+     */
+    fun followRow(cluster: View, moved: () -> Unit) {
+        cluster.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (top != oldTop || bottom != oldBottom) moved()
+        }
+    }
+
+    /**
+     * [cues] for a view [height] pixels high that has climbed [lift] pixels: those not at the bottom
+     * moved down by the climb, so they stay where they were. Without it a line at the top of the
+     * picture went off the screen, or was cut in half, while the row was up. A cue placed by line
+     * number is turned into the share of the height that [textShare] makes of it. The same list
+     * when there is nothing to move.
+     */
+    fun holdTop(cues: List<Cue>, lift: Float, height: Int, textShare: Float): List<Cue> {
+        if (lift <= 0f || height <= 0 || cues.all(::atBottom)) return cues
+        return cues.map { cue ->
+            if (atBottom(cue) || cue.verticalType != Cue.TYPE_UNSET) return@map cue
+            val line = if (cue.lineType == Cue.LINE_TYPE_NUMBER) cue.line * textShare * LINE_SPACING else cue.line
+            cue.buildUpon().setLine(line + lift / height, Cue.LINE_TYPE_FRACTION).build()
+        }
+    }
+
+    /** A line's height over its text size. */
+    private const val LINE_SPACING = 1.17f
 
     private fun atBottom(cue: Cue): Boolean = cue.line == Cue.DIMEN_UNSET ||
         if (cue.lineType == Cue.LINE_TYPE_NUMBER) cue.line < 0 else cue.line > 0.5f
