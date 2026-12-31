@@ -173,6 +173,9 @@ open class Application : ContextWrapper(null) {
     /** The system is out of memory altogether: Android's call, which iOS's memory warning stands for. */
     open fun onLowMemory() = Unit
 
+    /** Android's call on a settings change. Nothing calls it here: iOS restarts the app for a language or region change. */
+    open fun onConfigurationChanged(newConfig: android.content.res.Configuration) = Unit
+
     /** Tells whoever registered a [android.content.ComponentCallbacks2], as Android's Application does. */
     open fun onTrimMemory(level: Int) {
         componentCallbacks.toList().forEach { (it as? android.content.ComponentCallbacks2)?.onTrimMemory(level) }
