@@ -42,6 +42,12 @@ export interface Settings {
     homeContinue: boolean
     homeRecent: boolean
     homeStarred: boolean
+    /** New releases (the apps' `home_releases`): 'on', 'off', or '' when never said (ui/homeOrder.ts releasesOn). */
+    homeReleases: '' | 'on' | 'off'
+    /** The one line under the new row was shown (or hidden by its button). */
+    releasesNoted: boolean
+    /** The order of Recently added's See all (the apps' `recent_sort`). */
+    recentSort: 'Newest' | 'Released'
     homeHideWatched: boolean
     /** The apps' card_shape_landscape: films and shows as 16:9 cards. Off (Portrait) by default. */
     cardsLandscape: boolean
@@ -99,6 +105,9 @@ export const DEFAULTS: Settings = {
     homeContinue: true,
     homeRecent: true,
     homeStarred: true,
+    homeReleases: '',
+    releasesNoted: false,
+    recentSort: 'Newest',
     homeHideWatched: false,
     cardsLandscape: false,
     rememberSearches: true,

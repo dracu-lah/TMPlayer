@@ -527,7 +527,7 @@ object LibraryIndex {
         return if (cut.none { it < ' ' }) cut else buildString { for (c in cut) append(if (c < ' ') ' ' else c) }
     }
 
-    private fun entryOf(item: MediaItem): LibraryEntry {
+    internal fun entryOf(item: MediaItem): LibraryEntry {
         val name = keptName(item.fileName.ifBlank { item.title })
         return LibraryEntry(
             chatId = item.chatId,

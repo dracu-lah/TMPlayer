@@ -41,6 +41,12 @@ function Chip(props: { label: string; on: boolean; onPress: () => void; check?: 
  */
 export function SortMenu(props: {
     cell?: boolean
+    /** The button says its words beside the glyph (See all on a tablet or a desktop). */
+    words?: boolean
+    /** Orders of the page's own instead of the chat's eight, and what picking one does. */
+    orders?: { list: readonly { value: string; label: string }[]; value: string; onPick: (value: string) => void }
+    /** Chip groups of the page's own, listed under the order. */
+    groups?: { label: string; list: readonly { value: string; label: string }[]; value: string; onPick: (value: string) => void }[]
     /** The "Hide small clips" switch: on or off now, its words, and what turning it does; undefined until the limits are known. */
     hideSmall: boolean
     clipLabel?: string
@@ -49,7 +55,7 @@ export function SortMenu(props: {
     customRange?: string
     onReset: () => void
     /** The chat's Show filter, the others as the rules read them, and the languages the loaded names state. */
-    filter: ChatFilter
+    filter?: ChatFilter
     facets: Facets
     languages: readonly string[]
     /** The years the loaded names state, and the genres with enough videos; none, no group. */
@@ -59,7 +65,8 @@ export function SortMenu(props: {
     onOpen?: () => void
     /** Filters in force: the button says so. */
     filtersOn: number
-    onFilter: (f: ChatFilter) => void
+    /** Left out where the page has no Show group. */
+    onFilter?: (f: ChatFilter) => void
     onFacet: (field: 'length' | 'picture' | 'added' | 'hdr' | 'subtitles' | 'language' | 'year' | 'genre', value: string | null) => void
     onClear: () => void
     /** Play all (WP-32): the first listed video, then the chat's order; left out where there is nothing to play. */
@@ -112,7 +119,7 @@ export function SortMenu(props: {
                     setOpen(!open())
                 }}
             >
-                <Show when={props.cell} fallback={glyph()}>
+                <Show when={props.cell} fallback={<>{glyph()}<Show when={props.words}><span>{t('grid.sort_label')}</span></Show></>}>
                     <span class="nav-glyph">{glyph()}</span>
                     <span class="nav-label">{t('grid.sort')}</span>
                 </Show>
@@ -174,23 +181,37 @@ export function SortMenu(props: {
                         </button>
                     </Show>
                     <p class="pop-title">{t('grid.sort_label')}</p>
-                    <For each={SORTS}>
-                        {(s) => (
-                            <button
-                                type="button"
-                                role="menuitemradio"
-                                aria-checked={settings().sort === s.value}
-                                classList={{ on: settings().sort === s.value }}
-                                onClick={() => {
-                                    setSetting('sort', s.value)
-                                    shut()
-                                }}
-                            >
-                                <span>{t(s.key)}</span>
-                                <Show when={settings().sort === s.value}>
-                                    <Icon icon={Tick02Icon} size={20} />
-                                </Show>
-                            </button>
+                    <For each={props.orders?.list ?? SORTS.map((s) => ({ value: s.value as string, label: t(s.key) }))}>
+                        {(s) => {
+                            const chosen = () => (props.orders?.value ?? settings().sort) === s.value
+                            return (
+                                <button
+                                    type="button"
+                                    role="menuitemradio"
+                                    aria-checked={chosen()}
+                                    classList={{ on: chosen() }}
+                                    onClick={() => {
+                                        if (props.orders) props.orders.onPick(s.value)
+                                        else setSetting('sort', s.value as Sort)
+                                        shut()
+                                    }}
+                                >
+                                    <span>{s.label}</span>
+                                    <Show when={chosen()}>
+                                        <Icon icon={Tick02Icon} size={20} />
+                                    </Show>
+                                </button>
+                            )
+                        }}
+                    </For>
+                    <For each={props.groups ?? []}>
+                        {(g) => (
+                            <>
+                                <p class="pop-title">{g.label}</p>
+                                <div class="sort-chips" role="group" aria-label={g.label}>
+                                    <For each={g.list}>{(o) => <Chip label={o.label} on={g.value === o.value} onPress={() => g.onPick(o.value)} />}</For>
+                                </div>
+                            </>
                         )}
                     </For>
                     {/* Posters or a row per video with its facts and story; kept for this device, and the menu stays open so the list is seen to change. */}
@@ -199,10 +220,12 @@ export function SortMenu(props: {
                         <Chip label={t('grid.layout_posters')} on={settings().videoLayout === 'posters'} onPress={() => setSetting('videoLayout', 'posters')} />
                         <Chip label={t('grid.layout_details')} on={settings().videoLayout === 'details'} onPress={() => setSetting('videoLayout', 'details')} />
                     </div>
-                    <p class="pop-title">{t('grid.filter_label')}</p>
-                    <div class="sort-chips" role="group" aria-label={t('grid.filter_label')}>
-                        <For each={FILTERS}>{(f) => <Chip label={t(FILTER_WORDS[f])} on={props.filter === f} onPress={() => props.onFilter(f)} />}</For>
-                    </div>
+                    <Show when={props.onFilter}>
+                        <p class="pop-title">{t('grid.filter_label')}</p>
+                        <div class="sort-chips" role="group" aria-label={t('grid.filter_label')}>
+                            <For each={FILTERS}>{(f) => <Chip label={t(FILTER_WORDS[f])} on={props.filter === f} onPress={() => props.onFilter!(f)} />}</For>
+                        </div>
+                    </Show>
                     <p class="pop-title">{t('grid.filter_length_label')}</p>
                     <div class="sort-chips" role="group" aria-label={t('grid.filter_length_label')}>
                         <For each={Object.entries(LENGTH_WORDS)}>

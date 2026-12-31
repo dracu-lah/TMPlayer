@@ -2452,3 +2452,12 @@ html { --dir: 1; }
 }
 /* The same, when Reduce motion is On in Settings (WP-60). */
 html[data-motion="reduce"] .chat-waiting .card-art { animation: none; }
+
+/* Recently added's See all: the chips in view and the fixed line under the title. */
+.see-all-chips {
+    margin-block: 0.5rem;
+}
+.see-all-line .link,
+.row-note .link {
+    margin-inline-start: 0.75rem;
+}

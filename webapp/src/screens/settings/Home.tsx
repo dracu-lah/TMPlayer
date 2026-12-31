@@ -2,10 +2,10 @@ import { createMemo, createSignal, For, Show } from 'solid-js'
 import { A } from '@solidjs/router'
 import { ClapperboardIcon, Clock01Icon, Delete02Icon, Home03Icon, Image01Icon, LayersIcon, Message01Icon, Search01Icon, StarIcon, VideoReplayIcon, ViewOffIcon } from '@hugeicons/core-free-icons'
 import { clearSearches, homeChatRows, namedLists, settings, setSetting, starredIds } from '../../store'
-import { CAROUSEL, CONTINUE, editorRows, FOLDERS, FOLDERS_MIN, HINTS, MY_CHANNELS, parseOrder, parseRowNames, RECENT, UNWATCHED, WATCH_LATER, folderOf, type OrderEntry } from '../../ui/homeOrder'
+import { CAROUSEL, CONTINUE, editorRows, FOLDERS, FOLDERS_MIN, HINTS, MY_CHANNELS, parseOrder, parseRowNames, RECENT, RELEASES, UNWATCHED, WATCH_LATER, folderOf, type OrderEntry } from '../../ui/homeOrder'
 import { splitName } from '../../ui/folderMark'
 import { emptyFolders, homeFolderIds, shownFolders } from '../folderActions'
-import { AddFolderDialog, ChannelsDialog, channelsTitle, isRowOn, OrderList, putOrder, setRowOn } from '../HomeEditing'
+import { AddFolderDialog, ChannelsDialog, channelsTitle, isRowOn, keepReleases, OrderList, putOrder, setRowOn } from '../HomeEditing'
 import { useChannels, useFolders } from '../FoldersRow'
 import { t } from '../../i18n'
 import { clearHistoryWithUndo } from '../../clearHistory'
@@ -48,7 +48,7 @@ export function HomePage() {
                             title={t(s.title)}
                             subtitle={settings()[s.key] ? t(s.on) : t(s.off)}
                             on={settings()[s.key]}
-                            onChange={(on) => setSetting(s.key, on)}
+                            onChange={(on) => (s.key === 'homeRecent' && keepReleases(), setSetting(s.key, on))}
                         />
                     )}
                 </For>
@@ -78,6 +78,7 @@ function homeOrderTitle(row: OrderEntry): string {
     if (row.key === CAROUSEL) return t('settings.home_carousel')
     if (row.key === CONTINUE) return t('settings.home_continue')
     if (row.key === RECENT) return t('settings.home_recent')
+    if (row.key === RELEASES) return t('home.row_new_releases')
     if (row.key === MY_CHANNELS) return channelsTitle()
     if (row.key === FOLDERS) return t('home.row_folders')
     if (row.key === HINTS) return t('home.row_hints')

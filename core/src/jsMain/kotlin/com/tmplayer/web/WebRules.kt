@@ -33,6 +33,8 @@ import com.tmplayer.online.GenreBook
 import com.tmplayer.data.HomeRow
 import com.tmplayer.data.HideWatched
 import com.tmplayer.data.HomeRows
+import com.tmplayer.data.ProgressKeys
+import com.tmplayer.data.Releases
 import com.tmplayer.data.LessonSteps
 import com.tmplayer.data.MediaFacts
 import com.tmplayer.data.MediaItem
@@ -243,6 +245,83 @@ fun shelfView(
         "seconds" to split.kept.sumOf { it.durationSec.coerceAtLeast(0).toLong() }.toDouble(),
         "unlengthed" to split.kept.count { it.durationSec <= 0 },
     )
+}
+
+/**
+ * Recently added's See all under its own filters (SeeAllFilters in the apps): the videos arranged,
+ * in "Newest" or "Released" order, then screened by the New releases chip [fresh], [unwatched],
+ * [type] ("Shows", "Singles", anything else is any), the chat [chatId] (0 for every chat) and
+ * [facets]. [chats] are the chats Recently added reads now: a picked one that left them lists nothing.
+ */
+fun recentView(
+    videos: Array<Video>,
+    order: String,
+    fresh: Boolean,
+    unwatched: Boolean,
+    type: String,
+    chatId: Double,
+    facets: String?,
+    chats: Array<Double>,
+    minBytes: Double,
+    maxBytes: Double,
+    watched: Array<String>,
+    started: Array<String>,
+    dates: Array<WebReleased>,
+    sensitive: Array<String>,
+    today: Int,
+    nowSec: Double,
+): ShelfView {
+    val split = SizeFilter.shown(videos.map(::toItem), minBytes.toLong(), maxBytes.toLong())
+    val done = watched.toHashSet()
+    val going = started.toHashSet()
+    val entries = releaseEntries(split.kept, dates, sensitive.toHashSet())
+    var led = sortedEntries(split.kept, "Newest", watched, started, emptyArray(), emptyArray())
+    if (order == VideoSort.Released.name) {
+        val days = Releases.dates(entries, today)
+        led = VideoSorting.sort(led, VideoSort.Released, released = { days["${it.chatId}:${it.messageId}"] })
+    }
+    var kept = led
+    if (chatId != 0.0) {
+        val picked = chatId.toLong()
+        kept = if (chats.isNotEmpty() && chatId !in chats) emptyList() else kept.filter { entry -> filesOf(entry).any { it.chatId == picked } }
+    }
+    if (fresh) {
+        val ids = Releases.cards(
+            entries, today, split.kept.mapTo(HashSet()) { it.chatId },
+            done = webWatchedKeys(watched) + webWatchedKeys(started), limit = entries.size,
+        ).flatMapTo(HashSet()) { card -> filesOf(card.entry).map { it.id } }
+        kept = kept.filter { entry -> filesOf(entry).any { it.id in ids } }
+    }
+    val progress: (MediaItem) -> VideoSorting.Progress = { item ->
+        when (item.id) {
+            in done -> VideoSorting.Progress.Watched
+            in going -> VideoSorting.Progress.InProgress
+            else -> VideoSorting.Progress.Untouched
+        }
+    }
+    if (unwatched) kept = VideoFiltering.filter(kept, VideoFilter.Unwatched, progress)
+    if (type == "Shows") kept = VideoFiltering.filter(kept, VideoFilter.Shows)
+    if (type == "Singles") kept = VideoFiltering.filter(kept, VideoFilter.Singles)
+    val parsed = VideoFacets.decode(facets).copy(genre = null)
+    val faceted = VideoFaceting.screen(kept, parsed, nowSec.toLong())
+    return plain(
+        "tiles" to faceted.shown.map(::tile).toTypedArray(),
+        "hiddenBySize" to split.hidden,
+        "total" to led.size,
+        "hiddenByFilter" to (led.size - faceted.shown.size),
+        "unknown" to faceted.unknown,
+        "languages" to VideoFaceting.languagesIn(led, keep = parsed.language).toTypedArray(),
+        "years" to VideoFaceting.yearsIn(led, keep = parsed.year).toTypedArray(),
+        "genres" to emptyArray<Int>(),
+        "videos" to split.kept.size,
+        "seconds" to 0.0,
+        "unlengthed" to 0,
+    )
+}
+
+private fun filesOf(entry: ShelfEntry): List<MediaItem> = when (entry) {
+    is ShelfEntry.File -> listOf(entry.item)
+    is ShelfEntry.Show -> entry.series.episodes.flatMap { it.copies }
 }
 
 /** The episodes either side of [current] among [videos], the chat's, as the player steps them. */
@@ -510,6 +589,11 @@ fun home(
     watched: Array<String> = emptyArray(),
     /** Videos nobody has started, one per show, for the Unwatched row ([libraryOptionalRows]). */
     unwatched: Array<Video> = emptyArray(),
+    /** For the New releases row: the kept days, the ids marked 18+, today (days since 1970), and whether the row stands already. */
+    dates: Array<WebReleased> = emptyArray(),
+    sensitive: Array<String> = emptyArray(),
+    today: Int = 0,
+    releasesShown: Boolean = false,
 ): Array<WebHomeRow> {
     val records = resumes.map { r ->
         val v = r.video
@@ -528,6 +612,13 @@ fun home(
             caption = v.caption,
         )
     }
+    val rules = homeLayout(layout)
+    val releases = if (!rules.isOn(HomeOrder.RELEASES)) emptyList() else Releases.cards(
+        releaseEntries(loaded.flatMap { it.videos.map(::toItem) } + recent.orEmpty().map(::toItem), dates, sensitive.toHashSet()),
+        today,
+        chatIds = (recentFrom ?: chats.map { it.id }.toTypedArray()).mapTo(HashSet()) { it.toLong() },
+        done = webWatchedKeys(watched) + records.map { ProgressKeys.of(it.chatId, it.messageId) },
+    ).map { it.entry }
     val rows = HomeRows.build(
         continueWatching = records,
         favourites = chats.map(::summary),
@@ -539,7 +630,9 @@ fun home(
         recentMinStarred = 1,
         autoFill = true,
         chatsPending = chatsPending,
-        layout = homeLayout(layout),
+        layout = rules,
+        releases = releases,
+        releasesShown = releasesShown,
         recentFrom = recentFrom?.map { it.toLong() },
         noneChosen = noneChosen,
         unwatched = unwatched.map(::toItem),
@@ -562,7 +655,7 @@ fun home(
             )
             is HomeRow.Recent -> plain<WebHomeRow>(
                 *base, "kind" to "recent", "chatId" to null, "title" to null, "loaded" to row.loaded, "starredOnly" to row.starredOnly,
-                "resumes" to emptyArray<String>(), "tiles" to row.entries.map(::tile).toTypedArray(),
+                "resumes" to emptyArray<String>(), "tiles" to row.drawn.map(::tile).toTypedArray(),
             )
             is HomeRow.Chat -> plain<WebHomeRow>(
                 *base, "kind" to "chat", "chatId" to row.chatId.toDouble(), "title" to row.title, "loaded" to row.loaded, "starredOnly" to true,
@@ -572,8 +665,12 @@ fun home(
                 *base, "kind" to "unwatched", "chatId" to null, "title" to null, "loaded" to true, "starredOnly" to false,
                 "resumes" to emptyArray<String>(), "tiles" to row.entries.map(::tile).toTypedArray(),
             )
+            is HomeRow.Releases -> plain<WebHomeRow>(
+                *base, "kind" to "releases", "chatId" to null, "title" to null, "loaded" to true, "starredOnly" to false,
+                "resumes" to emptyArray<String>(), "tiles" to row.entries.map(::tile).toTypedArray(),
+            )
             // Watch later and New episodes are the page's own, as its lists' rows are (lists.ts).
-            is HomeRow.WatchLater, is HomeRow.NewEpisodes, is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.FolderVideos, is HomeRow.Releases -> null
+            is HomeRow.WatchLater, is HomeRow.NewEpisodes, is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.FolderVideos -> null
         }
     }.toTypedArray()
 }
@@ -601,6 +698,8 @@ interface WebHomeLayout {
     val order: String?
     /** The rows that start off and were switched on, as stored: row keys of [libraryOptionalRows], comma separated. */
     val added: String?
+    /** New releases as stored (HomeLayout.releases): on, off, or null when never said. */
+    val releases: Boolean?
 }
 
 /** Which of Home's chats are read, and where Recently added comes from, as HomeViewModel picks them. */
@@ -625,8 +724,7 @@ private fun homeLayout(l: WebHomeLayout) = HomeLayout(
     hideWatched = l.hideWatched,
     order = HomeOrder.parse(l.order),
     added = HomeOrder.parse(l.added).filterTo(HashSet()) { it in HomeOrder.OPTIONAL },
-    // The web draws no New releases row yet, so nothing is read for it.
-    releases = false,
+    releases = l.releases,
 )
 
 /**

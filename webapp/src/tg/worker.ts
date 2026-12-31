@@ -12,6 +12,7 @@ import { homePage, rowShown } from './home'
 import { browse, captionTitle, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, searchGate, readOnForNext, setCopyContext, stopReadOn, videoCounts, watchInfo } from './library'
 import { archivedList, chatList, folderChats, folderList, onUpgrades, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
+import { releaseAsks } from './releases'
 import { folderChatRow, folderPage } from './folderPage'
 import { followed, type FollowAsk } from './follow'
 import { messageLink, telegramLook, type LinkAnswer } from './links'
@@ -23,7 +24,7 @@ import { deleteEverything, deleteMessages, readFiles, writeFile, type FoundFile 
 import { openLook, openTarget, type LinkTarget } from './openLink'
 import { chatProtects, files, itemOf, rawOf, thumbnails, toItem } from './media'
 import { storageOfWorker } from '../ui/accountBook'
-import type { Browsed, ChatInfo, ChatItem, ChatPage, ChatSubtitle, ChatsEvent, ChatView, Country, Found, GenreRow, HomePage, HomeView, ListView, Me, RecentPage, QrEvent, RpcError, SentCode, SponsoredReport, Tile, TopicsFound, VideoItem, WatchInfo } from './types'
+import type { Browsed, ChatInfo, ChatItem, ChatPage, ChatSubtitle, ChatsEvent, ChatView, Country, Found, GenreRow, HomePage, HomeView, ListView, Me, RecentPage, RecentPicks, QrEvent, RpcError, SentCode, SponsoredReport, Tile, TopicsFound, VideoItem, WatchInfo } from './types'
 
 // `VITE_TG_TEST=1 pnpm dev` signs in on Telegram's test servers (numbers 99966XYYYY, the code
 // is X five times), with its own storage, to try the sign in steps without a real account.
@@ -426,8 +427,13 @@ export const api = {
     },
 
     /** Recently added's See all, read on a page at a time (see library.ts recentPage for the modes). */
-    async recent(ctx: Ctx, view: ListView, mode: 'open' | 'more' | 'view'): Promise<RecentPage> {
-        return recentPage(tg, view, mode, ctx.signal)
+    async recent(ctx: Ctx, view: ListView, mode: 'open' | 'more' | 'view', picks?: RecentPicks): Promise<RecentPage> {
+        return recentPage(tg, view, mode, ctx.signal, picks)
+    },
+
+    /** The videos Home and See all listed, whose kept answers the page reads for New releases. */
+    async releaseAsks(_: Ctx): Promise<VideoItem[]> {
+        return releaseAsks()
     },
 
     /** Home's rows as the app builds them; Home so far arrives as `HomePage` events while the chats answer. */
