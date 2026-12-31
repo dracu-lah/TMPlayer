@@ -199,6 +199,7 @@ class TmdbApi(
                     width = width,
                     voteAverage = p.optDouble("vote_average", 0.0),
                     voteCount = p.optInt("vote_count"),
+                    country = if (p.isNull("iso_3166_1")) null else p.optString("iso_3166_1").ifBlank { null },
                 )
             }
             candidate to posters
@@ -218,6 +219,7 @@ class TmdbApi(
                     width = width,
                     voteAverage = p.optDouble("vote_average", 0.0),
                     voteCount = p.optInt("vote_count"),
+                    country = if (p.isNull("iso_3166_1")) null else p.optString("iso_3166_1").ifBlank { null },
                 )
             }
         }

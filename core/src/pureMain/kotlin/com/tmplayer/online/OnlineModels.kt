@@ -74,4 +74,34 @@ data class MetaSettings(
      * older version, when off was the default, so the viewer is asked once (see [MetaNotice]).
      */
     val offByChoice: Boolean = false,
+    /** Which Spanish TMDB is asked in while the app is in Spanish ([SpanishTitles]). Local, not in a backup. */
+    val spanishTitles: SpanishTitles = SpanishTitles.Automatic,
 )
+
+/**
+ * Titles, overviews and posters in Spanish: the app's words are Latin American, TMDB has Spain's
+ * too. Automatic takes Spain's on a device whose region is Spain; the viewer can say either by
+ * hand, since a television often has the wrong region. [key] is what is stored.
+ */
+enum class SpanishTitles(val key: String) {
+    Automatic("auto"),
+    LatinAmerica("latam"),
+    Spain("spain"),
+    ;
+
+    /** The tag TMDB is asked in for the app language [ui] on a device with the locale [device]; other languages keep [ui]. */
+    fun tag(ui: String, device: String): String = when {
+        !applies(ui) -> ui
+        this == LatinAmerica -> "es-419"
+        this == Spain || MetaRules.region(device) == "ES" -> "es-ES"
+        else -> ui
+    }
+
+    companion object {
+        /** Whether the choice means anything in the app language [ui]. */
+        fun applies(ui: String): Boolean = ui.trim().substringBefore('-').substringBefore('_').equals("es", ignoreCase = true)
+
+        /** The choice stored as [key]; anything unknown is [Automatic]. */
+        fun of(key: String?): SpanishTitles = entries.firstOrNull { it.key == key } ?: Automatic
+    }
+}

@@ -32,10 +32,12 @@ import com.tmplayer.i18n.Translator
 import com.tmplayer.online.MetaWords
 import com.tmplayer.online.OmdbState
 import com.tmplayer.online.OnlineMetadata
+import com.tmplayer.online.SpanishTitles
 import com.tmplayer.online.TmdbState
 import com.tmplayer.ui.components.TmAlertDialog
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.i18n.spanishTitlesName
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.icons.TmIcons
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +78,18 @@ internal fun OnlineMetadataGroup(
         toggleModifier,
         icon = TmIcons.Image,
     ) { online.setEnabled(it) }
+    // Latin American or Spanish titles and posters: a choice only while the app is in Spanish.
+    if (SpanishTitles.applies(com.tmplayer.ui.components.rememberLanguage().value.tag)) {
+        ChoiceSetting(
+            s.metadataSpanishTitles,
+            "",
+            TmIcons.Language,
+            s.spanishTitlesName(settings.spanishTitles),
+            SpanishTitles.entries.map { choice ->
+                MenuChoice(s.spanishTitlesName(choice), null, choice == settings.spanishTitles) { online.setSpanishTitles(choice) }
+            },
+        )
+    }
     // A detail page's trailer in YouTube's embedded player here, or in the browser.
     Toggle(s.metadataTrailersInApp, s.metadataTrailersInAppDetail, settings.trailersInApp, icon = TmIcons.Trailer, service = com.tmplayer.ui.components.Service.YouTube) {
         online.setTrailersInApp(it)
