@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.HomeRow
@@ -20,6 +21,7 @@ import com.tmplayer.data.ShelfEntry
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -35,6 +37,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w393dp-h851dp-port-night-xhdpi")
 class PhoneSeeAllFiltersTest {
+
+    /** RowFeed.STEPS, which a test outside its module cannot name. */
+    private val STEPS = 6
 
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
@@ -60,22 +65,33 @@ class PhoneSeeAllFiltersTest {
     private val watched = video(-1, 1, "Harbour walk.mp4")
     private val fresh = video(-2, 2, "Harbour talk.mp4")
 
-    private fun open() {
+    private fun open(
+        feed: RowFeed? = null,
+        shelf: List<MediaItem> = listOf(watched, fresh),
+        seen: (MediaItem) -> Boolean = { it == watched },
+        font: Float = 1f,
+    ) {
         Motion.reduced = true
         rule.setContent {
+            val base = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density, font),
+            ) {
             TMPlayerTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomePane(
-                        rows = listOf(HomeRow.Recent(listOf(watched, fresh).map { ShelfEntry.File(it) }, loaded = true, chatIds = chats, asRow = true)),
-                        watch = SeriesWatch(point = { null }, finished = { it == watched }),
+                        rows = listOf(SeeAllFixture.row(shelf, chats)),
+                        watch = SeriesWatch(point = { null }, finished = seen),
+                        feedOf = { feed },
                         art = emptyMap(),
-                        chatTitle = { "Weekend" },
+                        chatTitle = { if (it == -1L) "Weekend" else "Garden club" },
                         start = 16.dp, end = 16.dp, bottom = 0.dp,
                         onRowShown = {}, onArtWanted = {}, onResume = {}, onPlay = { _, _ -> },
                         onHoldMedia = { _, _ -> }, onSeeContinue = {}, onOpenChat = {},
                         carouselOn = false,
                     )
                 }
+            }
             }
         }
         rule.waitForIdle()
@@ -108,6 +124,20 @@ class PhoneSeeAllFiltersTest {
     }
 
     @Test
+    fun atTheLargestFontTheTitleWrapsWholeWithAFilterOn() {
+        open(font = 2f)
+        unwatched()
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        // The page's title is drawn after the Home row's own, which lies under it.
+        val titles = rule.onAllNodes(hasText("Recently added", substring = true), useUnmergedTree = true)
+        titles[titles.fetchSemanticsNodes().lastIndex].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val title = layouts.single()
+        val words = title.layoutInput.text.text
+        assertEquals("cut short", false, title.isLineEllipsized(title.lineCount - 1))
+        for (line in 1 until title.lineCount) assertEquals("broken inside a word", ' ', words[title.getLineStart(line) - 1])
+    }
+
+    @Test
     fun aPageLeftAndOpenedAgainHasNoFilter() {
         open()
         unwatched()
@@ -117,5 +147,74 @@ class PhoneSeeAllFiltersTest {
         press(hasText("See all"))
         assertEquals(0, count(hasTestTag("see-all-clear")))
         assertEquals(1, listed("Harbour walk"))
+    }
+
+    private val older = (1..200).map { SeeAllFixture.plain(-1, 10 + it) }
+    private val seenShelf = listOf(SeeAllFixture.plain(-1, 1), SeeAllFixture.plain(-1, 2))
+
+    private fun openFeed(before: suspend () -> Unit = {}, more: List<MediaItem> = older) {
+        chats = listOf(-1L)
+        open(SeeAllFixture.feed(SeeAllFixture.row(seenShelf, chats), more, before = before), seenShelf, seen = { true })
+    }
+
+    private fun said(text: String) = count(hasText(text, substring = true))
+
+    @Test
+    fun aFilteredPageReadsOneGoThenOffersKeepLooking() {
+        var reads = 0
+        openFeed(before = { reads++ })
+        val opened = reads
+        unwatched()
+        val stopped = reads
+        assertEquals(STEPS, stopped - opened)
+        assertEquals(1, said("read so far fits"))
+        assertEquals(1, said("Clear filters"))
+        press(hasText("Keep looking"))
+        assertEquals(STEPS, reads - stopped)
+        assertEquals(1, said("read so far fits"))
+    }
+
+    @Test
+    fun allReadAndNothingFitsSaysSoWithoutKeepLooking() {
+        openFeed(more = older.take(4))
+        unwatched()
+        assertEquals(1, said("No video in your chats fits these filters."))
+        assertEquals(0, said("Keep looking"))
+        press(hasText("Clear filters"))
+        assertEquals(0, said("No video in your chats"))
+    }
+
+    @Test
+    fun whileStillReadingNothingIsSaid() {
+        val held = CompletableDeferred<Unit>()
+        openFeed(before = { held.await() })
+        unwatched()
+        assertEquals(0, said("fits"))
+        assertEquals(0, said("Keep looking"))
+        held.complete(Unit)
+    }
+
+    @Test
+    fun aFailedReadKeepsTryAgain() {
+        openFeed(before = { throw java.io.IOException("offline") })
+        unwatched()
+        assertEquals(1, said("Try again"))
+        assertEquals(0, said("fits"))
+    }
+
+    @Test
+    fun kidsLockWithAChatChosenEmptiesThePageAtOnce() {
+        open()
+        press(hasTestTag("see-all-sort"))
+        press(hasText("Chat"))
+        press(hasText("Garden club") and androidx.compose.ui.test.hasClickAction())
+        assertEquals(1, listed("Harbour talk"))
+        assertEquals(0, listed("Harbour walk"))
+        press(hasText("Done"))
+        // The lock hides the chosen chat: its videos go at once, and its name with them.
+        rule.runOnUiThread { chats = listOf(-1L) }
+        rule.waitForIdle()
+        assertEquals(0, listed("Harbour talk"))
+        assertEquals(0, said("Garden club"))
     }
 }

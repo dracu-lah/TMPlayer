@@ -10,6 +10,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -87,13 +91,14 @@ class PhoneSeeAllReleaseTest {
         Motion.reduced = false
     }
 
-    private fun open() {
+    private fun open(shelf: List<MediaItem> = listOf(old, new), feed: RowFeed? = null) {
         Motion.reduced = true
         rule.setContent {
             TMPlayerTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomePane(
-                        rows = listOf(HomeRow.Recent(listOf(old, new).map { ShelfEntry.File(it) }, loaded = true, chatIds = listOf(-1L), asRow = true)),
+                        rows = listOf(HomeRow.Recent(shelf.map { ShelfEntry.File(it) }, loaded = true, chatIds = listOf(-1L), asRow = true)),
+                        feedOf = { feed },
                         watch = SeriesWatch(point = { null }, finished = { false }),
                         art = emptyMap(),
                         chatTitle = { "Weekend" },
@@ -144,6 +149,24 @@ class PhoneSeeAllReleaseTest {
         runBlocking { settings.setRecentSort(VideoSort.Released) }
         open()
         rule.waitUntil(5_000) { count(hasText("Release date, newest first", substring = true)) == 1 && place("Harbour talk") < place("Harbour walk") }
+    }
+
+    /** By release date no page joins under a finger: more is read only when asked. */
+    @Test
+    fun inReleaseDateOrderScrollingReadsNothingMore() {
+        runBlocking { settings.setRecentSort(VideoSort.Released) }
+        var reads = 0
+        val shelf = (1..8).map { SeeAllFixture.plain(-1, it) }
+        val older = (1..200).map { SeeAllFixture.plain(-1, 20 + it) }
+        open(shelf, SeeAllFixture.feed(SeeAllFixture.row(shelf, listOf(-1L)), older, before = { reads++ }))
+        settle()
+        assertEquals("one go of pages", 6, reads)
+        repeat(8) {
+            rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeUp() }
+            settle()
+        }
+        assertEquals(1, count(hasText("Keep looking")))
+        assertEquals(6, reads)
     }
 
     @Test

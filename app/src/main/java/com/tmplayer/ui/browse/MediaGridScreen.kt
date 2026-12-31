@@ -4340,11 +4340,13 @@ internal fun FilterNote(
 /**
  * Every video loaded so far hidden by the filters: the empty pages' picture and words with Clear
  * filters ([com.tmplayer.ui.components.StateAction.ClearFilters]), the remote on the button, and
- * Keep looking under it once the grid has paged by itself as far as it may.
+ * Keep looking once the grid has paged by itself as far as it may: under it on a phone, beside it on a television.
  */
 @Composable
 internal fun FilterHidesAll(message: String, onClear: () -> Unit, onKeepLooking: (() -> Unit)?, takeFocus: Boolean) {
     val action = com.tmplayer.ui.components.StateAction.ClearFilters
+    // A television has no height for a third line: under Clear filters, Keep looking stood past the foot of the screen.
+    val beside = !com.tmplayer.ui.components.isTouch()
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)) {
         com.tmplayer.ui.components.BigEmpty(
             message,
@@ -4352,8 +4354,10 @@ internal fun FilterHidesAll(message: String, onClear: () -> Unit, onKeepLooking:
             actionLabel = action.label,
             onAction = onClear,
             takeFocus = takeFocus,
+            secondLabel = com.tmplayer.ui.components.StateAction.KeepLooking.label.takeIf { beside },
+            onSecondAction = onKeepLooking.takeIf { beside },
         )
-        onKeepLooking?.let {
+        onKeepLooking?.takeUnless { beside }?.let {
             androidx.compose.material3.TextButton(onClick = it) { Text(com.tmplayer.ui.components.StateAction.KeepLooking.label) }
         }
     }
