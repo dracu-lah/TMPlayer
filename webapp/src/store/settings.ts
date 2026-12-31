@@ -4,7 +4,7 @@ import { effectsOf, motionMark } from '../ui/effects'
 import { applyFast } from '../ui/fastState'
 import { createSignal } from 'solid-js'
 import type { Sort } from '../tg/types'
-import { DEFAULT_THEME, resolveInitialTheme, type StoredTheme } from '../ui/stored'
+import { DEFAULT_MIN, DEFAULT_THEME, filterMinOf, resolveInitialTheme, sizePick, type StoredTheme } from '../ui/stored'
 import { write } from './kv'
 
 export type Theme = StoredTheme
@@ -83,9 +83,7 @@ export interface Settings {
 
 const MB = 1024 * 1024
 /** SizeFilter.DEFAULT_MIN and DEFAULT_MAX: 50 MB (the clip floor), no top (the user's decision, 2026-12-06). */
-export const SIZE_DEFAULTS = { sizeMin: 50 * MB, sizeMax: 8 * 1024 * MB, sizeChosen: false }
-/** SizeFilter.OLD_DEFAULT_MIN: the default until 2026-11. It was never a choice, so a saved 400 MB reads as "not set". */
-export const OLD_DEFAULT_MIN = 400 * MB
+export const SIZE_DEFAULTS = { sizeMin: DEFAULT_MIN, sizeMax: 8 * 1024 * MB, sizeChosen: false }
 export const DEFAULTS: Settings = {
     theme: DEFAULT_THEME,
     ...SIZE_DEFAULTS,
@@ -174,21 +172,17 @@ export function applyTheme(theme: Theme) {
     } catch {}
 }
 
-/**
- * The smallest size to filter lists by. The shared rules take exactly the default floor as not picked
- * (small episodes and long videos show), so a picked 50 MB goes one byte higher.
- */
+/** The smallest size to filter lists by (ui/stored.ts). */
 export function filterMin(): number {
-    const { sizeMin, sizeChosen } = settings()
-    return sizeChosen && sizeMin === SIZE_DEFAULTS.sizeMin ? sizeMin + 1 : sizeMin
+    return filterMinOf(settings().sizeMin, settings().sizeChosen)
 }
 
 /**
- * Writes the size limits the viewer chose (the rows, the switch): `sizeChosen` goes with them, so a saved 0
+ * Writes the size limits the viewer chose (the rows, the switch): `sizeChosen` goes with a smallest size, so a saved 0
  * is told from the default of before. [fresh] puts the defaults back (Reset size limits).
  */
 export function setSizeLimits(patch: Partial<Pick<Settings, 'sizeMin' | 'sizeMax'>>, fresh = false) {
-    const next = { ...settings(), ...(fresh ? SIZE_DEFAULTS : { ...patch, sizeChosen: true }) }
+    const next = { ...settings(), ...(fresh ? SIZE_DEFAULTS : sizePick(patch)) }
     setSettings(next)
     write('settings', next)
 }
