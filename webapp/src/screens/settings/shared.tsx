@@ -102,11 +102,19 @@ export function FastChoices() {
     )
 }
 
-/**
- * "Reduce animations" (one switch; the system's animations off wins, and the line says so)
- * and High contrast (Automatic follows the system's prefers-contrast, On and Off win over it).
- */
-export function LookChoices() {
+/** High contrast (Automatic follows the system's prefers-contrast, On and Off win over it). */
+export function ContrastBlock() {
+    return (
+        <div class="set-block" id={rowDomId('high_contrast')}>
+            <h3 class="set-block-title" id="contrast-label">{t('settings.high_contrast')}</h3>
+            <p class="muted small">{t('settings.high_contrast_detail')}</p>
+            <Choices label="contrast-label" name="contrast" options={words()} value={settings().contrast} onPick={(v) => setSetting('contrast', v)} />
+        </div>
+    )
+}
+
+/** Fast mode, Reduce blur and "Reduce animations" (one switch; the system's animations off wins, and the line says so). */
+export function SpeedBlocks() {
     const systemStill = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     const level = () => effectsOf(settings())
     const detail = () =>
@@ -117,16 +125,11 @@ export function LookChoices() {
                 <h3 class="set-block-title" id="fast-label">{t('settings.fast_mode')}</h3>
                 <FastChoices />
             </div>
-            <ToggleRow id="effects" icon={SparklesIcon} title={t('settings.effects')} subtitle={detail()} on={level() !== 'full'} onChange={(on) => setSetting('effects', reducing(on))} />
             <div class="set-block" id={rowDomId('reduce_blur')}>
                 <h3 class="set-block-title" id="blur-label">{t('settings.reduce_blur')}</h3>
                 <BlurChoices />
             </div>
-            <div class="set-block" id={rowDomId('high_contrast')}>
-                <h3 class="set-block-title" id="contrast-label">{t('settings.high_contrast')}</h3>
-                <p class="muted small">{t('settings.high_contrast_detail')}</p>
-                <Choices label="contrast-label" name="contrast" options={words()} value={settings().contrast} onPick={(v) => setSetting('contrast', v)} />
-            </div>
+            <ToggleRow id="effects" icon={SparklesIcon} title={t('settings.effects')} subtitle={detail()} on={level() !== 'full'} onChange={(on) => setSetting('effects', reducing(on))} />
         </>
     )
 }

@@ -63,6 +63,9 @@
   --on-selected: #0c0e10;
   --error: #ffb4ab;
   --on-error: #690005;
+  /* Settings' cards and the answers at rest inside them (Tone.groupCard, Tone.choiceRest): their tone parts them, not a line. */
+  --group-card: #1a1d20;
+  --choice-rest: #2d3134;
   /* Tone.outline (outlineVariant): hairlines and the floating border */
   --line: #2e3337;
   /* The edge of a field or an outlined button: 3:1 against the surfaces (WCAG 1.4.11), where --line is only a hairline. */
@@ -160,6 +163,8 @@ html[data-form="tv"] {
     --bg: #f6fafd;
     --surface: #f0f4f8;
     --surface-high: #e4e9ec;
+    --group-card: #e4e9ec;
+    --choice-rest: #ffffff;
     --menu: #eaeef2;
     --dialog: #e4e9ec;
     --fg: #171c1f;
@@ -195,6 +200,8 @@ html[data-form="tv"] {
   --bg: #f6fafd;
   --surface: #f0f4f8;
   --surface-high: #e4e9ec;
+  --group-card: #e4e9ec;
+  --choice-rest: #ffffff;
   --menu: #eaeef2;
   --dialog: #e4e9ec;
   --fg: #171c1f;
@@ -231,6 +238,8 @@ html[data-form="tv"] {
   --menu: #111315;
   --surface-high: #1a1d1f;
   --dialog: #1a1d1f;
+  --group-card: #111315;
+  --choice-rest: #23272a;
   --line: #26292c;
 }
 /* High contrast (WP-60): Automatic follows the system (prefers-contrast: more), On and Off are the viewer's own word. Second lines, hairlines and field edges come forward. */
@@ -238,6 +247,15 @@ html[data-form="tv"] {
   :root:not([data-contrast="off"]) { --muted: var(--muted-hc) !important; --line: var(--line-hc) !important; --field-line: var(--field-line-hc) !important; }
 }
 :root[data-contrast="high"] { --muted: var(--muted-hc) !important; --line: var(--line-hc) !important; --field-line: var(--field-line-hc) !important; }
+/* High contrast is the one place settings keeps a line: the tiles' tones are under 3:1. */
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="off"]) .set-card > :not(dialog):not(input):not(.order-list), :root:not([data-contrast="off"]) .panel, :root:not([data-contrast="off"]) .order-row, :root:not([data-contrast="off"]) .segmented label { box-shadow: inset 0 0 0 1px var(--line); }
+}
+:root[data-contrast="high"] .set-card > :not(dialog):not(input):not(.order-list), :root[data-contrast="high"] .panel, :root[data-contrast="high"] .order-row, :root[data-contrast="high"] .segmented label { box-shadow: inset 0 0 0 1px var(--line); }
+/* Forced colours drop fills and shadows alike. */
+@media (forced-colors: active) {
+  .set-card > :not(dialog):not(input):not(.order-list):not(:focus-visible), .panel, .order-row, .segmented label:not(:focus-within) { outline: 1px solid CanvasText; outline-offset: -1px; }
+}
 
 * { box-sizing: border-box; }
 /* Text sizes are rem (WP-55): they follow the browser's and the phone's text size. 100%, never a px value, so the choice is kept. */
@@ -777,8 +795,6 @@ html[data-motion="reduce"] .continue-art { transition: none; }
 .panel .set-block { padding: 0; }
 .panel .set-buttons { display: flex; flex-wrap: wrap; gap: 12px; }
 .set-block-title { font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
-/* A card's own heading over its rows (Settings > Home's Rows on Home). */
-.set-card-title { margin: 0; padding: 12px 16px 4px; color: var(--muted); font-size: 0.875rem; line-height: 1.25rem; }
 /* Home's line where Recently added would be, when none of its chosen chats is there. */
 .home-none-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .home-none-chosen p { margin: 0; flex: 1 1 280px; }
@@ -786,19 +802,39 @@ html[data-form=tv] .panel .set-block-title { font-size: calc(var(--dp) * 16); li
 
 /* Settings: panels in Corner.Large, the theme as one segmented choice. */
 .settings { display: flex; flex-direction: column; gap: 16px; max-width: 640px; }
-.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.panel { background: var(--group-card); border-radius: var(--r-l); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .panel-title { font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
-.segmented { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface-high); border-radius: 999px; padding: 4px; gap: 4px; }
+/* A row of choices, one of which is chosen (plan settings-expressive 4b): cells with 2 px between them, the group's
+   outer corners round however it wraps (the clip). Fit is measured (ui/SettingsParts fitChoices). */
+.segmented { display: grid; grid-template-columns: repeat(4, 1fr); grid-gap: 2px; gap: 2px; border-radius: 24px; overflow: hidden; container-type: inline-size; }
 .segmented label {
-  position: relative; display: grid; place-items: center; min-height: 40px; border-radius: 999px;
-  font-weight: 500; color: var(--muted); cursor: pointer; transition: background var(--fade-in) var(--settle), color var(--fade-in) var(--settle);
+  position: relative; display: grid; grid-auto-flow: column; justify-content: center; align-content: center; align-items: center; justify-items: center; column-gap: 6px;
+  min-width: 0; min-height: 48px; padding: 8px 12px; border-radius: 8px; background-color: var(--choice-rest); color: var(--fg);
+  font-weight: 500; text-align: center; cursor: pointer;
+  transition: background-color var(--fade-in) var(--settle), color var(--fade-in) var(--settle), border-radius var(--highlight-in) var(--settle);
 }
-/* The chosen answer is one solid accent to its edges (user, 2026-12-31), its words in the ink on it. */
-.segmented label.on { background: var(--accent); color: var(--on-accent); }
-/* A choice with its own icon (Fast mode, Reduce blur): icon then word, the word breaking where the cell is narrow. */
-.segmented label.iconed { grid-auto-flow: column; justify-content: center; gap: 6px; text-align: center; }
-.segmented label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
-.segmented label.on:has(input:focus-visible) { outline-color: var(--on-accent); outline-offset: -4px; }
+html[data-form=desktop] .segmented label { min-height: 40px; }
+/* The chosen answer is one solid accent to its edges (user, 2026-12-31), fully round, its words in the ink on it. */
+.segmented label.on { background-color: var(--accent); color: var(--on-accent); border-radius: 999px; font-weight: 600; }
+/* Not colour alone: a tick where the answer has no icon; while measuring every cell has its room. */
+.segmented label:not(.iconed).on::before, .segmented.measure label:not(.iconed)::before {
+  content: ''; width: 18px; height: 18px; background: currentColor;
+  -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat;
+}
+.segmented.measure label { font-weight: 600; }
+/* A choice with its own icon (Fast mode, Reduce blur): the icon over the word, beside it where a cell has 120 px. */
+.segmented label.iconed { grid-auto-flow: row; row-gap: 2px; min-height: 56px; }
+@container (min-width: 364px) {
+  .segmented label.iconed { grid-auto-flow: column; min-height: 48px; }
+  html[data-form=desktop] .segmented label.iconed { min-height: 40px; }
+}
+/* One answer a line: the words at the start. */
+.segmented.stacked label { justify-content: start; text-align: start; min-height: 48px; grid-auto-flow: column; }
+@media (hover: hover) { .segmented label:hover { background-image: linear-gradient(var(--hover-layer), var(--hover-layer)); } }
+.segmented label:active { border-radius: 4px; background-image: linear-gradient(var(--press-layer), var(--press-layer)); }
+/* Inside the cell: the group clips whatever stands out of it. */
+.segmented label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -4px; }
+.segmented label.on:has(input:focus-visible) { outline-color: var(--on-accent); }
 .segmented input { position: absolute; opacity: 0; pointer-events: none; }
 
 /*
@@ -817,19 +853,25 @@ html[data-form=tv] .panel .set-block-title { font-size: calc(var(--dp) * 16); li
 .set-list { display: flex; flex-direction: column; gap: 12px; }
 .set-page { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
 .set-page-title { font-size: 1.5rem; line-height: 2rem; font-weight: 400; padding: 0 4px; }
-.set-card { background: var(--surface); border-radius: 24px; overflow: hidden; display: flex; flex-direction: column; }
+/* A group of rows: each row its own tile, 2 px of page between them, the group's outer corners round (the clip). */
+.set-card { border-radius: var(--r-l); overflow: hidden; display: flex; flex-direction: column; }
 .set-card > * { position: relative; }
-/* The line between two rows runs the card's full width, both sides (it started at the words and read as a broken border, HX117). */
-.set-card > * + *::before { content: ''; position: absolute; top: 0; inset-inline: 0; border-top: 1px solid var(--line); }
+/* Margins, not flex gap (old Safari and TV browsers). A dialog or a hidden input is no row. */
+.set-card > :not(dialog):not(input) { background-color: var(--group-card); border-radius: var(--r-xs); }
+.set-card > * + * { margin-top: 2px; }
 .set-row {
   display: flex; align-items: center; gap: 16px; width: 100%; min-height: 72px; padding: 12px 16px; border: 0; background: none;
-  color: inherit; text-align: start; text-decoration: none; font: inherit; cursor: pointer; transition: background var(--fade-in) var(--settle);
+  color: inherit; text-align: start; text-decoration: none; font: inherit; cursor: pointer; transition: background var(--fade-in) var(--settle), border-radius var(--highlight-in) var(--settle);
 }
 .set-row:focus-visible { outline-offset: -2px; }
 .set-row[data-destructive] .set-title { color: var(--error); }
-@media (hover: hover) { .set-row:hover { background: var(--hover-layer); } }
-.set-row:active { background: var(--press-layer); }
-.set-row[aria-current=page] { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+/* Hover and press lay over the tile and change its shape only. */
+@media (hover: hover) { html:not([data-form=tv]) .set-row:hover { background-image: linear-gradient(var(--hover-layer), var(--hover-layer)); border-radius: var(--r-m); } }
+html:not([data-form=tv]) .set-row:active { background-image: linear-gradient(var(--press-layer), var(--press-layer)); border-radius: var(--r-l); }
+.set-card > .set-row[aria-current=page] { background-color: color-mix(in srgb, var(--accent) 18%, var(--group-card)); }
+/* Not colour alone: the accent is near the text's own colour out of the box. */
+.set-row[aria-current=page] .set-title { font-weight: 600; }
+@media (forced-colors: active) { .set-card > .set-row[aria-current=page] { outline: 2px solid Highlight; outline-offset: -2px; } }
 .set-row[aria-current=page] .set-title { color: var(--accent); }
 .set-icon {
   flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
@@ -850,7 +892,7 @@ html[data-form=tv] .panel .set-block-title { font-size: calc(var(--dp) * 16); li
 .set-icon[data-hue="indigo"] { --tile-fill: var(--hue-indigo); }
 .set-icon[data-hue="slate"] { --tile-fill: var(--hue-slate); }
 .set-group-title {
-  margin: 8px 0 -4px; padding: 0 16px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600;
+  margin: 12px 0 -4px; padding: 0 16px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600;
   color: var(--accent);
 }
 .set-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -867,15 +909,18 @@ html[data-form=tv] .segmented label { white-space: nowrap; }
 /* Settings > Home, Order of rows: a row's name, then Move up and Move down. */
 .order-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .order-row { display: flex; align-items: center; gap: 4px; min-height: 56px; padding-block: 4px; padding-inline: 16px 8px; position: relative; }
-.order-row + .order-row::before { content: ''; position: absolute; top: 0; inset-inline: 0; border-top: 1px solid var(--line); }
+.order-row { background: var(--group-card); border-radius: var(--r-xs); }
+.order-row + .order-row { margin-top: 2px; }
+/* The rows are the tiles, not the list that holds them. */
+.set-card > .order-list { background: none; }
 :root[data-form="desktop"] .order-row { cursor: grab; }
 .order-dragging { opacity: 0.5; }
 .order-move { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 999px; background: none; color: var(--fg); cursor: pointer; }
 @media (hover: hover) { .order-move:hover:not(:disabled) { background: var(--hover-layer); } }
 .order-move:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .order-move:disabled { opacity: 0.35; cursor: default; }
-.order-hint { margin: 0; padding: 8px 16px 4px; }
-.order-reset { align-self: start; margin: 4px 16px 12px; }
+.order-hint { margin: 0; }
+.order-reset { align-self: start; margin: 0; }
 .set-block-title { font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
 .set-credit { gap: 8px; }
 .set-account { display: flex; align-items: center; gap: 14px; padding: 4px 16px; }
@@ -899,20 +944,6 @@ html[data-form=tv] .segmented label { white-space: nowrap; }
 }
 [aria-checked=true] > .switch { background: var(--accent); border-color: var(--accent); }
 [aria-checked=true] > .switch::after { transform: translateX(calc(var(--dir) * 22px)); background: var(--on-accent); }
-/* The choices as the app's segmented buttons: outlined, the picked one filled and ticked. */
-.set .segmented { background: none; border: 1px solid var(--muted); border-radius: 999px; padding: 0; gap: 0; overflow: hidden; }
-.set .segmented label { border-radius: 0; min-height: 40px; padding-inline: 6px; color: var(--fg); gap: 6px; grid-auto-flow: column; justify-content: center; }
-.set .segmented label + label { border-inline-start: 1px solid var(--muted); }
-.set .segmented label.on { background: var(--accent); color: var(--on-accent); }
-/* No line beside the fill, on either side of it. */
-.set .segmented label.on, .set .segmented label.on + label { border-inline-start-color: transparent; }
-/* Inside the cell: the row clips whatever stands out of it. */
-.set .segmented label:has(input:focus-visible) { outline-offset: -4px; }
-.set .segmented label.iconed.on::before { content: none; }
-.set .segmented label.on::before {
-  content: ''; width: 18px; height: 18px; background: currentColor; flex: none;
-  -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat;
-}
 :root { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 14.5s3.5 3.5 4 4.5c0 0 6.5-11.5 10-14'/%3E%3C/svg%3E"); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2046,7 +2077,7 @@ html[data-motion="reduce"] .card-art img, html[data-motion="reduce"] .continue-i
 @media (forced-colors: active) {
   .nav-highlight { background: none; border: 2px solid Highlight; }
   .nav-cell[aria-current] { color: Highlight; }
-  .set .segmented label.on { border: 2px solid Highlight; background: none; }
+  .segmented label.on { border: 2px solid Highlight; background: none; }
   .card-progress, .pill-progress { background: Canvas; border: 1px solid CanvasText; }
   .card-progress > div, .pill-progress > div { background: Highlight; forced-color-adjust: none; }
   [aria-checked=true] > .switch { background: Highlight; border-color: Highlight; forced-color-adjust: none; }
@@ -2307,7 +2338,6 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-o
 .pc-choice[aria-checked="true"] .pc-radio::after { opacity: 1; scale: 1; }
 /* Chips, segments and tabs: the chosen fill fades. */
 .pc-season { transition: background-color var(--highlight-in) var(--settle), color var(--highlight-in) var(--settle); }
-.set .segmented label { transition: background-color var(--fade-in) var(--settle), color var(--fade-in) var(--settle); }
 
 /*
  * Part: a dialog comes from 0.96 in the middle, a sheet from the bottom edge, and leaves the same way, shorter. Transitions, so one
