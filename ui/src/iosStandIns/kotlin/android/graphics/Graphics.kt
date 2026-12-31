@@ -281,6 +281,7 @@ class Paint(flags: Int = 0) {
         isAntiAlias = other.isAntiAlias
         textSize = other.textSize
         typeface = other.typeface
+        fontFeatureSettings = other.fontFeatureSettings
         isFakeBoldText = other.isFakeBoldText
         textSkewX = other.textSkewX
         textAlign = other.textAlign
@@ -434,7 +435,27 @@ class Paint(flags: Int = 0) {
             val oldest = shaped.keys.first()
             shaped.remove(oldest)?.close()
         }
-        return org.jetbrains.skia.TextLine.make(text, font).also { shaped[text] = it }
+        return shape(text).also { shaped[text] = it }
+    }
+
+    /** OpenType features by tag, comma separated ("tnum"), Android's. */
+    var fontFeatureSettings: String? = null
+        set(value) {
+            field = value
+            forgetLines()
+        }
+
+    private fun shape(text: String): org.jetbrains.skia.TextLine {
+        val features = fontFeatureSettings.orEmpty().split(',').map { it.trim().trim('\'', '"') }
+            .filter { it.length == 4 }.map { org.jetbrains.skia.FontFeature(it) }
+        if (features.isEmpty()) return org.jetbrains.skia.TextLine.make(text, font)
+        val shaper = org.jetbrains.skia.shaper.Shaper.make()
+        return try {
+            val options = org.jetbrains.skia.shaper.ShapingOptions.DEFAULT.withFeatures(features.toTypedArray())
+            shaper.shapeLine(text, font, options)
+        } finally {
+            shaper.close()
+        }
     }
 
     var textAlign: Align = Align.LEFT

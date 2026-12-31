@@ -510,7 +510,11 @@ private fun SpeedFigure(speed: Float, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
         label = "fineSpeed",
     ) { shown ->
-        FitText(PlaybackSpeed.label(shown), MaterialTheme.typography.headlineSmall, color = Tone.text)
+        FitText(
+            PlaybackSpeed.label(shown),
+            MaterialTheme.typography.headlineSmall.merge(com.tmplayer.ui.theme.Tabular),
+            color = Tone.text,
+        )
     }
 }
 

@@ -44,6 +44,8 @@ class NextUpCard(
     private val text = TextView(context).apply {
         setTextColor(context.getColor(R.color.text_primary))
         textSize = if (tv) 18f else 14f
+        // The seconds count down inside this line: figures of one width keep the words still.
+        fontFeatureSettings = "tnum"
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
         maxWidth = px(if (tv) 340 else 260)
