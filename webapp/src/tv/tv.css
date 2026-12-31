@@ -408,9 +408,10 @@ html[data-form=tv][dir=rtl] .segmented label:first-child { border-radius: calc(v
 html[data-form=tv][dir=rtl] .segmented label:last-child { border-radius: calc(var(--dp) * 12) calc(var(--dp) * 8) calc(var(--dp) * 8) calc(var(--dp) * 12); }
 /* The tick says which answer is chosen, on every row alike; the icons stay with the phones and the desktop. */
 html[data-form=tv] .segmented label .icon { display: none; }
-/* At rest the chosen answer is never the focus colour (the accent, on the dark themes), so it cannot pass for where
-   the remote is. */
-html[data-form=tv] .segmented label.on { background-color: var(--fg); color: var(--bg); }
+/* At rest the chosen answer is a dim tone, never the white of focus (the accent on the dark themes is nearly --fg), so
+   it cannot pass for where the remote is: 3:1 against the other answers and against the focus fill. */
+html[data-form=tv] .segmented label.on { background-color: color-mix(in srgb, var(--fg) 42%, var(--choice-rest)); color: var(--bg); }
+html[data-form=tv][data-theme=light] .segmented label.on { background-color: color-mix(in srgb, var(--fg) 62%, var(--choice-rest)); }
 html[data-form=tv] .segmented label.on::before, html[data-form=tv] .segmented.measure label::before {
   content: ''; width: calc(var(--dp) * 18); height: calc(var(--dp) * 18); background: currentColor;
   -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat;

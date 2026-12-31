@@ -211,3 +211,47 @@ test.describe('choices on a 320 px phone', () => {
             .toEqual([])
     })
 })
+
+// On a television the chosen answer at rest is a dim tone, not a second white pill beside the focused one.
+for (const theme of ['light', 'dark', 'black']) {
+    test(`a television's chosen answer at rest is apart from the others and from focus in ${theme}`, async ({ page }) => {
+        await page.addInitScript(() => localStorage.setItem('tmplayer-layout', 'tv'))
+        await page.goto('/settings/appearance')
+        await save(page, undefined, theme)
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        const row = page.getByRole('radiogroup').filter({ has: page.locator('input[name="theme"]') })
+        // The first key shows the focus; the focused answer is not the chosen one.
+        await page.keyboard.press('Shift')
+        await page.keyboard.press('ArrowDown')
+        await row.locator('input:not(:checked)').first().focus()
+        await page.mouse.move(0, 0)
+        const ratios = () => row.evaluate((group) => {
+            const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+            const light = (color: string) => {
+                context.clearRect(0, 0, 1, 1)
+                context.fillStyle = color
+                context.fillRect(0, 0, 1, 1)
+                const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+                return 0.2126 * r + 0.7152 * g + 0.0722 * b
+            }
+            const ratio = (a: string, b: string) => {
+                const [low, high] = [light(a), light(b)].sort((x, y) => x - y)
+                return (high + 0.05) / (low + 0.05)
+            }
+            const style = (selector: string) => getComputedStyle(group.querySelector(selector)!)
+            const chosen = style('label.on')
+            const rest = style('label:not(.on):not(:focus-within)')
+            const focus = style('label:focus-within')
+            return {
+                others: ratio(chosen.backgroundColor, rest.backgroundColor),
+                focus: ratio(chosen.backgroundColor, focus.backgroundColor),
+                words: ratio(chosen.backgroundColor, chosen.color),
+            }
+        })
+        // Read after the colours' fade.
+        await expect.poll(async () => {
+            const { others, focus, words } = await ratios()
+            return others >= 3 && focus >= 3 && words >= 4.5 ? 'apart' : JSON.stringify({ others, focus, words })
+        }).toBe('apart')
+    })
+}

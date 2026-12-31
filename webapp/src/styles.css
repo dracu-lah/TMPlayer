@@ -2155,8 +2155,7 @@ html[data-motion="reduce"] .wide-card:active .wide-card-art { transform: none; }
   background: var(--surface);
   transition: transform var(--focus-in) var(--settle);
 }
-.wide-card-img,
-.wide-card-fill {
+.wide-card-img {
   position: absolute;
   inset: 0;
   inline-size: 100%;
@@ -2165,17 +2164,8 @@ html[data-motion="reduce"] .wide-card:active .wide-card-art { transform: none; }
   transition: transform var(--focus-in) var(--settle);
   animation: fade var(--fade-large-in) var(--settle);
 }
-.wide-card-img.cached,
-.wide-card-fill.cached { animation: none; }
+.wide-card-img.cached { animation: none; }
 .wide-card-img.contained { object-fit: contain; }
-.wide-card-fill {
-  filter: blur(18px);
-  opacity: .72;
-  transform: scale(1.08);
-}
-/* "Reduce blur": the fill stays, sharp and dimmed. An 18+ picture keeps its blur. */
-html[data-noblur] .wide-card-art:not(.blurred) > .wide-card-fill:not(.blurred) { filter: none; opacity: .3; }
-:root[data-form="tv"] .wide-card-fill { display: none; }
 .wide-card-hover {
   position: absolute;
   inset: 0;
