@@ -77,6 +77,7 @@ class SyncConflictDialogTest {
         waitForIdle()
         onNodeWithTag(SyncConflictTags.THERE).performClick()
         waitForIdle()
+        mainClock.advanceTimeBy(400)
         onNodeWithTag(SyncConflictTags.CONFIRM).performClick()
         waitForIdle()
         assertEquals(SyncChoice.TakeThere, chosen)
@@ -110,10 +111,49 @@ class SyncConflictDialogTest {
         }
         onNodeWithTag(SyncConflictTags.HERE).performClick()
         waitForIdle()
+        mainClock.advanceTimeBy(400)
         onNodeWithTag(SyncConflictTags.CONFIRM).performClick()
         onNodeWithTag(SyncConflictTags.CONFIRM).performClick()
         waitForIdle()
         assertEquals(listOf(SyncChoice.KeepHere), chosen)
+    }
+
+    /** A double tap on an answer lands its second tap where "Remove them" is drawn: it must remove nothing. */
+    @Test
+    fun removeThemIgnoresAPressTheMomentItAppears() = runComposeUiTest {
+        val chosen = mutableListOf<SyncChoice>()
+        setContent {
+            ProvideStrings {
+                Column { SyncConflictChoices(asked, onChoose = { chosen += it }) }
+            }
+        }
+        onNodeWithTag(SyncConflictTags.THERE).performClick()
+        onNodeWithTag(SyncConflictTags.CONFIRM).performClick()
+        waitForIdle()
+        assertEquals(emptyList<SyncChoice>(), chosen)
+        mainClock.advanceTimeBy(400)
+        onNodeWithTag(SyncConflictTags.CONFIRM).performClick()
+        waitForIdle()
+        assertEquals(listOf(SyncChoice.TakeThere), chosen)
+    }
+
+    /** The question still up a while after an answer means the answer was not stored: it can be given again. */
+    @Test
+    fun anAnswerThatDidNotTakeCanBeGivenAgain() = runComposeUiTest {
+        val chosen = mutableListOf<SyncChoice>()
+        setContent {
+            ProvideStrings {
+                Column { SyncConflictChoices(asked, onChoose = { chosen += it }) }
+            }
+        }
+        onNodeWithTag(SyncConflictTags.MERGE).performClick()
+        onNodeWithTag(SyncConflictTags.MERGE).performClick()
+        waitForIdle()
+        assertEquals(listOf(SyncChoice.Merge), chosen)
+        mainClock.advanceTimeBy(2_500)
+        onNodeWithTag(SyncConflictTags.MERGE).performClick()
+        waitForIdle()
+        assertEquals(listOf(SyncChoice.Merge, SyncChoice.Merge), chosen)
     }
 
     @Test
@@ -167,6 +207,7 @@ class SyncConflictDialogTest {
         onNodeWithTag(SyncConflictTags.BACK).performKeyInput { pressKey(Key.DirectionDown) }
         waitForIdle()
         onNodeWithTag(SyncConflictTags.CONFIRM).assertIsFocused()
+        mainClock.advanceTimeBy(400)
         onNodeWithTag(SyncConflictTags.CONFIRM).performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
         assertEquals(SyncChoice.KeepHere, chosen)

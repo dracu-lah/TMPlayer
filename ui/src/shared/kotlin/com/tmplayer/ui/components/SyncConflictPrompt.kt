@@ -40,6 +40,7 @@ import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusRing
+import kotlinx.coroutines.delay
 
 /**
  * The words of the question asked when this device and the sync file disagree (HX96), the same on
@@ -85,6 +86,9 @@ object SyncConflictWords {
         return if (choice == SyncChoice.KeepHere) s.syncplaceConflictConfirmHere(counts) else s.syncplaceConflictConfirmThere(counts)
     }
 }
+
+private const val CONFIRM_ARM_MS = 300L
+private const val ANSWER_REOPEN_MS = 2_000L
 
 /** Test tags of the three answers, for the focus tests of every platform. */
 object SyncConflictTags {
@@ -181,6 +185,13 @@ fun SyncConflictChoices(
     var returnTo by remember(conflict) { mutableStateOf<SyncChoice?>(null) }
     // One answer only: a second press before the question is gone must not take anything twice.
     var answered by remember(conflict) { mutableStateOf(false) }
+    // The question goes as soon as an answer is stored: still up after this, it was not, so ask again.
+    if (answered) {
+        LaunchedEffect(conflict) {
+            delay(ANSWER_REOPEN_MS)
+            answered = false
+        }
+    }
     val answer = { choice: SyncChoice ->
         if (!answered) {
             answered = true
@@ -188,7 +199,13 @@ fun SyncConflictChoices(
         }
     }
     val confirming = pending
+    // "Remove them" can be drawn under a finger that is still double tapping: it waits a moment.
+    var armed by remember(pending) { mutableStateOf(false) }
     if (confirming != null) {
+        LaunchedEffect(confirming) {
+            delay(CONFIRM_ARM_MS)
+            armed = true
+        }
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(s.syncplaceConflictConfirmTitle, style = MaterialTheme.typography.titleMedium, color = Tone.text)
             Text(SyncConflictWords.confirm(s, conflict, confirming), style = MaterialTheme.typography.bodyMedium, color = Tone.text)
@@ -201,7 +218,7 @@ fun SyncConflictChoices(
             )
             option(
                 SyncOption(s.syncplaceConflictConfirmYes, null, TmIcons.Delete, primary = false, Modifier.fillMaxWidth().testTag(SyncConflictTags.CONFIRM)) {
-                    answer(confirming)
+                    if (armed) answer(confirming)
                 },
             )
         }

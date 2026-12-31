@@ -121,9 +121,17 @@ class SyncConflictTvFocusTest {
         rule.onNode(hasTestTag(SyncConflictTags.BACK)).assertIsFocused()
         press(Key.DirectionCenter)
         rule.onNode(hasTestTag(SyncConflictTags.THERE)).assertIsFocused()
+        // The clock is held from here, so the second step's first moment can be pressed in.
+        rule.mainClock.autoAdvance = false
         press(Key.DirectionCenter)
+        rule.mainClock.advanceTimeBy(50)
         press(Key.DirectionDown)
+        rule.mainClock.advanceTimeBy(50)
         rule.onNode(hasTestTag(SyncConflictTags.CONFIRM)).assertIsFocused()
+        // Straight after the step appears OK does nothing there: a repeated press removes nothing.
+        press(Key.DirectionCenter)
+        assertEquals(emptyList<SyncChoice>(), chosen)
+        rule.mainClock.advanceTimeBy(400)
         press(Key.DirectionCenter)
         assertEquals(listOf(SyncChoice.TakeThere), chosen)
     }
