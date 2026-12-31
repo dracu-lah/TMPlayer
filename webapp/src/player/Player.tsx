@@ -18,7 +18,7 @@ import { OpeningLoader } from './loader'
 import { copyDetails, formatLine, type FormatFacts } from './formatline'
 import { readChapters, type Chapter } from './chapters'
 import { keepNativeOff } from './dolbywatch'
-import { inTvPackage } from '../tv/facts'
+import { appIsNoHelp } from '../tv/facts'
 import { decodesDolbyVision, dolbyNoteDue, readDolbyVision, type DolbyVision } from './dolbyvision'
 import { toastDurationMs } from '../ui/toastTiming'
 import { ownChoice, embedSubtitles, type Embedded } from './embedsubs'
@@ -385,8 +385,8 @@ export function Player(props: {
         if (gen !== generation || closed || !engine) return
         const decoded = !!dv && (engine.dolby === true || decodesDolbyVision(dv, engine.name, (m) => video.canPlayType(m), navigator.userAgent))
         if (!dolbyNoteDue(dolbyTold, source().key, dv, decoded)) return
-        // Inside the TV app the web's words would send the reader to the app they are in.
-        const note = inTvPackage() && dv!.profile === 5 ? t('player.error_dolby_vision') : t('web.dolby_vision_only')
+        // On a TV the web's words would send the reader to an app that is not there, or that they are in.
+        const note = appIsNoHelp() && dv!.profile === 5 ? t('player.error_dolby_vision') : t('web.dolby_vision_only')
         // A notice already up (no sound, a missing part) stays, and stays on after this one goes.
         const before = notice()
         const both = before ? `${before} ${note}` : note
@@ -905,7 +905,7 @@ export function Player(props: {
     const sheetTitle = () => (props.info?.episode ? `${props.info.title} ${props.info.episode.code}` : (props.info?.title ?? item.title))
     const lighter = () => (needsApp() ? copies[0] : copies[copies.length - 1])
     /** A file this browser cannot play, in a browser that could send the reader to the app. */
-    const getApp = () => !!needsApp() && !inTvPackage()
+    const getApp = () => !!needsApp() && !appIsNoHelp()
     /** Why nothing arrives: Telegram asked to wait (and for how long), no line to Telegram, or it has not started sending. */
     const why = () => stallWhy(flood(), online(), link())
     // The wait in steps of 5 s past 10, so the sheet's alert is not read out every second.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
-import { parseTvFacts, takeTvFacts, tvLine } from '../../src/tv/facts.ts'
+import { appIsNoHelp, parseTvFacts, takeTvFacts, tvLine } from '../../src/tv/facts.ts'
 import { TIZEN_KEYS } from '../../src/tv/remote.ts'
 import { parseFragment } from '../../src/stream/tvservice.ts'
 
@@ -103,4 +103,17 @@ test('the packages: https in connect-src, and no wider elsewhere; audio guidance
     assert.match(config, /connect-src 'self' \{\{ORIGIN\}\} https: ws: wss:;/)
     assert.equal(config.split('https:').length - 1, 1)
     assert.equal(JSON.parse(read('../webos/appinfo.json').replace('{{VERSION}}', '1.0.0')).accessibility.supportsAudioGuidance, true)
+})
+
+test('"get the app" is no help on an LG or Samsung TV; a desktop and Android TV keep it', () => {
+    const g = globalThis as Record<string, unknown>
+    g.location = { hash: '', pathname: '/', search: '' }
+    g.sessionStorage = { getItem: () => null }
+    takeTvFacts()
+    assert.equal(appIsNoHelp('Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/79.0 Safari/537.36 WebAppManager'), true)
+    assert.equal(appIsNoHelp(UA), true)
+    assert.equal(appIsNoHelp('Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0 Safari/537.36'), false)
+    assert.equal(appIsNoHelp('Mozilla/5.0 (Linux; Android 12; BRAVIA 4K) Chrome/120.0 Safari/537.36'), false)
+    delete g.location
+    delete g.sessionStorage
 })

@@ -3,6 +3,7 @@
 // fragment, `#tvfacts=1.<wgt|ipk>.<x-y-z>.<apis>.<keys>`; this page adds what it can see itself.
 // The fragment is anybody's to write: one strict form, a length limit, anything else is refused, and
 // only numbers and fixed words ever come out of it. No model, firmware or device id.
+import { tvDecodesHevc } from '../player/hevcnames.ts'
 import { TIZEN_KEYS } from './remote.ts'
 
 /** The shell's `apis` bits (tv/shell/index.html `measure`). */
@@ -43,15 +44,20 @@ export function parseTvFacts(hash: unknown): ShellFacts | null {
 
 let held: ShellFacts | null = null
 
-/**
- * Reads the shell's facts at start and takes them out of the address. They are kept for this tab, so a
- * reload still has them. Runs before the LG service's own reading of the fragment. Never throws.
- */
-/** Whether this page was opened by the TV package (.ipk or .wgt), where "get the app" is no help. */
+/** Whether this page was opened by the TV package (.ipk or .wgt). */
 export function inTvPackage(): boolean {
     return held !== null
 }
 
+/** Whether "get the app" is no help: inside the TV package, or in an LG or Samsung TV's browser, which has no app to get. */
+export function appIsNoHelp(userAgent: string = navigator.userAgent): boolean {
+    return inTvPackage() || tvDecodesHevc(userAgent)
+}
+
+/**
+ * Reads the shell's facts at start and takes them out of the address. They are kept for this tab, so a
+ * reload still has them. Runs before the LG service's own reading of the fragment. Never throws.
+ */
 export function takeTvFacts() {
     try {
         const hash = location.hash
