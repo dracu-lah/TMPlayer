@@ -22,6 +22,8 @@
 /* The TV opens the dialog with OK; no tooltip in the remote's way. */
 html[data-form=tv] .tags-info .tags-button + .tags-tip { display: none; }
 .tags-dialog { max-height: calc(100dvh - 32px); overflow-y: auto; text-align: start; }
+/* A browser without <dialog> (iOS before 15.4) would otherwise show the words in the page all the time. */
+.tags-dialog:not([open]) { display: none; }
 /* The dialog is flush, so a press on its backdrop is told from one on its words. */
 dialog.confirm.tags-dialog { padding: 0; }
 .tags-body { display: flex; flex-direction: column; gap: 16px; padding: 24px; }

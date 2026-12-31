@@ -5,8 +5,10 @@
 import { createSignal, For, Show } from 'solid-js'
 import { InformationCircleIcon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
+import { closeModal, openModal } from './confirmCore'
 import { Icon } from './Icon'
 import { tagNotes, type TagNote } from './tagNotes'
+import './confirm.css'
 import './tagsInfo.css'
 
 const line = (note: TagNote) => t(note.key as Parameters<typeof t>[0], { tag: note.tag })
@@ -17,6 +19,8 @@ export function TagsInfo(props: { facts: readonly (readonly string[])[] }) {
     const [hushed, setHushed] = createSignal(false)
     // Under the button, or over it where the window ends first and there is room above.
     const [up, setUp] = createSignal(false)
+    // False where the browser has no modal dialog (iOS before 15.4): shown in place, as the other dialogs are.
+    const [native, setNative] = createSignal(true)
     const place = (info: HTMLElement) => {
         const tip = info.querySelector<HTMLElement>('.tags-tip')!.offsetHeight + 4
         const button = info.getBoundingClientRect()
@@ -35,7 +39,7 @@ export function TagsInfo(props: { facts: readonly (readonly string[])[] }) {
                     class="tags-button"
                     aria-label={t('detail.copy_tags_heading')}
                     aria-haspopup="dialog"
-                    onClick={() => dialog.showModal()}
+                    onClick={() => setNative(openModal(dialog))}
                     // Escape puts a tooltip away first, and nothing under it closes.
                     on:keydown={(e) => {
                         const tip = e.currentTarget.nextElementSibling
@@ -48,12 +52,17 @@ export function TagsInfo(props: { facts: readonly (readonly string[])[] }) {
                     <Icon icon={InformationCircleIcon} size={24} />
                 </button>
                 <span class="tags-tip" aria-hidden="true">{lines()}</span>
-                <dialog class="tags-dialog confirm" ref={dialog} aria-label={t('detail.copy_tags_heading')} onClick={(e) => e.target === dialog && dialog.close()}>
+                <dialog
+                    classList={{ 'tags-dialog confirm': true, 'confirm-fallback': !native() }}
+                    ref={dialog}
+                    aria-label={t('detail.copy_tags_heading')}
+                    onClick={(e) => e.target === dialog && closeModal(dialog)}
+                >
                     <div class="tags-body">
                         <h2>{t('detail.copy_tags_heading')}</h2>
                         {lines()}
                         <div class="confirm-buttons">
-                            <button type="button" class="link" autofocus onClick={() => dialog.close()}>
+                            <button type="button" class="link" autofocus onClick={() => closeModal(dialog)}>
                                 {t('common.close')}
                             </button>
                         </div>

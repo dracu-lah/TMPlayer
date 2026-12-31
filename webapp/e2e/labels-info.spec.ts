@@ -64,3 +64,24 @@ for (const [name, width, height, touch] of [
         })
     })
 }
+
+// iOS before 15.4 has no modal dialog: the meanings stay hidden until asked for, open in place and close.
+test('without showModal the meanings are hidden until the info button and Close hides them', async ({ page }) => {
+    await page.addInitScript(() => {
+        const proto = HTMLDialogElement.prototype as unknown as { showModal?: unknown; close?: unknown }
+        delete proto.showModal
+        delete proto.close
+    })
+    await noSizeFloor(page)
+    await page.goto('/chat/-1005')
+    await page.locator('.card').filter({ hasText: 'Big Buck Bunny' }).first().click()
+    await page.locator('.detail-copy-summary').click()
+    const dialog = page.locator('dialog.tags-dialog')
+    await expect(dialog.first()).toBeHidden()
+    const info = page.locator('.detail-versions').getByRole('button', { name: 'What the labels mean' })
+    await info.click()
+    const open = page.locator('dialog.tags-dialog[open].confirm-fallback')
+    await expect(open).toContainText('HEVC')
+    await open.getByRole('button', { name: 'Close' }).click()
+    await expect(dialog.first()).toBeHidden()
+})

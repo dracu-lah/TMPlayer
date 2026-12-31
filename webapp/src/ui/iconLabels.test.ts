@@ -16,7 +16,9 @@ import { test } from 'node:test'
 const SRC = new URL('..', import.meta.url).pathname
 
 /** file:line of an element that is allowed to be icon-only without a tooltip or a name, and why. */
-const ALLOWED: Record<string, string> = {}
+const ALLOWED: Record<string, string> = {
+    'ui/TagsInfo.tsx:37': 'has a tooltip of its own (.tags-tip, the list of meanings); a title would draw a second one over it',
+}
 
 function files(dir: string): string[] {
     return readdirSync(dir).flatMap((name) => {

@@ -1697,33 +1697,35 @@ fun SettingsScreen(
                         )
                     }
                     // Glass and blurred backdrops; never the blur over an 18+ picture ([ReduceBlur]).
-                    item(key = "reduce_blur") {
-                        val choice by settings.blurChoice.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.BlurChoice.Automatic)
-                        val choices = com.tmplayer.data.BlurChoice.entries
-                        if (touch) SegmentedChoiceRow(
-                            title = s.settingsReduceBlur,
-                            icon = TmIcons.Layers,
-                            choices = choices,
-                            selected = choice,
-                            label = { s.blurChoiceLabel(it) },
-                            detail = s.blurDetail(choice),
-                            tag = { "reduce_blur_${it.stored}" },
-                            switchTag = "reduce_blur_choices",
-                            onPick = { scope.launch { settings.setBlurChoice(it) } },
-                            choiceIcon = { com.tmplayer.ui.theme.automaticOnOffIcon(it.ordinal) },
-                        ) else StepperRow(
-                            title = s.settingsReduceBlur,
-                            subtitle = s.blurDetail(choice),
-                            value = s.blurChoiceLabel(choice),
-                            icon = TmIcons.Layers,
-                            canDecrease = choice != choices.first(),
-                            canIncrease = choice != choices.last(),
-                            onStep = { direction ->
-                                val next = choices[(choices.indexOf(choice) + direction).coerceIn(0, choices.lastIndex)]
-                                scope.launch { settings.setBlurChoice(next) }
-                            },
-                            onWrap = { scope.launch { settings.setBlurChoice(choices.first()) } },
-                        )
+                    if (reduceBlurShown()) {
+                        item(key = "reduce_blur") {
+                            val choice by settings.blurChoice.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.BlurChoice.Automatic)
+                            val choices = com.tmplayer.data.BlurChoice.entries
+                            if (touch) SegmentedChoiceRow(
+                                title = s.settingsReduceBlur,
+                                icon = TmIcons.Layers,
+                                choices = choices,
+                                selected = choice,
+                                label = { s.blurChoiceLabel(it) },
+                                detail = s.blurDetail(choice),
+                                tag = { "reduce_blur_${it.stored}" },
+                                switchTag = "reduce_blur_choices",
+                                onPick = { scope.launch { settings.setBlurChoice(it) } },
+                                choiceIcon = { com.tmplayer.ui.theme.automaticOnOffIcon(it.ordinal) },
+                            ) else StepperRow(
+                                title = s.settingsReduceBlur,
+                                subtitle = s.blurDetail(choice),
+                                value = s.blurChoiceLabel(choice),
+                                icon = TmIcons.Layers,
+                                canDecrease = choice != choices.first(),
+                                canIncrease = choice != choices.last(),
+                                onStep = { direction ->
+                                    val next = choices[(choices.indexOf(choice) + direction).coerceIn(0, choices.lastIndex)]
+                                    scope.launch { settings.setBlurChoice(next) }
+                                },
+                                onWrap = { scope.launch { settings.setBlurChoice(choices.first()) } },
+                            )
+                        }
                     }
                     // T8, television only: the focus ring thicker still, with a line round it (FocusStyle).
                     if (!touch) {

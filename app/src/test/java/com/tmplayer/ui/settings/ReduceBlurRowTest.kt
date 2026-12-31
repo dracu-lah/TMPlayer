@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.BlurChoice
+import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.FormFactor
 import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.i18n.LocalStrings
@@ -33,6 +34,9 @@ import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.automaticOnOffIcon
 import com.tmplayer.ui.theme.blurChoiceLabel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -149,5 +153,34 @@ class ReduceBlurRowTest {
         rule.waitUntil(5_000) { runBlocking { settings.blurChoice.first() } == BlurChoice.On }
         runBlocking { settings.setBlurChoice(BlurChoice.Automatic) }
         FormFactor.override(false)
+    }
+
+    @Test
+    @Config(sdk = [28], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `a television itself has neither the row nor its search entry, and keeps the choice`() {
+        FormFactor.override(true)
+        com.tmplayer.ui.theme.Motion.television = true
+        try {
+            val settings = SettingsStore(rule.activity)
+            runBlocking { settings.setBlurChoice(BlurChoice.On) }
+            rule.setContent {
+                TMPlayerTheme {
+                    SettingsScreen(chats = emptyList(), onLoggedOut = {}, initialPage = SettingsPage.Appearance, accountFolders = emptyList())
+                }
+            }
+            rule.waitForIdle()
+            val lists = rule.onAllNodes(hasScrollToKeyAction())
+            val page = lists[lists.fetchSemanticsNodes().size - 1]
+            assertThrows(IllegalArgumentException::class.java) { page.performScrollToKey("reduce_blur") }
+            val needs = SettingsNeeds(vlc = false, pictureInPicture = false, logInbox = false, playNext = false, channels = false, rotation = false)
+            val ids = needs.rows(DeviceForm.Tv).map { it.id }
+            assertTrue("fast_mode" in ids)
+            assertFalse("reduce_blur" in ids)
+            assertEquals(BlurChoice.On, runBlocking { settings.blurChoice.first() })
+            runBlocking { settings.setBlurChoice(BlurChoice.Automatic) }
+        } finally {
+            com.tmplayer.ui.theme.Motion.television = false
+            FormFactor.override(false)
+        }
     }
 }
