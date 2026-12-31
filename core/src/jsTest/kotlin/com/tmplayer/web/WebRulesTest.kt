@@ -107,7 +107,7 @@ class WebRulesTest {
         // Kind "video": a document's own duration is not trusted (toItem reads 0 for it).
         val videos = screen(
             arrayOf(
-                raw(1, "A.mkv", size = 10 * mb, kind = "video", duration = 600.0),
+                raw(1, "A.mkv", size = 10 * mb, kind = "video", duration = 60.0),
                 raw(2, "B.mkv", kind = "video", duration = 3600.0),
                 raw(3, "C.mkv", kind = "video", duration = 0.0),
                 raw(4, "D.mkv", kind = "video", duration = 90.0),
@@ -115,7 +115,7 @@ class WebRulesTest {
         ).videos
         val none = emptyArray<String>()
         val view = shelfView(videos, "Newest", "All", null, 50 * mb, 8 * 1024 * mb, none, none, none, emptyArray(), 1_700_100_000.0)
-        // A is under the floor: three videos count, 3,690 s, one without a length.
+        // A is small and short, so under the floor: three videos count, 3,690 s, one without a length.
         assertEquals(1, view.hiddenBySize)
         assertEquals(3, view.videos)
         assertEquals(3690.0, view.seconds)
