@@ -4,7 +4,7 @@ import type { Message, TelegramClient } from '@mtcute/web'
 import { addedSetOf, DOC_FILTER, PAGE, readPieceHeads, tilesOf, VIDEO_FILTER } from './library'
 import { rules, type Video } from '../rules'
 import { chatProtects, itemOf, rawOf, videoId } from './media'
-import { forgetListed, noteListed, sensitiveListed } from './releases'
+import { forgetListed, heldFromReleases, noteListed } from './releases'
 import type { ListView, RecentPage, RecentPicks, VideoItem } from './types'
 
 // Recently added's See all
@@ -174,7 +174,7 @@ export async function recentPage(tg: TelegramClient, view: ListView, mode: 'open
     const shelf = r.recentView(
         shown, picks.order, picks.fresh, picks.unwatched, picks.type, picks.chat, picks.facets, [...chats.keys()],
         r.sizeHomeMin(view.minBytes), view.maxBytes, view.watched, view.started,
-        picks.days, sensitiveListed(), Math.floor(Date.now() / 86_400_000), Date.now() / 1000,
+        picks.days, heldFromReleases(shown, st.items), Math.floor(Date.now() / 86_400_000), Date.now() / 1000,
     )
     return {
         tiles: tilesOf(shelf, st.items, view, { r, videoOf: (id) => st.videos.get(id) }),

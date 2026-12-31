@@ -7,6 +7,7 @@
 // A profile with a PIN never opens without it: the picker asks it, a switch refuses a PIN profile
 // this tab has not unlocked, signing out or removing one asks it first (unless it is the profile open
 // and unlocked here), and Remove all asks every locked profile's PIN before anything is wiped.
+import { createStore, del } from 'idb-keyval'
 import { createSignal } from 'solid-js'
 import * as B from './ui/accountBook'
 import { createSwitchGuard } from './ui/loadStates'
@@ -128,6 +129,17 @@ function deleteDatabase(name: string): Promise<void> {
     })
 }
 
+/** What names a profile's chats and messages outside the app's database: New releases' days, and the split parts' answers. */
+async function forgetSeen(n: ReturnType<typeof namesFor>) {
+    try {
+        forgetDays(localStorage, n.keyPrefix)
+    } catch {}
+    // The worker drops its own at a logout; a profile removed with no client running has only this.
+    await Promise.resolve()
+        .then(() => del(n.worker, createStore('tmplayer-heads', 'kv')))
+        .catch(() => {})
+}
+
 /** Everything a profile keeps in this browser, for a profile whose client is not running here (or no longer). */
 async function wipeLocal(id: string) {
     const n = namesFor(id)
@@ -140,8 +152,8 @@ async function wipeLocal(id: string) {
         localStorage.removeItem(n.lastPosition)
         localStorage.removeItem(n.syncShared)
         localStorage.removeItem(n.photo)
-        forgetDays(localStorage, n.keyPrefix)
     } catch {}
+    await forgetSeen(n)
     // A cache the others fill again: none of this profile's pictures stays.
     await clearThumbs().catch(() => {})
 }
@@ -301,6 +313,7 @@ export async function signOutLast() {
     await wipeAllPicks()
     forgetSubmaker()
     keepPhoto(activeId, null)
+    await forgetSeen(namesFor(activeId))
     relock()
     saveBook(B.removeProfile(freshBook(), activeId))
     if (!told) showToast({ kind: 'info', text: t('accounts.signed_out_here_only') })
