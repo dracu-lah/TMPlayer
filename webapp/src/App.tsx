@@ -194,8 +194,7 @@ function Shell(props: ParentProps) {
             // Just signed in and never asked which chats to watch: straight to the gate, not past a page first.
             navigate(gated() ? toGate(to) : to, { replace: true, state: entryState() })
         }
-        // After the render this may be running inside, so that `shown` is written first.
-        queueMicrotask(() => mark('routed'))
+        mark('routed')
         // Fetched ahead only: one that fails now (offline) is fetched again when its page opens.
         // The other pages are fetched ahead when the line has room; on Save-Data each is fetched when it opens (ui/saveData.ts).
         if (user && !saveData()) idle(() => later.forEach((load) => load().catch(() => {})))

@@ -4,7 +4,7 @@
 // Every read and write is guarded: with storage blocked the start is as without it.
 
 /** The start's steps in order. A word means all before it that happen at all have happened. */
-export const MARKS = ['load', 'script', 'language', 'shown', 'routed', 'drawn', 'painted', 'session', 'connected', 'done'] as const
+export const MARKS = ['load', 'script', 'language', 'shown', 'drawn', 'routed', 'painted', 'session', 'connected', 'done'] as const
 export type Mark = (typeof MARKS)[number]
 /** The TV layout's own parts, kept beside: its chunk loads whenever it loads, so they have no place in the order above. */
 export const TV_MARKS = ['code', 'bar', 'keys', 'focus'] as const
@@ -16,10 +16,13 @@ const TV_LAST_KEY = 'tmplayer-start-tv-last'
 /** How long after the loader left a visible page counts as started. No connection is waited for. */
 export const DONE_MS = 10_000
 
+const DRAWN = MARKS.indexOf('drawn')
 const PAINTED = MARKS.indexOf('painted')
 let at = -1
 /** `session` or `connected` reached before the page was painted: written once it is. */
 let held = -1
+/** The route was chosen before the first frame: written once that is drawn. */
+let routed = false
 /** Where the start before this one stopped, when it never finished. */
 let died: string | null = null
 
@@ -28,6 +31,10 @@ export function mark(name: Mark) {
     const to = MARKS.indexOf(name)
     if (at < PAINTED && (name === 'session' || name === 'connected')) {
         held = Math.max(held, to)
+        return
+    }
+    if (at < DRAWN && name === 'routed') {
+        routed = true
         return
     }
     if (to <= at) return
@@ -40,6 +47,7 @@ export function mark(name: Mark) {
     } catch {
         // No storage (private mode): nothing to say next time.
     }
+    if (name === 'drawn' && routed) mark('routed')
     if (name !== 'painted') return
     if (held > at) mark(MARKS[held])
     setTimeout(settled, DONE_MS)

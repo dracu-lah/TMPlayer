@@ -40,6 +40,19 @@ test('the session and the line, reached before the page is painted, are written 
     assert.equal(s.word(), 'connected')
 })
 
+test('the route is written after the first frame, whichever came first', async (t) => {
+    const early = await start(t, new Map())
+    early.mark('shown')
+    early.mark('routed')
+    assert.equal(early.word(), 'shown')
+    early.mark('drawn')
+    assert.equal(early.word(), 'routed')
+    const late = await start(t, new Map())
+    late.mark('drawn')
+    late.mark('routed')
+    assert.equal(late.word(), 'routed')
+})
+
 test('done comes 10 s after painted with no connection', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
     const s = await start(t, new Map())
