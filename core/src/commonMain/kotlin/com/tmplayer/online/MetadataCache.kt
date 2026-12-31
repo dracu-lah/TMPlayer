@@ -48,6 +48,8 @@ class MetadataCache(
     private val seasons get() = File(dir, "seasons")
     private val skips get() = File(dir, "skips")
     private val logos get() = File(dir, "logos")
+    private val days get() = File(dir, "episode-days")
+    private val asks get() = File(dir, "release-asks.json")
 
     /** The pictures' bytes on the disk, counted once and then kept up to date, or -1 before the count. */
     private var imageTotal = -1L
@@ -229,6 +231,43 @@ class MetadataCache(
         write(File(seasons, name(key) + ".json"), json.toString().toByteArray())
     }
 
+    override fun episodeDays(id: String): Map<String, Int>? {
+        val file = File(days, name(id) + ".json")
+        if (!file.isFile) return null
+        val seen = file.lastModified()
+        val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
+        val list = json.optJSONObject("days")
+        val ttl = if (list == null) MetaKeep.EPISODE_DAYS_RETRY_MS else MetaKeep.EPISODE_DAYS_TTL_MS
+        if (now() - json.optLong("saved") > ttl) {
+            drop(file, seen)
+            return null
+        }
+        if (list == null) return emptyMap()
+        return list.keys().asSequence().mapNotNull { key -> validDay(list.optInt(key, Int.MIN_VALUE))?.let { key to it } }.toMap()
+    }
+
+    @Synchronized
+    override fun putEpisodeDays(id: String, days: Map<String, Int>?) {
+        this.days.mkdirs()
+        val json = JSONObject().put("saved", now())
+        if (days != null) json.put("days", JSONObject().also { list -> days.forEach { (key, day) -> list.put(key, day) } })
+        write(File(this.days, name(id) + ".json"), json.toString().toByteArray())
+    }
+
+    @Synchronized
+    override fun releaseAsks(day: Int): Int {
+        if (!asks.isFile) return 0
+        val json = runCatching { JSONObject(asks.readText()) }.getOrNull() ?: return 0
+        return if (json.optInt("day") == day) json.optInt("asks").coerceAtLeast(0) else 0
+    }
+
+    @Synchronized
+    override fun noteReleaseAsk(day: Int): Boolean {
+        dir.mkdirs()
+        val json = JSONObject().put("day", day).put("asks", releaseAsks(day) + 1)
+        return write(asks, json.toString().toByteArray())
+    }
+
     /** A picture fetched within [imageTtlMs], by its address. */
     override fun image(url: String): File? {
         val file = File(images, name(url))
@@ -293,6 +332,7 @@ class MetadataCache(
             val json = runCatching { JSONObject(f.readText()) }.getOrNull()
             if (json == null || now() - json.optLong("saved") > SEASON_TTL_MS) f.delete()
         }
+        days.listFiles()?.forEach { f -> if (now() - f.lastModified() > MetaKeep.EPISODE_DAYS_TTL_MS) f.delete() }
         images.listFiles()?.forEach { f -> if (now() - f.lastModified() > imageTtlMs) f.delete() }
         images.listFiles()?.maxByOrNull { it.lastModified() }?.let { trimImages(keep = it) }
     }
