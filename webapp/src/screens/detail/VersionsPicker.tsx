@@ -15,6 +15,7 @@ import { dot, factsLine } from '../../ui/dot'
 import { form } from '../../form'
 import { chooseCopyOf } from '../../copies'
 import { shortLength, size } from '../VideoList'
+import { TagsInfo } from '../../ui/TagsInfo'
 import type { EpisodeRef, EpisodeVersionRef, VideoItem } from '../../tg/types'
 
 /** Rows shown at once; More shows the next as many (a long list is never drawn whole). */
@@ -116,6 +117,7 @@ export function VersionsPicker(props: { target: PickerTarget | null; onClose: ()
                             </button>
                         </Show>
                         <div class="confirm-buttons">
+                            <TagsInfo facts={now().episode.versions.slice(0, shown()).map((v) => v.facts ?? [])} />
                             <button type="button" class="link" onClick={() => props.onClose()}>
                                 {t('common.close')}
                             </button>

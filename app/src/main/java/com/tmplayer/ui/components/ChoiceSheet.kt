@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -109,6 +110,8 @@ fun ChoiceSheet(
     panelMax: Dp? = null,
     /** True while something typed would be lost: a press beside the panel is passed over. */
     keepOnOutsidePress: Boolean = false,
+    /** A control standing beside Close (the copies' info icon). A page inside More has no Close and drops it. */
+    beforeClose: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Inside a panel that shows pickers as pages of its own (the player's More), the page is
@@ -124,7 +127,7 @@ fun ChoiceSheet(
     val filled = fullScreen && touch && minOf(screen.screenWidthDp, screen.screenHeightDp).dp < FULL_SCREEN_BELOW
     FloatingWindow(onDismiss = onDismiss, ignoreRelease = ignoreRelease, immersive = filled, keepOnOutsidePress = keepOnOutsidePress) {
         if (filled) {
-            FullScreenChoiceSheet(title, note, onClose ?: onDismiss, wide = maxWidth >= WIDE_FROM, closeLabel = closeLabel, content = content)
+            FullScreenChoiceSheet(title, note, onClose ?: onDismiss, wide = maxWidth >= WIDE_FROM, closeLabel = closeLabel, beforeClose = beforeClose, content = content)
             return@FloatingWindow
         }
         val panel = min(maxWidth - PhonePad.Side * 2, panelMax ?: if (touch) 560.dp else 640.dp)
@@ -155,8 +158,10 @@ fun ChoiceSheet(
             }
             Row(
                 Modifier.fillMaxWidth().padding(top = if (touch) 8.dp else 16.dp),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                beforeClose?.invoke()
                 CloseButton(onClose ?: onDismiss, if (closeFocus != null) Modifier.focusRequester(closeFocus) else Modifier, closeLabel)
             }
         }
@@ -199,6 +204,7 @@ private fun FullScreenChoiceSheet(
     onClose: () -> Unit,
     wide: Boolean,
     closeLabel: String,
+    beforeClose: (@Composable () -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -209,15 +215,21 @@ private fun FullScreenChoiceSheet(
     ) {
         // The divider runs the full width; the words and the lines keep clear of a cutout.
         val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-        Row(
+        // The buttons drop to a line of their own where the title's longest word has no room beside
+        // them (a small phone at the largest font), rather than the word breaking in two.
+        FlowRow(
             sides.fillMaxWidth().heightIn(min = 64.dp).padding(start = PANEL_PAD_TOUCH, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Column(Modifier.weight(1f).align(Alignment.CenterVertically).padding(vertical = 8.dp)) {
                 Text(title, style = MaterialTheme.typography.headlineSmall, color = Tone.text)
                 if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             }
-            CloseButton(onClose, label = closeLabel)
+            Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
+                beforeClose?.invoke()
+                CloseButton(onClose, label = closeLabel)
+            }
         }
         HorizontalDivider(color = Tone.outline)
         CompositionLocalProvider(LocalChoiceWide provides wide, LocalChoiceFullScreen provides true) {

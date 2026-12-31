@@ -402,6 +402,8 @@ private fun CopiesOverlay(
     val subtitle = remember(item, choices.rows, chatTitle, s) {
         copiesSubtitle(item, choices.rows, chatTitle, s)
     }
+    // The meanings of the labels these cards wear, behind the info icon.
+    val notes = remember(choices.rows, s) { copyTagNotes(choices.rows.map { it.lead }, s) }
     if (tv) {
         val cover = rememberCover(item)
         // The detail page's own match and logo, from its caches: nothing is asked for here.
@@ -416,6 +418,7 @@ private fun CopiesOverlay(
             title = SeriesShelf.tileTitle(item),
             meta = meta,
             subtitle = subtitle,
+            notes = notes,
             onClose = onClose,
             list = { focus -> list(false, focus) },
         )
@@ -441,6 +444,7 @@ private fun CopiesOverlay(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).semantics { heading() },
                 )
+                CopyTagsInfo(notes)
                 if (sheet == null) com.tmplayer.ui.components.CloseButton(onClose)
             }
             Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
@@ -528,6 +532,7 @@ internal fun TvCopiesPage(
     meta: com.tmplayer.ui.online.MetaState<com.tmplayer.online.MetaInfo>,
     subtitle: String,
     onClose: () -> Unit,
+    notes: List<String> = emptyList(),
     list: @Composable (androidx.compose.ui.focus.FocusRequester) -> Unit,
 ) {
     val chosen = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -549,10 +554,14 @@ internal fun TvCopiesPage(
                 Box(Modifier.fillMaxWidth().widthIn(max = 1280.dp)) { list(chosen) }
             }
             // Last in the remote's walk, under the copies; Back closes too.
-            com.tmplayer.ui.components.CloseButton(
-                onClose,
+            Row(
                 Modifier.align(Alignment.End).padding(end = com.tmplayer.ui.theme.Tv.SafeH, bottom = com.tmplayer.ui.theme.Tv.SafeV),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CopyTagsInfo(notes)
+                com.tmplayer.ui.components.CloseButton(onClose)
+            }
         }
     }
     val pause = com.tmplayer.ui.components.LocalFocusPause.current

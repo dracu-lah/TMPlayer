@@ -7,6 +7,7 @@ import '../series.css'
 import { Icon } from '../../ui/Icon'
 import { arrowKeys } from '../../ui/arrows'
 import { form } from '../../form'
+import { TagsInfo } from '../../ui/TagsInfo'
 import { detailPath, shortLength, size } from '../VideoList'
 import { chooseCopyOf, isApart, keepApart } from '../../copies'
 import '../versions.css'
@@ -73,6 +74,7 @@ export function Versions(props: { item: VideoItem; info: WatchInfo }) {
     })
     return (
         <section class="detail-versions" aria-label={t('detail.copies_title')}>
+            <div class="detail-copy-head">
             <button type="button" class="detail-copy-summary" ref={summaryButton} aria-expanded={open()} onClick={() => setOpen(!open())}>
                 <span class="detail-copy-text">
                     <span class="detail-copy-line">{factsLine(summary())}</span>
@@ -80,6 +82,8 @@ export function Versions(props: { item: VideoItem; info: WatchInfo }) {
                 </span>
                 <span class="detail-copy-change">{open() ? t('detail.copy_done') : t('detail.copy_change')}</span>
             </button>
+            <TagsInfo facts={props.info.copies.map((c) => c.facts)} />
+            </div>
             <Show when={open()}>
                 <ul class="detail-copy-list" ref={list} role="listbox" aria-label={t('detail.copies_title')} onKeyDown={(e) => form() !== 'tv' && arrowKeys(e, e.currentTarget, '[role=option]', { vertical: true })}>
                     <For each={props.info.copies.slice(0, shown())}>
