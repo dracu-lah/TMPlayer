@@ -37,6 +37,7 @@ import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.LocalDarkTheme
+import com.tmplayer.ui.theme.Space
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusRing
@@ -123,7 +124,7 @@ fun SyncOptionButton(option: SyncOption) {
     val focused by source.collectIsFocusVisibleAsState()
     val shape = RoundedCornerShape(Corner.Large)
     val modifier = option.modifier.heightIn(min = 56.dp).focusRing(focused, shape, color = Tone.text)
-    val padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+    val padding = PaddingValues(horizontal = 16.dp, vertical = Space.X2)
     val content: @Composable RowScope.() -> Unit = {
         Icon(option.icon, contentDescription = null, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {

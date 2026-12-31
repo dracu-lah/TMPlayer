@@ -28,6 +28,7 @@ import com.tmplayer.data.SyncChoice
 import com.tmplayer.data.SyncConflict
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.theme.Space
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingSurface
 
@@ -86,7 +87,7 @@ internal fun TvSyncOption(option: SyncOption) {
     val detail = option.detail
     val content: @Composable RowScope.() -> Unit = {
         Icon(option.icon, contentDescription = null, modifier = Modifier.size(24.dp))
-        Column(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = Space.X2)) {
             Text(option.title, style = MaterialTheme.typography.titleMedium)
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall)
         }
