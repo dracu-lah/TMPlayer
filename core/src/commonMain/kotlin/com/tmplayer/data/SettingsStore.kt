@@ -2885,7 +2885,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /** Writes New releases' present state where the viewer never said, before the order or Recently added changes. */
     private fun keepReleases(prefs: MutablePreferences) {
-        if (prefs[HOME_RELEASES] != null) return
+        if (PlayPolicy.storeBuild || prefs[HOME_RELEASES] != null) return
         prefs[HOME_RELEASES] = HomeLayout.of(
             carousel = null,
             continueWatching = null,
@@ -2908,7 +2908,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                     keepReleases(it)
                     it[HOME_RECENT] = on
                 }
-                key == HomeOrder.RELEASES -> it[HOME_RELEASES] = on
+                key == HomeOrder.RELEASES -> if (!PlayPolicy.storeBuild) it[HOME_RELEASES] = on
                 key in HomeOrder.OPTIONAL -> {
                     val added = LinkedHashSet(HomeOrder.parse(it[HOME_ADDED]))
                     if (on) added.add(key) else added.remove(key)
@@ -5867,7 +5867,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * A fresh install holds no removal line, so a place restored there from before a removal made
      * elsewhere is still taken by the next sync.
      */
-    suspend fun restoreEntries(writes: (Map<String, Any>) -> Map<String, Any>) {
+    suspend fun restoreEntries(
+        clears: (Map<String, Any>) -> Set<String> = { emptySet() },
+        writes: (Map<String, Any>) -> Map<String, Any>,
+    ) {
         liveResume.awaitFolded()
         val updated = prefs.edit { prefs ->
             val now = prefs.asMap().mapKeys { it.key.name }
@@ -5877,6 +5880,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 upgradesDone(prefs, target).filterKeys { !holdsChat(prefs, target, it) }
             }
             for ((name, value) in written) prefs.putRaw(name, value)
+            for (name in clears(now)) prefs.remove(stringPreferencesKey(name))
             for ((target, links) in gone) {
                 val back = links.keys.filterTo(HashSet()) { holdsChat(prefs, target, it) }
                 if (back.isNotEmpty()) setUpgradesDone(prefs, target, upgradesDone(prefs, target) - back)

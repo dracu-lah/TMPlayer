@@ -200,6 +200,61 @@ class HomeReleasesTest {
         assertFalse(HomeOrder.editorRows(emptyList(), emptyList()).any { it.key == HomeOrder.RELEASES })
     }
 
+    @Test
+    fun `a restored arrangement that never said takes the stored row off`() = runBlocking {
+        for (old in listOf(backup("home_order" to "recent,continue"), backup("home_recent" to false))) {
+            val device = device()
+            device.settings.setHomeRowOn(HomeOrder.RELEASES, true)
+            assertTrue(device.service.plan(old).settingsChanged > 0)
+            device.service.restore(old)
+            assertFalse(old.settings.toString(), device.row())
+        }
+        val untouched = device()
+        untouched.settings.setHomeRowOn(HomeOrder.RELEASES, false)
+        untouched.service.restore(backup("home_carousel" to false))
+        assertFalse(untouched.row())
+    }
+
+    private suspend fun Device.stored() = "home_releases" in settings.rawEntries()
+
+    private suspend fun Device.exported() = "home_releases" in (service.read(service.export()) as BackupRead.Ok).backup.settings
+
+    @Test
+    fun `the Play build stores nothing about the row and exports nothing`() = runBlocking {
+        PlayPolicy.storeBuild = true
+        val device = device()
+        device.settings.setHomeOrder(listOf("recent", "continue"))
+        device.settings.setHomeRecent(false)
+        device.settings.setHomeRowOn(HomeOrder.RECENT, true)
+        device.settings.setHomeRowOn(HomeOrder.RELEASES, true)
+        assertFalse(device.stored())
+        assertFalse(device.exported())
+        // Even one stored by another build stays at home.
+        PlayPolicy.storeBuild = false
+        val before = device()
+        before.settings.setHomeRowOn(HomeOrder.RELEASES, true)
+        PlayPolicy.storeBuild = true
+        assertFalse(before.exported())
+    }
+
+    @Test
+    fun `the Play build takes nothing about the row from a backup`() = runBlocking {
+        PlayPolicy.storeBuild = true
+        val device = device()
+        device.service.restore(backup("home_releases" to true, "home_order" to "recent,continue"))
+        assertFalse(device.stored())
+    }
+
+    @Test
+    fun `only the row on and nothing to draw says everything is off, once read`() {
+        val layout = HomeLayout(carousel = false, continueWatching = false, recentlyAdded = false, starredRows = false, releases = true)
+        assertTrue(build(layout, releases = cards(20, 19, 18)).none { it is HomeRow.Releases })
+        assertFalse("still being read", layout.allOff(releasesRead = false))
+        assertTrue(layout.allOff(releasesRead = true))
+        assertFalse(layout.copy(continueWatching = true).allOff(releasesRead = true))
+        assertTrue(layout.copy(releases = false).allOff(releasesRead = false))
+    }
+
     // ---- the two rows ------------------------------------------------------------------------
 
     @Test
