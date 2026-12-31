@@ -697,7 +697,11 @@ export function Player(props: {
         const on = engine
         if (!track || track === (asked ?? audio()) || !on?.setAudio) return
         asked = track
-        const took = await on.setAudio(track)
+        const took = await on.setAudio(track).catch((e) => {
+            // Left standing, the pick would swallow every later press on this track.
+            console.error('[player] sound change failed', e)
+            return false
+        })
         // A later pick, or another engine, has taken over.
         if (asked !== track) return
         asked = null
