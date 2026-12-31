@@ -336,7 +336,7 @@ function Window(props: { o: Open }) {
                                     {(k) => (
                                         <label classList={{ on: draft().kind === k }}>
                                             <input type="radio" name="fb-kind" checked={draft().kind === k} onChange={() => change({ kind: k })} />
-                                            {k === 'problem' ? t('feedback.kind_problem') : t('feedback.kind_feature')}
+                                            <span>{k === 'problem' ? t('feedback.kind_problem') : t('feedback.kind_feature')}</span>
                                         </label>
                                     )}
                                 </For>

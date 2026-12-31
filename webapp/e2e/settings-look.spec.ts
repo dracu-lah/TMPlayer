@@ -10,19 +10,19 @@ async function choose(page: Page, group: RegExp | string, word: string) {
 }
 
 // The row is one switch over three stored words: a word saved by an older version shows, and a press writes a new one.
-async function save(page: Page, effects: string | undefined) {
+async function save(page: Page, effects: string | undefined, theme?: string) {
     await page.evaluate(
-        (effects) =>
+        ([effects, theme]) =>
             new Promise<void>((resolve, reject) => {
                 const open = indexedDB.open('tmplayer-app')
                 open.onerror = () => reject(open.error)
                 open.onsuccess = () => {
                     const tx = open.result.transaction('kv', 'readwrite')
-                    tx.objectStore('kv').put(effects === undefined ? {} : { effects }, 'settings')
+                    tx.objectStore('kv').put({ ...(effects ? { effects } : {}), ...(theme ? { theme, sizeChosen: true } : {}) }, 'settings')
                     tx.oncomplete = () => (open.result.close(), resolve())
                 }
             }),
-        effects,
+        [effects, theme],
     )
     await page.reload()
 }
@@ -145,4 +145,69 @@ test('the chosen theme is filled with the accent in light, dark and black', asyn
         })).toBe('accent')
     }
     if (process.env.WRITE_SHOTS) await row.screenshot({ path: '../design/settings-expressive-2026-12-31/fill/web-theme.png' })
+})
+
+// The page that is open stays marked among the list's tiles, and on a television its rail item also differs from the
+// one under the remote.
+for (const theme of ['light', 'dark', 'black']) {
+    test.describe(`the open page in ${theme}`, () => {
+        test.use({ viewport: { width: 1280, height: 800 } })
+        const paint = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundColor)
+
+        for (const layout of ['desktop', 'tv']) {
+            test(`is marked on ${layout}`, async ({ page }) => {
+                await page.addInitScript((layout) => localStorage.setItem('tmplayer-layout', layout), layout)
+                await page.goto('/settings')
+                await save(page, undefined, theme)
+                await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+                const item = layout === 'tv' ? '.tv-rail-item' : '.set-list .set-card > a.set-row'
+                if (layout === 'desktop') await page.locator('.set-list a.set-row[href="/settings/playback"]').click()
+                else await page.locator('.tv-rail-item[data-rail=playback]').click()
+                await page.mouse.move(1270, 790)
+                await expect(page.locator(`${item}[aria-current=page]`)).toContainText('Playback')
+                const marked = await paint(page, `${item}[aria-current=page]`)
+                expect(marked).not.toBe(await paint(page, `${item}:not([aria-current])`))
+                await expect(page.locator(`${item}[aria-current=page]`).locator(layout === 'tv' ? 'xpath=.' : '.set-title')).toHaveCSS('font-weight', '600')
+                if (layout === 'tv') {
+                    // The remote rests on the next page's item for a moment too short to open it.
+                    await page.keyboard.press('ArrowDown')
+                    const focused = await page.evaluate(() => getComputedStyle(document.activeElement!).backgroundColor)
+                    expect(focused).not.toBe(marked)
+                }
+            })
+        }
+    })
+}
+
+test('the # anchors of Appearance land on their rows', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.addInitScript(() => localStorage.setItem('tmplayer-layout', 'desktop'))
+    for (const id of ['theme', 'layout', 'fast_mode', 'high_contrast']) {
+        await page.goto('/__e2e/sizes')
+        await page.goto(`/settings/appearance#${id}`)
+        await expect(page.locator(`#row-${id}`)).toHaveClass(/set-found/)
+    }
+})
+
+// A row of choices takes two rows or one answer a line before it cuts a word (plan settings-expressive 4b).
+test.describe('choices on a 320 px phone', () => {
+    test.use({ viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true, locale: 'de-DE' })
+    test('no sideways scroll and no word past its cell', async ({ page }) => {
+        await page.goto('/settings/appearance')
+        await expect(page.locator('input[name=theme]').first()).toBeAttached()
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+        await expect
+            .poll(() =>
+                page.evaluate(() =>
+                    [...document.querySelectorAll('.segmented label')]
+                        .filter((cell) => {
+                            const a = cell.getBoundingClientRect()
+                            const b = cell.querySelector('span')!.getBoundingClientRect()
+                            return b.left < a.left + 4 || b.right > a.right - 4
+                        })
+                        .map((cell) => cell.textContent),
+                ),
+            )
+            .toEqual([])
+    })
 })

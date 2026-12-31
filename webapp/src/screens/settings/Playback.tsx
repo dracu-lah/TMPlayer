@@ -13,9 +13,11 @@ import { rowDomId } from '../SettingsFind'
 export function Playback() {
     return (
         <>
+            <h2 class="set-group-title">{t('settings.section_plays_next')}</h2>
             <div class="set-card set-blocks">
                 <Rewind />
             </div>
+            <h2 class="set-group-title">{t('settings.section_player_controls')}</h2>
             <div class="set-card">
                 <ToggleRow
                     id="preview_pictures"

@@ -38,8 +38,8 @@ export const HOME_SWITCHES: { id: string; row: string; key: 'carousel' | 'homeCo
 export function HomePage() {
     return (
         <>
+            <h3 class="set-group-title">{t('settings.home_rows')}</h3>
             <div class="set-card">
-                <h3 class="set-block-title set-card-title">{t('settings.home_rows')}</h3>
                 <For each={HOME_SWITCHES}>
                     {(s) => (
                         <ToggleRow
@@ -107,15 +107,17 @@ export function HomeOrder() {
     const chatRows = () => entries().filter((e) => e.chatTitle !== null).map((e) => e.key)
     return (
         <>
+            <h3 class="set-group-title">{t('settings.home_order')}</h3>
             <div class="set-card" id={rowDomId('home_order')}>
-                <h3 class="set-block-title set-card-title">{t('settings.home_order')}</h3>
                 <OrderList rows={rows()} onOrder={putOrder} onToggle={(key, on) => setRowOn(key, on, chatRows())} />
-                <p class="muted small order-hint">{form() === 'desktop' ? t('settings.home_order_hint_web') : t('settings.home_order_hint_buttons')}</p>
-                <Show when={folders().length}>
-                    <button class="outline-button order-reset" type="button" onClick={() => setAdding(true)}>
-                        {t('home.add_folder')}
-                    </button>
-                </Show>
+                <div class="set-block">
+                    <p class="muted small order-hint">{form() === 'desktop' ? t('settings.home_order_hint_web') : t('settings.home_order_hint_buttons')}</p>
+                    <Show when={folders().length}>
+                        <button class="outline-button order-reset" type="button" onClick={() => setAdding(true)}>
+                            {t('home.add_folder')}
+                        </button>
+                    </Show>
+                </div>
                 {/* "Open on": the folder menu's "Open TMPlayer here" sets it; here it is changed or taken back. */}
                 <Show when={shownFolders(folders()).length}>
                     <label class="set-row" id={rowDomId('open_on')} for="open-on">
@@ -129,15 +131,19 @@ export function HomeOrder() {
                         </select>
                     </label>
                 </Show>
-                <Show when={channels().length}>
-                    <button class="outline-button order-reset" type="button" onClick={() => setChoosing(true)}>
-                        {t('home.choose_channels')}
-                    </button>
-                </Show>
-                <Show when={settings().homeOrder !== ''}>
-                    <button class="outline-button order-reset" type="button" onClick={() => putOrder([])}>
-                        {t('settings.home_order_reset')}
-                    </button>
+                <Show when={channels().length || settings().homeOrder !== ''}>
+                    <div class="set-block">
+                        <Show when={channels().length}>
+                            <button class="outline-button order-reset" type="button" onClick={() => setChoosing(true)}>
+                                {t('home.choose_channels')}
+                            </button>
+                        </Show>
+                        <Show when={settings().homeOrder !== ''}>
+                            <button class="outline-button order-reset" type="button" onClick={() => putOrder([])}>
+                                {t('settings.home_order_reset')}
+                            </button>
+                        </Show>
+                    </div>
                 </Show>
             </div>
             {/* Outside the card: a card's children are positioned, which would take a dialog off its top layer. */}
