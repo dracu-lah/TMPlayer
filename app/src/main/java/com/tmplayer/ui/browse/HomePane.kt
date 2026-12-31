@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.ui.components.TileGrid
 import com.tmplayer.ui.components.origin
@@ -1750,21 +1752,78 @@ private fun RowSeeAll(
     val s = LocalStrings.current
     val touch = isTouch()
     // While videos are ticked Back is the selection bar's, though this page came up after it.
-    com.tmplayer.ui.nav.BackHandler(enabled = LocalHomePicking.current?.picks?.on != true) { onClose() }
     val fed = feed?.state?.collectAsState()?.value
     LaunchedEffect(feed, row) { feed?.reshape(row) }
     val entries = fed?.entries ?: (row as? HomeRow.Recent)?.entries ?: (row as? HomeRow.FolderVideos)?.entries.orEmpty()
     val poster = remember(entries) { SeriesShelf.posterKeys(entries).isNotEmpty() }
+    // Recently added's filters: kept while a video is opened from the page, gone when it is left.
+    val filterable = row is HomeRow.Recent
+    var saved by rememberSaveable { mutableStateOf(SeeAllPicks().encode()) }
+    val picks = SeeAllPicks.decode(saved)
+    val chatIds by rememberUpdatedState((row as? HomeRow.Recent)?.chatIds.orEmpty())
+    val progressOf: (MediaItem) -> com.tmplayer.data.VideoSorting.Progress = { item ->
+        when {
+            watch.finished(item) -> com.tmplayer.data.VideoSorting.Progress.Watched
+            watch.point(item) != null -> com.tmplayer.data.VideoSorting.Progress.InProgress
+            else -> com.tmplayer.data.VideoSorting.Progress.Untouched
+        }
+    }
+    // Reads the picks when called, so a read already running counts under the ones in force.
+    val screened: (List<ShelfEntry>) -> List<ShelfEntry> = {
+        SeeAllFilters.screen(it, SeeAllPicks.decode(saved), chatIds, progressOf, System.currentTimeMillis() / 1000)
+    }
+    val shown = remember(entries, saved, chatIds, watch) { screened(entries) }
+    var sorting by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(false) }
+    val sortAnchor = com.tmplayer.ui.components.rememberPopoverAnchor()
+    val typeAnchor = com.tmplayer.ui.components.rememberPopoverAnchor()
+    val unwatchedPill = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    val setPicks: (SeeAllPicks) -> Unit = { next ->
+        saved = next.encode()
+        feed?.rearm()
+        // A television's panel closes on a pick, the remote back on the pill that opened it.
+        if (!touch) {
+            sorting = false
+            typing = false
+        }
+    }
     LocalHomePicking.current?.let { picking ->
-        androidx.compose.runtime.SideEffect { picking.seeAll = entries.filterIsInstance<ShelfEntry.File>().map { it.item } }
+        androidx.compose.runtime.SideEffect { picking.seeAll = shown.filterIsInstance<ShelfEntry.File>().map { it.item } }
         androidx.compose.runtime.DisposableEffect(picking) { onDispose { picking.seeAll = null } }
     }
     val grid = com.tmplayer.ui.components.rememberAheadGridState()
+    val more: () -> Unit = {
+        if (feed != null) {
+            if (!picks.on) {
+                feed.loadMore()
+            } else {
+                val count = { list: List<ShelfEntry> -> screened(list).size }
+                // Short of three lines: one go of pages towards a screenful, then Keep looking.
+                feed.loadMore(count, want = maxOf(shown.size + 1, grid.layoutInfo.maxSpan * 3))
+            }
+        }
+    }
+    val clearPicks: () -> Unit = {
+        setPicks(SeeAllPicks())
+        if (!touch) {
+            scope.launch {
+                grid.scrollToItem(0)
+                withFrameNanos {}
+                val _ = runCatching { unwatchedPill.requestFocus() }
+            }
+        }
+    }
+    // While videos are ticked Back is the selection bar's, though this page came up after it.
+    // On a television Back takes the filters off first.
+    com.tmplayer.ui.nav.BackHandler(enabled = LocalHomePicking.current?.picks?.on != true) {
+        if (!touch && picks.on) clearPicks() else onClose()
+    }
     if (feed != null) {
         com.tmplayer.ui.components.LoadMoreAhead(
             grid,
             enabled = fed == null || fed.wants(scrolling = false) || (fed.wants(scrolling = true) && grid.isScrollInProgress),
-        ) { feed.loadMore() }
+        ) { more() }
     }
     // The remote lands on the first tile as the page opens.
     val firstTile = remember { FocusRequester() }
@@ -1772,118 +1831,239 @@ private fun RowSeeAll(
         withFrameNanos {}
         val _ = runCatching { firstTile.requestFocus() }
     }
+    val lastTile = remember { FocusRequester() }
+    val keepLooking: () -> Unit = {
+        if (!touch) {
+            val _ = runCatching { if (shown.isEmpty()) unwatchedPill.requestFocus() else lastTile.requestFocus() }
+        }
+        more()
+    }
+    val chips = SeeAllFilters.chips(picks, s, chatTitle)
     val gap = if (touch) TILE_GAP_TOUCH else TILE_GAP_TV
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Tone.background)
-            // Taps and the remote stop here: nothing reaches Home under the page.
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-            .then(if (touch) Modifier.statusBarsPadding() else Modifier.padding(top = TV_BAR_HEIGHT)),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = if (touch) 4.dp else start, end = end).heightIn(min = 56.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Tone.background)
+                // Taps and the remote stop here: nothing reaches Home under the page.
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+                .then(if (touch) Modifier.statusBarsPadding() else Modifier.padding(top = TV_BAR_HEIGHT)),
         ) {
-            if (touch) {
-                PressIconButton(onClick = onClose) {
-                    androidx.compose.material3.Icon(TmIcons.ArrowBack, contentDescription = s.commonBack, tint = Tone.text)
-                }
-                M3Text(
-                    title,
-                    style = M3MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = Tone.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-            } else {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = Tone.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        // Home follows the smallest video shown (50 MB by default), said here with where to change it.
-        val context = androidx.compose.ui.platform.LocalContext.current
-        val smallest by remember(context) { SettingsStore(context).minSizeBytes }.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
-        if (smallest > com.tmplayer.data.SizeFilter.FLOOR) {
-            M3Text(
-                s.homeSmallLeftOut(com.tmplayer.data.SizeFilter.label(smallest)),
-                style = M3MaterialTheme.typography.bodySmall,
-                color = Tone.muted,
-                modifier = Modifier.padding(start = if (touch) 16.dp else start, end = end, bottom = 4.dp),
-            )
-        }
-        // On a phone as many across as a chat's grid has (TileGrid), at the same cover size.
-        val window = LocalWindowInfo.current.containerSize
-        val density = LocalDensity.current
-        val cover = com.tmplayer.ui.theme.LocalCoverSize.current
-        val landscapeCards = com.tmplayer.ui.components.LocalLandscapeCards.current
-        val phoneColumns = if (!touch) 0 else {
-            val room = with(density) { window.width.toDp() } - start - end
-            val turned = window.width > window.height
-            if (poster && !landscapeCards) {
-                TileGrid.posterColumns(room, true, turned, density.fontScale, cover)
-            } else {
-                TileGrid.wideColumns(room, true, turned, cover)
-            }
-        }
-        StepList(grid) {
-            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                columns = if (touch) {
-                    androidx.compose.foundation.lazy.grid.GridCells.Fixed(phoneColumns)
-                } else {
-                    androidx.compose.foundation.lazy.grid.GridCells.Adaptive(if (poster) posterWidth(touch) else wideWidth(touch))
-                },
-                state = grid,
-                modifier = Modifier.fillMaxSize().dropStaleArrowRepeats(),
-                contentPadding = PaddingValues(
-                    start = start,
-                    end = end,
-                    top = if (touch) 4.dp else Tv.FocusClearance,
-                    bottom = bottom + if (touch) 24.dp else Tv.FocusClearance,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(gap),
-                verticalArrangement = Arrangement.spacedBy(if (touch) 16.dp else gap + Tv.FocusClearance),
+            Row(
+                Modifier.fillMaxWidth().padding(start = if (touch) 4.dp else start, end = end).heightIn(min = 56.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(
-                    entries.size,
-                    key = { entries[it].key },
-                    // As the row's own: a show's tile and a video's are built differently, so each reuses its own kind.
-                    contentType = { if (poster) "poster-${entries[it]::class.simpleName}" else entries[it]::class },
-                ) { index ->
-                    val entry = entries[index]
-                    val focus = if (index == 0) Modifier.focusRequester(firstTile) else Modifier
-                    ShelfTile(entry, poster, watch, touch, chatTitle, inOrder(entries, onPlay), onHold, onOpenSeries, Modifier.fillMaxWidth().then(focus))
+                if (touch) {
+                    PressIconButton(onClick = onClose) {
+                        androidx.compose.material3.Icon(TmIcons.ArrowBack, contentDescription = s.commonBack, tint = Tone.text)
+                    }
+                    M3Text(
+                        title,
+                        style = M3MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = Tone.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    )
+                    if (filterable) {
+                        val words = if (picks.on) s.gridFilterOn else s.gridSort
+                        val ink = if (picks.on) Tone.accent else Tone.text
+                        val button = sortAnchor.modifier.testTag("see-all-sort")
+                        if (com.tmplayer.ui.components.usesFloatingChrome()) {
+                            PressIconButton(onClick = { sorting = true }, modifier = button) {
+                                androidx.compose.material3.Icon(TmIcons.Sort, contentDescription = words, tint = ink)
+                            }
+                            if (picks.on) M3Text(picks.count.toString(), style = M3MaterialTheme.typography.labelLarge, color = ink)
+                        } else {
+                            androidx.compose.material3.TextButton(onClick = { sorting = true }, modifier = button) {
+                                androidx.compose.material3.Icon(TmIcons.Sort, contentDescription = null, tint = ink)
+                                M3Text(if (picks.on) "${s.gridSort} (${picks.count})" else s.gridSort, color = ink, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Tone.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                if (fed != null && (fed.loading || fed.failure != null)) {
-                    item(key = "more-foot", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "more-foot") {
-                        com.tmplayer.ui.components.PageFoot(fed.loading, fed.failure, onRetry = { feed.loadMore() }) {
-                            // A whole row of placeholders, as many as the grid fits across and as wide
-                            // as its cells, so the next page arrives in the shape it is waiting in
-                            // (user, 2026-10-23), rather than one card alone at the start of a line.
-                            val footDensity = LocalDensity.current
-                            val fallbackWidth = (with(footDensity) { LocalWindowInfo.current.containerSize.width.toDp() } - start - end).coerceAtLeast(0.dp)
-                            var footWidthPx by remember { mutableIntStateOf(0) }
-                            val footWidth = if (footWidthPx > 0) with(footDensity) { footWidthPx.toDp() } else fallbackWidth
-                            val least = if (poster) posterWidth(touch) else wideWidth(touch)
-                            val across = if (touch) phoneColumns else ((footWidth + gap) / (least + gap)).toInt().coerceAtLeast(1)
-                            val cell = if (footWidth > 0.dp) ((footWidth - gap * (across - 1)) / across).coerceAtLeast(0.dp) else least
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .onSizeChanged { if (it.width > 0 && it.width != footWidthPx) footWidthPx = it.width },
-                                horizontalArrangement = Arrangement.spacedBy(gap),
-                            ) {
-                                repeat(across) { PlaceholderTile(cell, touch, poster) }
+            }
+            // The order and the filters in words, which never scroll away.
+            if (filterable) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = if (touch) 16.dp else start, end = end),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    M3Text(
+                        SeeAllFilters.line(picks, shown.size, fed?.done != false, s, chatTitle),
+                        style = M3MaterialTheme.typography.bodySmall,
+                        color = Tone.muted,
+                        modifier = Modifier.weight(1f).padding(vertical = 4.dp).testTag("see-all-line"),
+                    )
+                    if (touch && picks.on) {
+                        androidx.compose.material3.TextButton(onClick = clearPicks, modifier = Modifier.testTag("see-all-clear")) { M3Text(s.commonClear) }
+                    }
+                }
+            }
+            val chipLine: @Composable (PaddingValues) -> Unit = { padding ->
+                SeeAllChipLine(
+                    picks = picks,
+                    onPicks = setPicks,
+                    chips = chips,
+                    onType = { typing = true },
+                    typeAnchor = typeAnchor,
+                    onSort = { sorting = true },
+                    onClear = clearPicks,
+                    unwatched = unwatchedPill,
+                    below = if (shown.isEmpty()) null else firstTile,
+                    contentPadding = padding,
+                )
+            }
+            if (filterable && touch) chipLine(PaddingValues(start = start, end = end))
+            // Home follows the smallest video shown (50 MB by default), said here with where to change it.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val smallest by remember(context) { SettingsStore(context).minSizeBytes }.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+            if (smallest > com.tmplayer.data.SizeFilter.FLOOR) {
+                M3Text(
+                    s.homeSmallLeftOut(com.tmplayer.data.SizeFilter.label(smallest)),
+                    style = M3MaterialTheme.typography.bodySmall,
+                    color = Tone.muted,
+                    modifier = Modifier.padding(start = if (touch) 16.dp else start, end = end, bottom = 4.dp),
+                )
+            }
+            // On a phone as many across as a chat's grid has (TileGrid), at the same cover size.
+            val window = LocalWindowInfo.current.containerSize
+            val density = LocalDensity.current
+            val cover = com.tmplayer.ui.theme.LocalCoverSize.current
+            val landscapeCards = com.tmplayer.ui.components.LocalLandscapeCards.current
+            val phoneColumns = if (!touch) 0 else {
+                val room = with(density) { window.width.toDp() } - start - end
+                val turned = window.width > window.height
+                if (poster && !landscapeCards) {
+                    TileGrid.posterColumns(room, true, turned, density.fontScale, cover)
+                } else {
+                    TileGrid.wideColumns(room, true, turned, cover)
+                }
+            }
+            StepList(grid) {
+                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = if (touch) {
+                        androidx.compose.foundation.lazy.grid.GridCells.Fixed(phoneColumns)
+                    } else {
+                        androidx.compose.foundation.lazy.grid.GridCells.Adaptive(if (poster) posterWidth(touch) else wideWidth(touch))
+                    },
+                    state = grid,
+                    modifier = Modifier.fillMaxSize().dropStaleArrowRepeats(),
+                    contentPadding = PaddingValues(
+                        start = start,
+                        end = end,
+                        top = if (touch) 4.dp else Tv.FocusClearance,
+                        bottom = bottom + if (touch) 24.dp else Tv.FocusClearance,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                    verticalArrangement = Arrangement.spacedBy(if (touch) 16.dp else gap + Tv.FocusClearance),
+                ) {
+                    // On a television the pills are the grid's first line and scroll away with it.
+                    if (filterable && !touch) {
+                        item(key = "see-all-chips", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "see-all-chips") {
+                            chipLine(PaddingValues(vertical = 4.dp))
+                        }
+                    }
+                    items(
+                        shown.size,
+                        key = { shown[it].key },
+                        // As the row's own: a show's tile and a video's are built differently, so each reuses its own kind.
+                        contentType = { if (poster) "poster-${shown[it]::class.simpleName}" else shown[it]::class },
+                    ) { index ->
+                        val entry = shown[index]
+                        val focus = (if (index == 0) Modifier.focusRequester(firstTile) else Modifier)
+                            .then(if (index == shown.lastIndex) Modifier.focusRequester(lastTile) else Modifier)
+                        ShelfTile(entry, poster, watch, touch, chatTitle, inOrder(shown, onPlay), onHold, onOpenSeries, Modifier.fillMaxWidth().then(focus))
+                    }
+                    // A filtered page with nothing to show yet waits in the shape of what is coming.
+                    val waiting = picks.on && shown.isEmpty() && fed != null && !fed.done && !fed.resting
+                    if (fed != null && (fed.loading || fed.failure != null || waiting)) {
+                        item(key = "more-foot", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "more-foot") {
+                            com.tmplayer.ui.components.PageFoot(fed.loading || waiting, fed.failure, onRetry = more) {
+                                // A whole row of placeholders, as many as the grid fits across and as wide
+                                // as its cells, so the next page arrives in the shape it is waiting in
+                                // (user, 2026-10-23), rather than one card alone at the start of a line.
+                                val footDensity = LocalDensity.current
+                                val fallbackWidth = (with(footDensity) { LocalWindowInfo.current.containerSize.width.toDp() } - start - end).coerceAtLeast(0.dp)
+                                var footWidthPx by remember { mutableIntStateOf(0) }
+                                val footWidth = if (footWidthPx > 0) with(footDensity) { footWidthPx.toDp() } else fallbackWidth
+                                val least = if (poster) posterWidth(touch) else wideWidth(touch)
+                                val across = if (touch) phoneColumns else ((footWidth + gap) / (least + gap)).toInt().coerceAtLeast(1)
+                                val cell = if (footWidth > 0.dp) ((footWidth - gap * (across - 1)) / across).coerceAtLeast(0.dp) else least
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .onSizeChanged { if (it.width > 0 && it.width != footWidthPx) footWidthPx = it.width },
+                                    horizontalArrangement = Arrangement.spacedBy(gap),
+                                ) {
+                                    repeat(across) { PlaceholderTile(cell, touch, poster) }
+                                }
+                            }
+                        }
+                    }
+                    if (picks.on && fed?.loading != true && fed?.failure == null) {
+                        val done = fed?.done != false
+                        val stopped = !done && fed?.resting == true
+                        if (shown.isEmpty() && (done || stopped)) {
+                            item(key = "see-all-none", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "see-all-none") {
+                                FilterHidesAll(
+                                    if (done) s.homeSeeAllNone else s.homeSeeAllNoneFits(entries.size),
+                                    onClear = clearPicks,
+                                    onKeepLooking = keepLooking.takeIf { stopped },
+                                    takeFocus = false,
+                                )
+                            }
+                        } else if (stopped) {
+                            item(key = "see-all-stopped", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "search-note") {
+                                SearchNoteRow(s.gridFilterBudget(count = entries.size), onDeeper = keepLooking)
                             }
                         }
                     }
                 }
+            }
+        }
+        if (filterable) {
+            val menu = VideoMenuState(
+                sort = com.tmplayer.data.VideoSort.Newest,
+                filter = com.tmplayer.data.VideoFilter.All,
+                onSort = {},
+                onFilter = {},
+                facets = picks.facets,
+                languages = remember(entries, saved) { com.tmplayer.data.VideoFaceting.languagesIn(entries, picks.facets.language) },
+                years = remember(entries, saved) { com.tmplayer.data.VideoFaceting.yearsIn(entries, picks.facets.year) },
+                onFacets = { setPicks(SeeAllPicks.decode(saved).copy(facets = it)) },
+                orders = emptyList(),
+                groups = SeeAllFilters.GROUPS,
+                type = picks.type,
+                onType = { setPicks(SeeAllPicks.decode(saved).copy(type = it)) },
+                chats = chatIds.map { it to chatTitle(it) },
+                chat = picks.chatId,
+                onChat = { setPicks(SeeAllPicks.decode(saved).copy(chatId = it)) },
+            )
+            if (touch) {
+                VideoMenuPopover(open = sorting, anchor = sortAnchor, state = menu, onDismiss = { sorting = false })
+                com.tmplayer.ui.components.ChoicePopover(
+                    open = typing,
+                    anchor = typeAnchor,
+                    choices = SeeAllType.entries.map { com.tmplayer.ui.components.PopoverChoice(it, seeAllTypeLabel(it, s), seeAllTypeIcon(it)) },
+                    selected = picks.type,
+                    onPick = {
+                        setPicks(picks.copy(type = it))
+                        typing = false
+                    },
+                    onDismiss = { typing = false },
+                )
+            } else {
+                if (sorting) VideoSortSheet(menu) { sorting = false }
+                if (typing) SeeAllTypeSheet(picks.type, onPick = { setPicks(picks.copy(type = it)) }, onDismiss = { typing = false })
             }
         }
     }
