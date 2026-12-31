@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -47,6 +46,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
+import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusRing
@@ -82,15 +82,32 @@ fun <T> TabSwitch(
     val inner = RoundedCornerShape(Corner.Small)
     // The chosen answer's fill is the one mark that glides to the answer picked.
     val mark = remember { GlideMark() }
-    val accent = Tone.accent
+    // The looks. A finger or a mouse: the chosen answer is solid accent, and a keyboard's focus is the ring
+    // round the group. A television at rest keeps its chosen answer out of the focus colour; under the
+    // remote the whole control is one block of the focus fill and the chosen answer is cut out of it the
+    // other way round, so where the remote is and what is chosen both read without a ring.
+    val tv = LocalFocusStyle.current.tv
+    val block = tv && focused
+    val chosenFill = when {
+        block -> Tone.onFocusFill
+        tv -> Tone.selectedFill
+        else -> Tone.accent
+    }
+    val chosenInk = when {
+        block -> Tone.focusFill
+        tv -> Tone.onSelected
+        else -> Tone.onAccent
+    }
+    val restInk = if (block) Tone.onFocusFill else Tone.text
     val corner = Corner.Small
     Row(
         modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
             .clip(outer)
-            .background(Tone.background)
-            .focusRing(focused, outer, filled = false)
+            .background(if (block) Tone.focusFill else Tone.background)
+            // No ring on a television's block: a control that fills under focus shows the fill alone.
+            .focusRing(focused, outer, filled = tv)
             .semantics {
                 contentDescription = label ?: choices.joinToString(", ") { title(it) }
                 selected?.let { stateDescription = title(it) }
@@ -115,7 +132,7 @@ fun <T> TabSwitch(
             .focusable(interactionSource = interactions)
             .padding(4.dp)
             .glideMark(mark) { rect, alpha ->
-                drawRoundRect(accent, rect.topLeft, rect.size, CornerRadius(corner.toPx()), alpha = alpha)
+                drawRoundRect(chosenFill, rect.topLeft, rect.size, CornerRadius(corner.toPx()), alpha = alpha)
             },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -127,9 +144,6 @@ fun <T> TabSwitch(
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(inner)
-                    // The chosen answer keeps the accent; under the remote the others take the row's own
-                    // focus fill, at full strength (a 35 % wash was 2.6:1 at the edge).
-                    .background(if (!on && focused) Tone.focusFill else Color.Transparent)
                     .glideSlot(mark, on)
                     .semantics {
                         role = Role.RadioButton
@@ -146,13 +160,13 @@ fun <T> TabSwitch(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (on) {
-                        Icon(TmIcons.Check, contentDescription = null, tint = Tone.onAccent, modifier = Modifier.size(18.dp))
+                        Icon(TmIcons.Check, contentDescription = null, tint = chosenInk, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(
                         words,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (on) Tone.onAccent else if (focused) Tone.onFocusFill else Tone.text,
+                        color = if (on) chosenInk else restInk,
                         textAlign = TextAlign.Center,
                         maxLines = 3,
                     )
