@@ -41,7 +41,8 @@ You land on your chat list. Open any chat to see only its playable videos, and p
 
 `tmplayer.org/apk` always points at the newest release's universal APK. It carries the native code
 for every supported architecture, so the same file works on older 32-bit sticks, newer 64-bit boxes
-and the Android TV emulator.
+and the Android TV emulator. A release also lists `arm64-v8a` and `armeabi-v7a` APKs: the app's
+own updater fetches the one for your device, and you can ignore them.
 
 ### Other ways onto a TV
 

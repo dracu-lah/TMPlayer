@@ -175,7 +175,8 @@ installers for the system it runs on. For a tag `v<v>` the assets are:
 
 | Asset | Built on |
 | --- | --- |
-| `TMPlayer-<v>-universal.apk` | Linux, signed with the release key |
+| `TMPlayer-<v>-universal.apk` | Linux, signed with the release key: what the site, `tmplayer.org/apk` and the install guides name |
+| `TMPlayer-<v>-arm64-v8a.apk`, `TMPlayer-<v>-armeabi-v7a.apk` | Same build, key and versionCode: the in-app updater's smaller download. A prebuilt draft without them still releases |
 | `TMPlayer-<v>-windows-x64.msi` | Windows, unsigned (SmartScreen help: tmplayer.org/install-warnings/) |
 | `TMPlayer-<v>-macos-arm64.dmg` | macOS 26 on Apple Silicon, signed ad hoc (not notarized), from 1.26.0 (Gatekeeper help: tmplayer.org/install-warnings/) |
 | `TMPlayer-<v>-x86_64.AppImage`, `TMPlayer-<v>-linux-x64.tar.xz` | Linux, wrapped from the app folder by `desktop/packaging/linux/package.sh`; the tarball is what the AUR PKGBUILD builds from |
@@ -184,7 +185,7 @@ installers for the system it runs on. For a tag `v<v>` the assets are:
 Releases up to 1.25.0 also carried `TMPlayer.apk`, the same APK under a fixed name for the
 `tmplayer.org/apk` short link. That link now points at the versioned APK: the publish job runs
 `scripts/point-apk-redirect.py <v>` and commits `site/vercel.json` with the update feed, so a
-release carries one APK.
+link stays on the universal APK.
 
 The macOS build bundles Homebrew's libraries, so its corresponding source is a second archive,
 `mediamp-corresponding-source-<mediamp>-macos.tar.gz` from `scripts/build-mediamp-source.sh --macos`.
@@ -221,7 +222,7 @@ is attached to 1.28.2, the `tm1` archive (the decoders alone) is what 1.28.1 lin
 `scripts/build-media3ext.sh` moves the patch on, without a matching `LINKED` or `COVERED`, so a
 bump comes with a new archive.
 
-Up to 1.21.0 a release also carried per-ABI APKs, a Windows portable zip, a deb, an rpm, a
+Up to 1.21.0 a release also carried a Windows portable zip, a deb, an rpm, a
 Flatpak, a TMPlayer source tarball, the R8 mapping, the licence files, the nextlib source and
 `SHA256SUMS`; none of those are attached any more.
 

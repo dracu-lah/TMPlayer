@@ -12,7 +12,8 @@
 # R8 mapping or checksum list. Only people with push access see a draft.
 #
 # The draft holds SHA256SUMS, BUILD-INFO.txt, and for each platform it covers:
-#   android  TMPlayer-<v>-universal.apk, mapping-<v>.txt
+#   android  TMPlayer-<v>-universal.apk, mapping-<v>.txt, and when built (not required)
+#            TMPlayer-<v>-arm64-v8a.apk, TMPlayer-<v>-armeabi-v7a.apk
 #   linux    TMPlayer-<v>-x86_64.AppImage, TMPlayer-<v>-x86_64.AppImage.zsync,
 #            TMPlayer-<v>-linux-x64.tar.xz
 #
@@ -74,6 +75,14 @@ fi
 assets="$(gh_read "repos/$repo/releases/$ids/assets?per_page=100" --jq '.[] | "\(.id) \(.name)"')"
 asset_id() { awk -v n="$1" '$2 == n { print $1 }' <<<"$assets"; }
 
+# The per-ABI APKs are taken when the draft has them; the universal one alone is a whole release.
+if [ "$platform" = android ]; then
+  for abi in arm64-v8a armeabi-v7a; do
+    f="TMPlayer-$v-$abi.apk"
+    if [ -n "$(asset_id "$f")" ]; then files+=("$f"); fi
+  done
+fi
+
 present=0
 for f in "${files[@]}"; do [ -n "$(asset_id "$f")" ] && present=$((present + 1)); done
 if [ "$present" -eq 0 ]; then
@@ -111,13 +120,15 @@ fi
 echo "Built from $expect_commit on $(info built), unit tests $(info tests)"
 
 if [ "$platform" = android ]; then
-  "$root/scripts/verify-apk-signer.sh" "$work/TMPlayer-$v-universal.apk" "$v" "$code"
-  "$root/scripts/check-16kb.sh" "$work/TMPlayer-$v-universal.apk"
+  for apk in "$work"/TMPlayer-"$v"-*.apk; do
+    "$root/scripts/verify-apk-signer.sh" "$apk" "$v" "$code"
+    "$root/scripts/check-16kb.sh" "$apk"
+  done
   # release.yml skips both for a prebuilt APK: method sizes and the baseline profile, off R8's mapping.
   python3 -I "$root/scripts/perf/check-method-size.py" "$work/TMPlayer-$v-universal.apk" "$work/mapping-$v.txt"
   python3 -I "$root/scripts/perf/check-profile.py" "$work/TMPlayer-$v-universal.apk" "$work/mapping-$v.txt" "$root/app/src/main/baseline-prof.txt"
   mkdir -p "$dir/dist" "$dir/mapping"
-  mv "$work/TMPlayer-$v-universal.apk" "$dir/dist/"
+  mv "$work"/TMPlayer-"$v"-*.apk "$dir/dist/"
   mv "$work/mapping-$v.txt" "$dir/mapping/"
 else
   mkdir -p "$dir/dist"

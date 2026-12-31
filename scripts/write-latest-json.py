@@ -11,7 +11,7 @@ release that is already out instead (`gh release view vX.Y.Z --json assets` carr
 The schema is version 1 of the plan's C1. Clients ignore keys they do not know, so adding one is
 safe. Renaming a key is not, because installed copies read this file for years. A key may be left
 out when the release no longer carries that file: clients treat a missing key as "nothing to
-update from" and point at the release page. That is how the per-ABI APKs, the Windows portable
+update from" and point at the release page. That is how the Windows portable
 zip, the deb, the rpm and the Flatpak left the feed after 1.21.0.
 """
 
@@ -41,6 +41,13 @@ ASSETS = {
     "macos-arm64-dmg": "TMPlayer-{v}-macos-arm64.dmg",
     "linux-x64-appimage": "TMPlayer-{v}-x86_64.AppImage",
     "linux-x64-tarball": "TMPlayer-{v}-linux-x64.tar.xz",
+}
+
+# Named when the release carries them: the updater's smaller download for one architecture. A
+# release built from a prebuilt draft without them is still whole, on the universal APK.
+OPTIONAL = {
+    "android-arm64-v8a": "TMPlayer-{v}-arm64-v8a.apk",
+    "android-armeabi-v7a": "TMPlayer-{v}-armeabi-v7a.apk",
 }
 
 DEFAULT_NOTES = "Fixes and improvements. The release page lists everything that changed."
@@ -122,8 +129,10 @@ def main():
         sys.exit("Pass --dist or --from-release")
 
     assets = {}
-    for key, pattern in ASSETS.items():
+    for key, pattern in (ASSETS | OPTIONAL).items():
         name = pattern.format(v=version)
+        if name not in known and key in OPTIONAL:
+            continue
         if name not in known:
             sys.exit(f"{name} is missing, so the feed would point at nothing")
         size, digest = known[name]

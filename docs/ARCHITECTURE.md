@@ -434,7 +434,8 @@ It opens a sample library with no Telegram and no TDLib.
 
 The target device is a 1 GB RAM, 8 GB storage Android TV stick. That is why the app caches one
 video at a time, why memory during playback is watched, and why the APK is split per ABI while a
-universal APK is published for people who should not have to identify their CPU.
+universal APK is published for people who should not have to identify their CPU. The in-app updater
+picks the split for its device and falls back to the universal file.
 
 ## Where to read more
 

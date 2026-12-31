@@ -25,8 +25,8 @@ data class ReleaseAsset(
  * [assets] is keyed the way `site/public/latest.json` keys it ("android-universal", "windows-x64-msi",
  * "linux-x64-appimage" and so on, see [UpdateFeed.keyFor]), whichever source it came from, so
  * picking a package is the same lookup on the phone and on a computer. A key is simply absent when
- * a release does not carry that file, as the per-ABI APKs, the portable zip, the deb, the rpm and
- * the Flatpak are absent from every release after 1.21.0.
+ * a release does not carry that file, as the portable zip, the deb, the rpm and the Flatpak are
+ * absent from every release after 1.21.0.
  */
 data class Release(
     val version: String,
@@ -303,10 +303,13 @@ object UpdateFeed {
 
     /**
      * The APK for a device with [abis] (Android's `Build.SUPPORTED_ABIS`, most preferred first):
-     * the one-file release first, then a per-architecture file for older releases.
+     * the file for the device's first architecture (about 10 MB less to download), else the
+     * one-file APK, else any per-architecture file the device can run.
      */
     fun androidAsset(release: Release, abis: List<String>): ReleaseAsset? =
-        release.assets["android-universal"] ?: abis.firstNotNullOfOrNull { release.assets["android-$it"] }
+        abis.firstOrNull()?.let { release.assets["android-$it"] }
+            ?: release.assets["android-universal"]
+            ?: abis.firstNotNullOfOrNull { release.assets["android-$it"] }
 
     /**
      * Whether [release] carries something a computer on [os] ("windows", "linux", "macos") can

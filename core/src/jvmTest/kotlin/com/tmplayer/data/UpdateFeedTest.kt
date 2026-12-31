@@ -185,9 +185,18 @@ class UpdateFeedTest {
         Release("2.0.1", "page", assets = keys.associateWith { ReleaseAsset("https://x/$it") })
 
     @Test
-    fun `the universal apk wins over a per architecture one`() {
+    fun `the device's own architecture wins over the universal apk`() {
+        val r = release("android-arm64-v8a", "android-armeabi-v7a", "android-universal")
+        assertEquals("https://x/android-armeabi-v7a", UpdateFeed.androidAsset(r, listOf("armeabi-v7a"))?.url)
+        assertEquals("https://x/android-arm64-v8a", UpdateFeed.androidAsset(r, listOf("arm64-v8a", "armeabi-v7a"))?.url)
+    }
+
+    @Test
+    fun `a device whose first architecture has no file takes the universal apk`() {
         val r = release("android-armeabi-v7a", "android-universal")
-        assertEquals("https://x/android-universal", UpdateFeed.androidAsset(r, listOf("armeabi-v7a"))?.url)
+        for (abis in listOf(listOf("x86_64", "armeabi-v7a"), listOf("arm64-v8a", "armeabi-v7a"), emptyList())) {
+            assertEquals("https://x/android-universal", UpdateFeed.androidAsset(r, abis)?.url)
+        }
     }
 
     @Test
@@ -212,8 +221,8 @@ class UpdateFeedTest {
     }
 
     @Test
-    fun `the minimal release still reaches every device`() {
-        // What CI publishes since 1.21.0: one APK, the MSI, the AppImage and the tarball.
+    fun `a release with the universal apk alone still reaches every device`() {
+        // What a release built from an older prebuilt draft carries, and every one from 1.21.0 to 1.29.15.
         val r = release("android-universal", "windows-x64-msi-v2", "linux-x64-appimage", "linux-x64-tarball")
         for (abis in listOf(listOf("armeabi-v7a"), listOf("arm64-v8a", "armeabi-v7a"), listOf("x86_64"))) {
             assertEquals("https://x/android-universal", UpdateFeed.androidAsset(r, abis)?.url)
