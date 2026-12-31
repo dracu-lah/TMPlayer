@@ -398,6 +398,14 @@ html[data-form=tv] .panel { padding: calc(var(--dp) * 16) calc(var(--dp) * 20); 
 html[data-form=tv] .panel-title { font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 24); }
 html[data-form=tv] .segmented { padding: calc(var(--dp) * 4); gap: calc(var(--dp) * 4); }
 html[data-form=tv] .segmented label { min-height: calc(var(--dp) * 40); font-size: calc(var(--dp) * 14); transition: background-color var(--focus-in) var(--settle), color var(--focus-in) var(--settle), transform var(--focus-in) var(--settle); }
+/* At rest the chosen answer is never the focus colour (the accent, on the dark themes), so it cannot pass for where
+   the remote is; the tick says which it is while the remote is on the row, as the television app's does. */
+html[data-form=tv] .segmented label { grid-auto-flow: column; justify-content: center; column-gap: calc(var(--dp) * 6); }
+html[data-form=tv] .segmented label.on { background: var(--fg); color: var(--bg); }
+html[data-form=tv] .segmented label.on:not(.iconed)::before {
+  content: ''; width: calc(var(--dp) * 18); height: calc(var(--dp) * 18); background: currentColor;
+  -webkit-mask: var(--tick) center / contain no-repeat; mask: var(--tick) center / contain no-repeat;
+}
 html[data-form=tv] .segmented label:has(input:focus-visible) { outline: none; }
 html[data-form=tv][data-tv-keys] .segmented label:has(input:focus) { background: var(--focus-fill); color: var(--on-focus-fill); transform: scale(var(--focus-scale)); }
 html[data-form=tv][data-tv-keys] .segmented input:focus { outline: none; }

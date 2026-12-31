@@ -120,3 +120,29 @@ test('Subtitles and audio holds the player look, kept over a reload, with a way 
     // The online subtitles row lives here now, and Settings' list names the page.
     await expect(page.getByRole('heading', { name: /SubMaker|Online subtitles/ }).first()).toBeVisible()
 })
+
+// The chosen answer of a row of choices is one solid accent to its edges (user, 2026-12-31: "the fill after
+// selection is not pure fill"), in every theme.
+test('the chosen theme is filled with the accent in light, dark and black', async ({ page }) => {
+    await page.goto('/settings/appearance')
+    const row = page.getByRole('radiogroup').filter({ has: page.locator('input[name="theme"]') })
+    for (const word of ['Light', 'Dark', 'Black']) {
+        // The radio itself takes no pointer: its label does.
+        await row.locator('label', { hasText: new RegExp(`^${word}$`) }).click()
+        const chosen = row.locator('label.on')
+        await expect(chosen).toHaveText(word)
+        // Read after the colours' fade, both as the browser computes them.
+        await expect.poll(() => chosen.evaluate((el) => {
+            const probe = el.appendChild(document.createElement('i'))
+            probe.style.cssText = 'background: var(--accent); color: var(--on-accent)'
+            const want = getComputedStyle(probe)
+            const have = getComputedStyle(el)
+            const got = have.backgroundColor === want.backgroundColor && have.color === want.color
+                ? 'accent'
+                : `${have.backgroundColor} / ${have.color}`
+            probe.remove()
+            return got
+        })).toBe('accent')
+    }
+    if (process.env.WRITE_SHOTS) await row.screenshot({ path: '../design/settings-expressive-2026-12-31/fill/web-theme.png' })
+})
