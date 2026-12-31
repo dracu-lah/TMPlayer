@@ -93,6 +93,8 @@ class TouchAdjustFontTest {
             SubtitleSize.entries.map { it.shortLabel } +
             SubtitlePosition.entries.map { it.label }
 
+    private val cellWords get() = SubtitleSize.entries.map { it.shortLabel } + SubtitlePosition.entries.map { it.label }
+
     private fun assertWordsFit() {
         val cut = mutableListOf<String>()
         for (word in controlWords().distinct()) {
@@ -101,7 +103,18 @@ class TouchAdjustFontTest {
             for (node in nodes) {
                 val layouts = mutableListOf<TextLayoutResult>()
                 val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
-                if (layouts.any { it.hasVisualOverflow }) cut += word
+                // Not hasVisualOverflow for a cell of a ChoiceGroup: the layout its node hands out for
+                // semantics reports it for words that fit (ChoiceGroupTest).
+                val overflows = if (word in cellWords) {
+                    layouts.any { laid ->
+                        val widest = (0 until laid.lineCount).maxOf { laid.getLineRight(it) - laid.getLineLeft(it) }
+                        widest > node.size.width + 1 || (0 until laid.lineCount).any(laid::isLineEllipsized) ||
+                            laid.getLineEnd(laid.lineCount - 1) != word.length
+                    }
+                } else {
+                    layouts.any { it.hasVisualOverflow }
+                }
+                if (overflows) cut += word
                 // Not broken inside a word either: no more lines than the words it has.
                 val words = word.trim().split(Regex("\\s+")).size
                 if (layouts.any { it.lineCount > words }) cut += "$word (broken inside a word)"

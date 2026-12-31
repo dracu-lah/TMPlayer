@@ -1,10 +1,8 @@
 package com.tmplayer.player
 
 import androidx.compose.ui.platform.testTag
+import com.tmplayer.ui.components.ChoiceGroup
 import com.tmplayer.ui.components.tvField
-import com.tmplayer.ui.components.glideSegmentColors
-import com.tmplayer.ui.components.glideSegments
-import com.tmplayer.ui.components.glideSlot
 import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.pressScale
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
@@ -38,9 +35,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Icon as M3Icon
 import androidx.compose.material3.MaterialTheme as M3Theme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.text.style.TextAlign
@@ -1254,28 +1248,16 @@ class TrackPickerFragment : Fragment() {
         )
     }
 
-    /** One of a few, as Material's segmented buttons: every choice in sight, one tap each. */
+    /** One of a few as [ChoiceGroup], in the player panel's dark colours: every choice in sight, one tap each. */
     @Composable
     private fun Segments(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
-        val segmentTick = com.tmplayer.ui.components.rememberStepTick()
-        // Equal height (T5): one label that wrapped made its own box taller than its neighbours'.
-        val mark = remember { com.tmplayer.ui.components.GlideMark() }
-        SingleChoiceSegmentedButtonRow(
-            Modifier.fillMaxWidth().padding(horizontal = ADJUST_PAD).padding(bottom = 12.dp)
-                .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-                .glideSegments(mark),
-        ) {
-            labels.forEachIndexed { index, label ->
-                SegmentedButton(
-                    modifier = Modifier.fillMaxHeight().glideSlot(mark, index == selected),
-                    colors = glideSegmentColors(),
-                    selected = index == selected,
-                    onClick = { if (index != selected) segmentTick(); onPick(index) },
-                    shape = SegmentedButtonDefaults.itemShape(index, labels.size),
-                    label = { FitText(label, M3Theme.typography.labelLarge, lines = 2) },
-                )
-            }
-        }
+        ChoiceGroup(
+            choices = labels.indices.toList(),
+            selected = selected,
+            title = { labels[it] },
+            onPick = onPick,
+            modifier = Modifier.padding(horizontal = ADJUST_PAD).padding(bottom = 12.dp),
+        )
     }
 
     /** [lines] one under another, each group after the first opened by its heading or a gap. */

@@ -163,28 +163,32 @@ class SettingsGroupsTvTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-    fun `Downloads and data reaches Playing videos, Download the whole video first and Remove after watching`() {
+    fun `Downloads and data reaches Download the whole video first, Playing videos and Remove after watching`() {
         show(SettingsPage.Storage)
-        // Where to save, then "Playing videos" (one stop for both tabs), then the two switches. A
-        // television has no "On mobile data" row (it is never on a data allowance).
+        // Where to save, the first of Downloads: Download the whole video first, "Playing videos" (one stop
+        // for both tabs), then Keeps itself tidy's switch. A television has no "On mobile data" row (it is
+        // never on a data allowance).
         scrollToStorageLocation()
         row("Storage location").requestFocus()
         row("Storage location").assertIsFocused()
         row("Storage location").performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
+        row("Download the whole video first").assertIsFocused()
+        row("Download the whole video first").performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
         rule.onNodeWithTag(STREAM_SWITCH_TAG).assertIsFocused()
         rule.onNodeWithTag(STREAM_SWITCH_TAG).performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
-        row("Download the whole video first").assertIsFocused()
-        row("Download the whole video first").performKeyInput { pressKey(Key.DirectionUp) }
+        row("Remove after watching").assertIsFocused()
+        row("Remove after watching").performKeyInput { pressKey(Key.DirectionUp) }
         rule.waitForIdle()
         rule.onNodeWithTag(STREAM_SWITCH_TAG).assertIsFocused()
         rule.onNodeWithTag(STREAM_SWITCH_TAG).performKeyInput { pressKey(Key.DirectionUp) }
         rule.waitForIdle()
-        row("Storage location").assertIsFocused()
-        row("Storage location").performKeyInput { pressKey(Key.DirectionUp) }
+        row("Download the whole video first").assertIsFocused()
+        row("Download the whole video first").performKeyInput { pressKey(Key.DirectionUp) }
         rule.waitForIdle()
-        row("Remove after watching").assertIsFocused()
+        row("Storage location").assertIsFocused()
         rule.onNodeWithText("On mobile data").assertDoesNotExist()
     }
 

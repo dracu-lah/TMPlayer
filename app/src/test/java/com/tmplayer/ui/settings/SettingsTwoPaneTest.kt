@@ -203,6 +203,36 @@ class SettingsTwoPaneTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-mdpi")
+    fun `the open category's card is drawn marked in light, dark, black and a custom accent`() {
+        val settings = com.tmplayer.data.SettingsStore(org.robolectric.RuntimeEnvironment.getApplication())
+        show()
+        val words = com.tmplayer.i18n.L
+        fun background(title: String): Int {
+            val bounds = rule.onAllNodes(inList(title)).onFirst().fetchSemanticsNode().boundsInRoot
+            val shot = rule.onRoot().captureToImage().asAndroidBitmap()
+            return shot.getPixel(bounds.right.toInt() - 8, bounds.center.y.toInt())
+        }
+        val looks = listOf<Pair<String, suspend () -> Unit>>(
+            "light" to { settings.setThemeChoice(com.tmplayer.data.ThemeChoice.Light) },
+            "dark" to { settings.setThemeChoice(com.tmplayer.data.ThemeChoice.Dark) },
+            "black" to { settings.setPureBlack(true) },
+            "custom accent" to {
+                settings.setCustomAccent(0xFF00897B.toInt())
+                settings.setAccent(com.tmplayer.data.Accent.Custom)
+            },
+        )
+        for ((name, set) in looks) {
+            kotlinx.coroutines.runBlocking { set() }
+            // Playback is the page open at first; Subtitles is a row beside it that is not.
+            rule.waitUntil("$name: the open category is marked", 5_000) {
+                rule.waitForIdle()
+                background(words.settingsPlayback) != background(words.settingsPageSubtitlesAudio)
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-night-mdpi")
     fun `a screen reader reads the list and then the page`() {
         show()
         val list = rule.onNodeWithTag(SETTINGS_TWO_PANE_LIST_TAG).fetchSemanticsNode().config

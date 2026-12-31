@@ -54,8 +54,9 @@ import com.tmplayer.ui.icons.TmIcons
 import kotlinx.coroutines.launch
 
 /**
- * Settings, Playback: the default player and the engine rows (PR4, PR5), added to the page as one
- * block so the page itself only says where they go.
+ * Settings, Playback: the engine rows and Advanced (PR4, PR5), added to the page as one
+ * block so the page itself only says where they go. [DefaultPlayerRow] stands higher up, with
+ * the rest of what opening a video does.
  *
  * "Open videos in another app" is not a row of its own: it lives in [DefaultPlayerRow] (one home
  * per job), whose sheet lists TMPlayer, Ask every time and the installed players, and resets to
@@ -81,7 +82,6 @@ internal fun LazyListScope.playerRows(
     /** The decoder, beside the engine it is part of. */
     decoderRow: LazyListScope.() -> Unit,
 ) {
-    item { DefaultPlayerRow(settings) }
     if (vlcShown) item { EngineRow(settings) }
     decoderRow()
     if (vlcShown) {
@@ -267,7 +267,7 @@ private fun com.tmplayer.i18n.Strings.tunneledLabel(mode: TunneledMode): String 
  * takes it back when the sheet closes.
  */
 @Composable
-private fun DefaultPlayerRow(settings: SettingsStore) {
+internal fun DefaultPlayerRow(settings: SettingsStore) {
     val s = LocalStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
