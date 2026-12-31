@@ -117,6 +117,15 @@ class SearchRowsSettingsDesktopTest {
     }
 
     @Test
+    fun `the Spanish titles row is drawn only while the app is in Spanish`() {
+        online()
+        assertTrue(L.metadataSpanishTitles !in draw(1600, 1f, false).first)
+        Translator.use("es-419")
+        val (seen, _) = draw(1600, 1f, false)
+        assertTrue("$seen", L.metadataSpanishTitles in seen)
+    }
+
+    @Test
     fun `a window 1600 wide draws the size rows and both switches`() = check(1600, 1f, false)
 
     @Test

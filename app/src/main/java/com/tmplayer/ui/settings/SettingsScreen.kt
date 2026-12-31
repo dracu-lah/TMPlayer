@@ -654,6 +654,7 @@ fun SettingsScreen(
     val reportingState = rememberSaveable { mutableStateOf<com.tmplayer.data.FeedbackReport.Kind?>(null) }
     var reporting by reportingState
     val language by settings.language.collectAsStateWithLifecycle(initialValue = "")
+    val spanish = com.tmplayer.online.SpanishTitles.applies(com.tmplayer.ui.components.rememberLanguage().value.tag)
     val openPage = { url: String, what: String -> if (!openLink(context, url)) sheets.qrLink = url to what }
     // What TMPlayer is holding, split into downloads, cache and everything else. Worked out by
     // [StorageSplit], which is also what the Downloads screen reads, so the two panels cannot
@@ -2379,6 +2380,7 @@ fun SettingsScreen(
                     // ---- posters and details --------------------------------------------------------------
                     onlineMetadataSection(
                         toggleModifier = Modifier.jumpTarget(jumps.getValue(SetupStep.Posters)).focusRequester(postersRow),
+                        spanish = spanish,
                     ) {
                         OwnKeysRow(categoryFocus.getValue(SettingsPage.OwnKeys), "own_keys") {
                             keysFrom = null
