@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
@@ -294,9 +295,15 @@ data class GroupPlace(val first: Boolean, val last: Boolean) {
  * lazy list cannot put one background behind several of its items.
  */
 @Composable
-fun Modifier.groupedCard(place: GroupPlace, enabled: Boolean = true, form: DeviceForm = deviceForm()): Modifier {
+fun Modifier.groupedCard(
+    place: GroupPlace,
+    enabled: Boolean = true,
+    form: DeviceForm = deviceForm(),
+    /** Unspecified is [Tone.groupCard]; transparent where the caller paints the card under its own mark. */
+    color: Color = Color.Unspecified,
+): Modifier {
     val tv = form == DeviceForm.Tv
-    val fill = Tone.groupCard
+    val fill = color.takeOrElse { Tone.groupCard }
     val line = if (LocalHighContrast.current) Tone.outline else Color.Unspecified
     val gap = if (place.first) 0.dp else if (tv) GroupGap.Tv else GroupGap.Between
     var hovered by remember { mutableStateOf(false) }

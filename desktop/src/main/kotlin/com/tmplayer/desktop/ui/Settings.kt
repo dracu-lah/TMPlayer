@@ -1,10 +1,5 @@
 package com.tmplayer.desktop.ui
 
-import com.tmplayer.ui.theme.Corner
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import com.tmplayer.ui.components.glideMark
 import com.tmplayer.ui.components.glideSlot
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
@@ -632,12 +627,7 @@ private fun CategoryList(
     )
     // Beside a page, the open category's fill glides to the one picked.
     val mark = remember { com.tmplayer.ui.components.GlideMark() }
-    val openFill = Tone.accent.copy(alpha = 0.12f)
-    val openMark = Modifier.glideMark(mark) { rect, alpha ->
-        val gap = ROW_GAP.toPx()
-        drawRoundRect(openFill, rect.topLeft + Offset(gap, gap), Size(rect.width - gap * 2, rect.height - gap * 2), CornerRadius(Corner.Medium.toPx()), alpha = alpha)
-    }
-    SettingsColumn(Modifier.padding(top = 4.dp), marks = openMark) {
+    SettingsColumn(Modifier.padding(top = 4.dp), mark = mark) {
         val grouped = listOf(
             null to listOf(SettingsCategory.Accounts),
             s.settingsPlayback to listOf(SettingsCategory.Playback, SettingsCategory.Subtitles),
