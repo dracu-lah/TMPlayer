@@ -752,6 +752,10 @@ export const api = {
         r.noteDecoded(String(chatId), String(messageId), width, height)
     },
 
+    async startInside(_: Ctx, atMs: number, durationMs: number): Promise<number> {
+        return (await rules()).startInside(atMs, durationMs)
+    },
+
     async resumeStart(_: Ctx, savedMs: number, rewindMs: number | null): Promise<number> {
         const r = await rules()
         return r.resumeStart(savedMs, r.rewindSetting(rewindMs))

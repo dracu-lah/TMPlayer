@@ -87,8 +87,14 @@ async function browser(ua, use) {
             run.on('exit', (code) => no(new Error(`Chromium left with ${code}: ${said.slice(-800)}`)))
             run.on('error', no)
         })
-        const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json()
-        socket = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl)
+        // The port answers a moment before the first page is listed.
+        let page
+        for (let i = 0; !page && i < 50; i++) {
+            if (i) await sleep(100)
+            page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page')
+        }
+        if (!page) throw new Error('Chromium listed no page in 5 seconds')
+        socket = new WebSocket(page.webSocketDebuggerUrl)
         await new Promise((ok, no) => { socket.onopen = ok; socket.onerror = no })
         let id = 0
         const waiting = new Map()

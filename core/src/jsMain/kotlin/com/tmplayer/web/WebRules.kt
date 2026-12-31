@@ -414,6 +414,9 @@ fun protection(canBeSaved: Boolean, chatProtected: Boolean, selfDestructs: Boole
 /** Where a video saved at [savedMs] opens, with the rewind taken off. */
 fun resumeStart(savedMs: Double, rewindMs: Double): Double = ResumeRewind.start(savedMs.toLong(), rewindMs.toLong()).toDouble()
 
+/** [startMs] where it is inside a video [durationMs] long, else 0 (ResumeRewind.inside). */
+fun startInside(startMs: Double, durationMs: Double): Double = ResumeRewind.inside(startMs.toLong(), durationMs.toLong()).toDouble()
+
 /** What to save at [positionMs] for a video resumed from [savedMs] (null when it started fresh). */
 fun resumeKept(savedMs: Double?, positionMs: Double, rewindMs: Double): Double =
     ResumeRewind.kept(savedMs?.toLong(), positionMs.toLong(), rewindMs.toLong()).toDouble()
