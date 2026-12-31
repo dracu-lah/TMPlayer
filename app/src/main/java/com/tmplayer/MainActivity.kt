@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1017,33 +1019,7 @@ private fun Root() {
     LaunchedEffect(telegramConnected) { if (telegramConnected) com.tmplayer.data.ResumeSync.syncSoon(settings) }
     val watchedStore = remember { WatchedStore(context) }
 
-    // The status and gesture bars draw their icons over the app's own background, and
-    // `enableEdgeToEdge` decides their colour once at launch from the system setting. The app's
-    // own theme can disagree with it, so the icon appearance is kept in step here.
-    val dark = LocalDarkTheme.current
-    val activity = LocalActivity.current
-    LaunchedEffect(dark, activity) {
-        val window = activity?.window ?: return@LaunchedEffect
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !dark
-            isAppearanceLightNavigationBars = !dark
-        }
-    }
-    // The window's own ground, from the theme rather than the launch resource, so what shows
-    // behind a screen's edge or during a transition is true black under Pure black too.
-    val ground = Tone.background
-    LaunchedEffect(ground, activity) {
-        // None on a television: the shell's root paints the same ground over the whole window on
-        // every frame (the box round the loader below), so the window's own was a second
-        // full-screen fill under it, which a TV stick's GPU paid for on each frame of every press.
-        if (activity != null && FormFactor.isTv(activity)) {
-            activity.window?.setBackgroundDrawable(null)
-            return@LaunchedEffect
-        }
-        activity?.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(ground.toArgb()))
-        // Kept for the next cold start (onCreate reads it before the first frame).
-        activity?.getSharedPreferences(LAUNCH_PREFS, android.content.Context.MODE_PRIVATE)?.edit()?.putInt(LAUNCH_GROUND, ground.toArgb())?.apply()
-    }
+    ShellWindowLook()
 
     // The setup after sign in (CP67), armed by a sign in screen. False until the store answers,
     // which is right for everybody already signed in: they are never asked.
@@ -1119,20 +1095,7 @@ private fun Root() {
     val showUpdateState = remember { mutableStateOf(false) }
     var showUpdate by showUpdateState
     val updates = remember { updateScheduler(context) }
-    LaunchedEffect(Unit) {
-        // The Play build asks Play, which onResume already did on the way in; a TV left on for days
-        // asks again every six hours, as the GitHub check does.
-        if (Updates.viaStore) {
-            while (true) {
-                delay(UpdateScheduler.REPEAT_MS)
-                val _ = runCatchingCancellable { com.tmplayer.data.Store.updates.check(skipped = settings.updatePrefs.skippedVersion()) }.logFailure("MainActivity", "updatePrefs.skippedVersion")
-            }
-        }
-        // Never in a build a store keeps up to date (Updates.enabled, the F-Droid build).
-        if (!Updates.enabled) return@LaunchedEffect
-        withFrameNanos { }
-        updates.run()
-    }
+    ShellUpdateChecks(settings, updates)
     // Whatever stage the update is at, the item stays and reopens the popup. A skipped version
     // that Settings re-offered stays out of the drawer and the rail.
     // Read through a derived value: the download's progress moves this state a whole percent at a
@@ -1189,28 +1152,7 @@ private fun Root() {
     // The popup follows the item, once per version, two seconds after it appears. Not over the
     // sign in screens and not over the player (another activity, which leaves this one stopped):
     // either way the wait starts again once the shell is in front.
-    // Play's update that is downloaded and waits for a restart asks again, once for each launch of
-    // the shell, whatever the once-per-version rule says: leaving it holds the space it took.
-    val storeWaiting by remember { derivedStateOf { updateState.value is UpdateState.Downloaded } }
-    var restartAsked by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(offeredUpdate, inShell, storeWaiting) {
-        val version = offeredUpdate ?: return@LaunchedEffect
-        if (!inShell) return@LaunchedEffect
-        delay(UpdateScheduler.POPUP_DELAY_MS)
-        if (Updates.viaStore && storeWaiting && !restartAsked) {
-            restartAsked = true
-            showUpdate = true
-            return@LaunchedEffect
-        }
-        // Play's update that has only just reached Play does not interrupt: the dot says it, and the
-        // dialog opens by itself after a few days or at once for an important one (StoreUpdatePolicy).
-        val storeOk = !Updates.viaStore ||
-            com.tmplayer.data.Store.updates.offer.value?.let(com.tmplayer.data.StoreUpdatePolicy::popsUp) != false
-        if (storeOk && updates.shouldPopUp(version)) {
-            updates.popupShown(version)
-            showUpdate = true
-        }
-    }
+    ShellUpdatePopup(updateState, offeredUpdate, inShell, updates, showUpdateState)
 
     // The one-time "Now in Español" card, the language picker it offers, and "What's new" on the
     // first run of a version with highlights. All three wait for the shell: none of them is for
@@ -1390,7 +1332,8 @@ private fun Root() {
     var addChatsRun by rememberSaveable { mutableStateOf(0) }
     // The Settings page open, kept here because Settings itself is gone while About or the cached
     // videos are showing, and coming back from either should land on the page that led there.
-    var settingsPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    val settingsPageState = rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var settingsPage by settingsPageState
 
     // A sync status that stands (failing, needs you) shows on the television for a few seconds when the app opens, when the
     // sync's state changes and when Settings is opened; then it is the avatar's dot and a row in the account sheet, and a
@@ -1463,7 +1406,8 @@ private fun Root() {
     val pickedTab = remember(pickedTabKey, chatsAccess.open) { com.tmplayer.ui.browse.netted(BrowseSection.decode(pickedTabKey), chatsAccess) }
     HideChatsFromRecents(chatsTab, screen is Screen.Chats && pickedTab?.onChatsPage == true || screen is Screen.AddChats && chatsUnlocked)
     // The Chats page's chip (a folder or one of Telegram's filters) last open, for the bar's Chats.
-    var lastChatsKey by rememberSaveable { mutableStateOf("") }
+    val lastChatsKeyState = rememberSaveable { mutableStateOf("") }
+    var lastChatsKey by lastChatsKeyState
     LaunchedEffect(pickedTab) { if (pickedTab?.onChatsPage == true) lastChatsKey = pickedTabKey }
     // Home's own background work (a post in one of its chats, a retry, the posters looked up
     // ahead) waits while Home is not on screen (HX8).
@@ -2190,53 +2134,11 @@ private fun Root() {
         val browseTo: (BrowseSection) -> Unit = { section ->
             if (section == savedSection) openSavedMessages { openSection(section) } else openSection(section)
         }
-        val touchNav = TouchNav(
-            account = accountHeader,
-            favoriteCount = favorites.size,
-            watchingCount = continueWatching.size,
-            watchedCount = watchedVideos.size,
-            downloadCount = activeDownloadCount,
-            updateVersion = offeredUpdate,
-            onHome = { browseTo(BrowseSection.of(BrowseTab.Home)) },
-            onChats = {
-                val back = BrowseSection.decode(lastChatsKey)
-                browseTo(back ?: BrowseSection.of(BrowseTab.Chats))
-            },
-            onSearch = {
-                screen = Screen.Chats
-                touchChrome.searchAsked = true
-            },
-            onSettings = openSettings,
-            onFavourites = { browseTo(BrowseSection.of(BrowseTab.Favorites)) },
-            onDownloads = openDownloads,
-            onHistory = { tab ->
-                scope.launch { settings.setHistoryTab(tab.name) }
-                browseTo(BrowseSection.of(BrowseTab.History))
-            },
-            onUpdate = { showUpdate = true },
-            // The compact version row of the account sheet: About, with the build and the update source.
-            onAbout = {
-                openSettings()
-                settingsPage = SettingsPage.About
-            },
-            onSwitchProfile = profileFlow?.takeIf { severalProfiles }?.let { flow -> { flow.ask() } },
-            // Add account with one profile, the picker with more (WP-02, WP-103). Add asks the app
-            // lock's PIN itself (ProfileFlow.add, closed while the lock is unread): one PIN, once.
-            // Add account alone is left out while the list is unread: it would not be saved.
-            onSwitchOrAdd = profileFlow?.takeIf { severalProfiles || !it.switcher.listUnread }
-                ?.let { flow -> { com.tmplayer.ui.browse.switchOrAdd(flow, severalProfiles) } },
-            onSignOut = { signOutState.request() },
-            signOutPhase = signOutState.phase,
-            profile = profileList?.active,
-            // The television's standing sync status: the account sheet's row, which opens the sync switch.
-            syncNote = if (tvForStanding) com.tmplayer.ui.components.TvStatusRules.standingSentence(LocalStrings.current, globalLine) else null,
-            onSyncNote = if (tvForStanding) ({
-                openSettings()
-                settingsPage = SettingsPage.Accounts
-            }) else null,
-            // A profile panel or PIN pad, a notice, or the app lock over the pages: no hint over them.
-            promptUp = (profileFlow != null && (profileFlow.stage != com.tmplayer.ui.lock.ProfileFlow.Stage.Picker || profileFlow.notice != null)) ||
-                (appLock?.onOpen == true && !appUnlocked),
+        val touchNav = shellTouchNav(
+            accountHeader, favorites.size, continueWatching.size, watchedVideos.size, activeDownloadCount, offeredUpdate,
+            browseTo, lastChatsKeyState, screenState, touchChrome, openSettings, openDownloads, settings, scope,
+            showUpdateState, settingsPageState, profileFlow, severalProfiles, signOutState, profileList?.active,
+            tvForStanding, globalLine, appLock, appUnlocked,
         )
 
         // The television's top bar over Downloads, as it is over the browser's pages. Settings has
@@ -2817,6 +2719,176 @@ private fun Root() {
 
         ShellNotices(settings, auth, inShell, screen, showUpdateState, crashQuestion, noticeLanguage, languageNotice, pickingLanguageState, remoteKeys, tvHintUpState, whatsNew, changelogQrState, newVideoOfferState, supportRungState, supportCounters, connectionNotice, globalLine, syncStatus, tvBarsShown, openDownloads, signOutState, scope)
     }
+}
+
+/** The system bars' icons and the window's own ground, kept in step with the app's theme. */
+@Composable
+private fun ShellWindowLook() {
+    // The status and gesture bars draw their icons over the app's own background, and
+    // `enableEdgeToEdge` decides their colour once at launch from the system setting. The app's
+    // own theme can disagree with it, so the icon appearance is kept in step here.
+    val dark = LocalDarkTheme.current
+    val activity = LocalActivity.current
+    LaunchedEffect(dark, activity) {
+        val window = activity?.window ?: return@LaunchedEffect
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+    // The window's own ground, from the theme rather than the launch resource, so what shows
+    // behind a screen's edge or during a transition is true black under Pure black too.
+    val ground = Tone.background
+    LaunchedEffect(ground, activity) {
+        // None on a television: the shell's root paints the same ground over the whole window on
+        // every frame (the box round the loader below), so the window's own was a second
+        // full-screen fill under it, which a TV stick's GPU paid for on each frame of every press.
+        if (activity != null && FormFactor.isTv(activity)) {
+            activity.window?.setBackgroundDrawable(null)
+            return@LaunchedEffect
+        }
+        activity?.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(ground.toArgb()))
+        // Kept for the next cold start (onCreate reads it before the first frame).
+        activity?.getSharedPreferences(LAUNCH_PREFS, android.content.Context.MODE_PRIVATE)?.edit()?.putInt(LAUNCH_GROUND, ground.toArgb())?.apply()
+    }
+}
+
+/** The update check on every launch, then on its repeat. */
+@Composable
+private fun ShellUpdateChecks(settings: SettingsStore, updates: UpdateScheduler) {
+    LaunchedEffect(Unit) {
+        // The Play build asks Play, which onResume already did on the way in; a TV left on for days
+        // asks again every six hours, as the GitHub check does.
+        if (Updates.viaStore) {
+            while (true) {
+                delay(UpdateScheduler.REPEAT_MS)
+                val _ = runCatchingCancellable { com.tmplayer.data.Store.updates.check(skipped = settings.updatePrefs.skippedVersion()) }.logFailure("MainActivity", "updatePrefs.skippedVersion")
+            }
+        }
+        // Never in a build a store keeps up to date (Updates.enabled, the F-Droid build).
+        if (!Updates.enabled) return@LaunchedEffect
+        withFrameNanos { }
+        updates.run()
+    }
+}
+
+/** The update's popup: once per version, and Play's waiting restart once per launch of the shell. */
+@Composable
+private fun ShellUpdatePopup(
+    updateState: State<UpdateState>,
+    offeredUpdate: String?,
+    inShell: Boolean,
+    updates: UpdateScheduler,
+    showUpdateState: MutableState<Boolean>,
+) {
+    var showUpdate by showUpdateState
+    // Play's update that is downloaded and waits for a restart asks again, once for each launch of
+    // the shell, whatever the once-per-version rule says: leaving it holds the space it took.
+    val storeWaiting by remember { derivedStateOf { updateState.value is UpdateState.Downloaded } }
+    var restartAsked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(offeredUpdate, inShell, storeWaiting) {
+        val version = offeredUpdate ?: return@LaunchedEffect
+        if (!inShell) return@LaunchedEffect
+        delay(UpdateScheduler.POPUP_DELAY_MS)
+        if (Updates.viaStore && storeWaiting && !restartAsked) {
+            restartAsked = true
+            showUpdate = true
+            return@LaunchedEffect
+        }
+        // Play's update that has only just reached Play does not interrupt: the dot says it, and the
+        // dialog opens by itself after a few days or at once for an important one (StoreUpdatePolicy).
+        val storeOk = !Updates.viaStore ||
+            com.tmplayer.data.Store.updates.offer.value?.let(com.tmplayer.data.StoreUpdatePolicy::popsUp) != false
+        if (storeOk && updates.shouldPopUp(version)) {
+            updates.popupShown(version)
+            showUpdate = true
+        }
+    }
+}
+
+/**
+ * What the floating bar and the menu behind the picture show and do. Returns a value, so it is read in
+ * [Root]'s own recompose scope, as when it was built there.
+ */
+@Composable
+private fun shellTouchNav(
+    accountHeader: com.tmplayer.data.Account?,
+    favoriteCount: Int,
+    watchingCount: Int,
+    watchedCount: Int,
+    activeDownloadCount: Int,
+    offeredUpdate: String?,
+    browseTo: (BrowseSection) -> Unit,
+    lastChatsKeyState: MutableState<String>,
+    screenState: MutableState<Screen>,
+    touchChrome: TouchChrome,
+    openSettings: () -> Unit,
+    openDownloads: () -> Unit,
+    settings: SettingsStore,
+    scope: kotlinx.coroutines.CoroutineScope,
+    showUpdateState: MutableState<Boolean>,
+    settingsPageState: MutableState<SettingsPage?>,
+    profileFlow: com.tmplayer.ui.lock.ProfileFlow?,
+    severalProfiles: Boolean,
+    signOutState: com.tmplayer.ui.settings.SignOutState,
+    activeProfile: com.tmplayer.data.Profile?,
+    tvForStanding: Boolean,
+    globalLine: com.tmplayer.data.GlobalLine,
+    appLock: com.tmplayer.data.AppLockSettings?,
+    appUnlocked: Boolean,
+): TouchNav {
+    val lastChatsKey by lastChatsKeyState
+    var screen by screenState
+    var showUpdate by showUpdateState
+    var settingsPage by settingsPageState
+    return TouchNav(
+        account = accountHeader,
+        favoriteCount = favoriteCount,
+        watchingCount = watchingCount,
+        watchedCount = watchedCount,
+        downloadCount = activeDownloadCount,
+        updateVersion = offeredUpdate,
+        onHome = { browseTo(BrowseSection.of(BrowseTab.Home)) },
+        onChats = {
+            val back = BrowseSection.decode(lastChatsKey)
+            browseTo(back ?: BrowseSection.of(BrowseTab.Chats))
+        },
+        onSearch = {
+            screen = Screen.Chats
+            touchChrome.searchAsked = true
+        },
+        onSettings = openSettings,
+        onFavourites = { browseTo(BrowseSection.of(BrowseTab.Favorites)) },
+        onDownloads = openDownloads,
+        onHistory = { tab ->
+            scope.launch { settings.setHistoryTab(tab.name) }
+            browseTo(BrowseSection.of(BrowseTab.History))
+        },
+        onUpdate = { showUpdate = true },
+        // The compact version row of the account sheet: About, with the build and the update source.
+        onAbout = {
+            openSettings()
+            settingsPage = SettingsPage.About
+        },
+        onSwitchProfile = profileFlow?.takeIf { severalProfiles }?.let { flow -> { flow.ask() } },
+        // Add account with one profile, the picker with more (WP-02, WP-103). Add asks the app
+        // lock's PIN itself (ProfileFlow.add, closed while the lock is unread): one PIN, once.
+        // Add account alone is left out while the list is unread: it would not be saved.
+        onSwitchOrAdd = profileFlow?.takeIf { severalProfiles || !it.switcher.listUnread }
+            ?.let { flow -> { com.tmplayer.ui.browse.switchOrAdd(flow, severalProfiles) } },
+        onSignOut = { signOutState.request() },
+        signOutPhase = signOutState.phase,
+        profile = activeProfile,
+        // The television's standing sync status: the account sheet's row, which opens the sync switch.
+        syncNote = if (tvForStanding) com.tmplayer.ui.components.TvStatusRules.standingSentence(LocalStrings.current, globalLine) else null,
+        onSyncNote = if (tvForStanding) ({
+            openSettings()
+            settingsPage = SettingsPage.Accounts
+        }) else null,
+        // A profile panel or PIN pad, a notice, or the app lock over the pages: no hint over them.
+        promptUp = (profileFlow != null && (profileFlow.stage != com.tmplayer.ui.lock.ProfileFlow.Stage.Picker || profileFlow.notice != null)) ||
+            (appLock?.onOpen == true && !appUnlocked),
+    )
 }
 
 /** Work a launch owes the viewer: notes, permission plumbing, restored and moved downloads, swept history. */
