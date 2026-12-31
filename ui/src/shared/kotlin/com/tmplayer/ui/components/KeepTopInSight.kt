@@ -47,8 +47,8 @@ fun Modifier.keepTopInSight(
     if (!enabled) this else keepTopInSight(TopLink(state, footRoom, focusedRow))
 
 /** [keepTopInSight] for a grid. */
-fun Modifier.keepTopInSight(state: LazyGridState, enabled: Boolean = true): Modifier =
-    if (!enabled) this else keepTopInSight(TopLink(state))
+fun Modifier.keepTopInSight(state: LazyGridState, enabled: Boolean = true, footRoom: Dp = 0.dp): Modifier =
+    if (!enabled) this else keepTopInSight(TopLink(state, footRoom))
 
 /**
  * The list's own node keeps the list's place, hears where a newly focused row is and starts the
