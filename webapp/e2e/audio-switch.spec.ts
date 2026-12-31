@@ -122,7 +122,11 @@ test('of two quick picks the second wins', async ({ page }) => {
 // for its own second again. Chromium has no such source: it is given one by name, to run that path for real.
 test('over a ManagedMediaSource the switch asks for the same second once, and reads on', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'WebKit has its own')
-    await page.addInitScript(() => Object.assign(window, { ManagedMediaSource: class extends MediaSource {} }))
+    // As on an iPhone, the plain names are not there at all: a mention of one throws.
+    await page.addInitScript(() => {
+        Object.assign(window, { ManagedMediaSource: class extends MediaSource {}, ManagedSourceBuffer: SourceBuffer })
+        for (const name of ['MediaSource', 'SourceBuffer']) Reflect.deleteProperty(window, name)
+    })
     await page.reload()
     await open(page, 'mkv')
     await video(page).evaluate((v: HTMLVideoElement) => {

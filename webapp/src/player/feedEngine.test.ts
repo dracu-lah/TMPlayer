@@ -127,7 +127,7 @@ class FakeVideo extends EventTarget {
 Object.assign(globalThis, {
     window: { ManagedMediaSource: FakeSource },
     ManagedMediaSource: FakeSource,
-    SourceBuffer: FakeSourceBuffer,
+    // No SourceBuffer: an iPhone has ManagedSourceBuffer alone, and naming the other one threw there.
     matchMedia: () => ({ matches: true }),
 })
 URL.createObjectURL = () => 'blob:x'

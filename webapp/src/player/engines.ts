@@ -746,7 +746,7 @@ export abstract class FeedEngine implements Engine {
 
     /** Plays on from where the element is, with whatever changed (another sound track). */
     protected again() {
-        const afresh = !!this.sb && !('changeType' in SourceBuffer.prototype)
+        const afresh = !!this.sb && !('changeType' in this.sb)
         // A fresh Media Source holds nothing old.
         this.staleSound = this.managed && !!this.sb && !afresh
         if (afresh) this.reopen(this.video.currentTime)
