@@ -126,7 +126,7 @@ fun SyncOptionButton(option: SyncOption) {
             Text(option.title, style = MaterialTheme.typography.titleSmall)
             if (option.detail != null) Text(option.detail, style = MaterialTheme.typography.bodySmall)
         }
-        Icon(TmIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp))
+        if (option.detail != null) Icon(TmIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp))
     }
     if (option.primary) {
         val scheme = MaterialTheme.colorScheme

@@ -89,7 +89,7 @@ internal fun TvSyncOption(option: SyncOption) {
             Text(option.title, style = MaterialTheme.typography.titleMedium)
             if (option.detail != null) Text(option.detail, style = MaterialTheme.typography.bodySmall)
         }
-        Icon(TmIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(24.dp))
+        if (option.detail != null) Icon(TmIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(24.dp))
     }
     if (option.primary) {
         TmButton(onClick = option.onClick, modifier = option.modifier, content = content)

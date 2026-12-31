@@ -27,9 +27,11 @@ function Option(props: { choice: string; icon: IconData; title: string; detail?:
                     <span>{props.detail}</span>
                 </Show>
             </span>
-            <span class="sync-option-chevron">
-                <Icon icon={ArrowRight01Icon} size={20} />
-            </span>
+            <Show when={props.detail}>
+                <span class="sync-option-chevron">
+                    <Icon icon={ArrowRight01Icon} size={20} />
+                </span>
+            </Show>
         </button>
     )
 }
