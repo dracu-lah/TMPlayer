@@ -10,6 +10,7 @@ import { createFloodClock, floodSeconds } from './flood'
 import { noteNames } from '../logs'
 import { names, picker } from '../accounts'
 import { cleanLinks } from '../ui/upgrades'
+import { mark } from '../ui/startMark'
 
 type Out =
     | { id: number; value: unknown }
@@ -38,7 +39,10 @@ function start() {
     w.onmessage = async (ev: MessageEvent<Out>) => {
         const msg = ev.data
         // The line to Telegram as mtcute reports it: offline, connecting, updating or connected.
-        if ('link' in msg) return void (worker === w && typeof msg.link === 'string' && setLink(msg.link.slice(0, 16)))
+        if ('link' in msg) {
+            if (msg.link === 'updating' || msg.link === 'connected') mark('connected')
+            return void (worker === w && typeof msg.link === 'string' && setLink(msg.link.slice(0, 16)))
+        }
         if ('upgrades' in msg) return void (worker === w && heardUpgrades(cleanLinks(msg.upgrades)))
         const call = pending.get(msg.id)
         if (!call) return

@@ -91,6 +91,12 @@ test('what the last starts left: known words, yes and no, never a value', async 
     ])
 })
 
+test('it knows the words the app writes', async () => {
+    const { MARKS, TV_MARKS } = await import('./ui/startMark.ts')
+    assert.deepEqual(Array.from(check.MARKS), [...MARKS])
+    assert.deepEqual(Array.from(check.TV_MARKS), [...TV_MARKS])
+})
+
 test("its storage is its own, never a profile's", async () => {
     const { storageOfWorker, namesOf, ADOPTED } = await import('./ui/accountBook.ts')
     assert.equal(storageOfWorker(check.WORKER_NAME), check.WORKER_DB)

@@ -35,6 +35,10 @@ import type { HomeRow, Tile } from '../tg/types'
 import { blurredNow } from '../ui/sensitive'
 import './tv.css'
 import { chatsHidden } from '../ui/chatsMode'
+import { tvMark } from '../ui/startMark'
+
+// The TV's parts, named one by one as they come up, for a start that dies among them (#80).
+tvMark('code')
 
 /** The four places the bar holds: their addresses, and which pages each stands for. */
 const isTop = (p: string) => p === '/' || p === '/chats' || p === '/search' || p === '/settings'
@@ -84,9 +88,13 @@ export function TvKeys() {
     })
     onMount(map.start)
     onMount(samsungKeys)
+    onMount(() => tvMark('keys'))
     onCleanup(map.stop)
     // A new page, not new words in its address (a search being typed keeps the remote in its field).
-    createEffect(on(() => `${location.pathname} ${location.query.folder ?? ''}`, () => queueMicrotask(() => map.routed(window.location.pathname + window.location.search))))
+    createEffect(on(() => `${location.pathname} ${location.query.folder ?? ''}`, () => queueMicrotask(() => {
+        map.routed(window.location.pathname + window.location.search)
+        tvMark('focus')
+    })))
     return null
 }
 
