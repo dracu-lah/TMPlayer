@@ -291,7 +291,7 @@ export const PAGE_STRINGS = [
     // New releases: its row, the line under it, and Recently added's See all page.
     'home.new_releases',
     'home.row_new_releases',
-    'home.releases_note',
+    'home.row_new_releases_note',
     'home.see_all_chat',
     'home.see_all_type',
     'home.see_all_newest_added',
