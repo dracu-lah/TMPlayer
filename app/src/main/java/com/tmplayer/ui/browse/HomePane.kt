@@ -1889,7 +1889,9 @@ private fun RowSeeAll(
         }
         more()
     }
-    val chips = SeeAllFilters.chips(picks, s, chatTitle)
+    // A chosen chat the kids lock has since hidden is not named either.
+    val pickTitle: (Long) -> String = { if (it in chatIds) chatTitle(it) else s.homeSeeAllChat }
+    val chips = SeeAllFilters.chips(picks, s, pickTitle)
     val gap = if (touch) TILE_GAP_TOUCH else TILE_GAP_TV
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -1912,7 +1914,7 @@ private fun RowSeeAll(
                         title,
                         style = M3MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = Tone.text,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(start = 4.dp),
                     )
@@ -1949,7 +1951,7 @@ private fun RowSeeAll(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     M3Text(
-                        SeeAllFilters.line(picks, shown.size, fed?.done != false, s, chatTitle, order),
+                        SeeAllFilters.line(picks, shown.size, fed?.done != false, s, pickTitle, order),
                         style = M3MaterialTheme.typography.bodySmall,
                         color = Tone.muted,
                         modifier = Modifier.weight(1f).padding(vertical = 4.dp).testTag("see-all-line"),

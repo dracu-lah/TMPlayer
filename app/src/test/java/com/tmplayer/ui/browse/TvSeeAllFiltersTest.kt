@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -78,8 +81,7 @@ class TvSeeAllFiltersTest {
 
     private fun focused(tag: String) = rule.onNode(hasTestTag(tag)).assertIsFocused()
 
-    @Test
-    fun upAlongOkDownAndBack() {
+    private fun open(shelf: List<MediaItem>, seen: (MediaItem) -> Boolean, feed: RowFeed? = null) {
         FormFactor.override(true)
         Motion.reduced = true
         val root = rule.activity.window.decorView.parent
@@ -95,8 +97,9 @@ class TvSeeAllFiltersTest {
             TMPlayerTheme {
                 Box(Modifier.fillMaxSize()) {
                     HomePane(
-                        rows = listOf(HomeRow.Recent(listOf(watched, fresh).map { ShelfEntry.File(it) }, loaded = true, chatIds = listOf(-1L), asRow = true)),
-                        watch = SeriesWatch(point = { null }, finished = { it == watched }),
+                        rows = listOf(SeeAllFixture.row(shelf, listOf(-1L))),
+                        watch = SeriesWatch(point = { null }, finished = seen),
+                        feedOf = { feed },
                         art = emptyMap(),
                         chatTitle = { "Weekend" },
                         start = 48.dp, end = 48.dp, bottom = 0.dp,
@@ -113,6 +116,30 @@ class TvSeeAllFiltersTest {
         key(Key.DirectionRight)
         key(Key.DirectionCenter)
         assertEquals(1, count("see-all-line"))
+    }
+
+    @org.junit.Ignore("NR-8 open: Down from Clear filters does not reach Keep looking, which starts past the foot")
+    @Test
+    fun keepLookingIsBelowClearFiltersAndReadsOneMoreGo() {
+        var reads = 0
+        val shelf = listOf(watched, fresh)
+        val older = (1..200).map { SeeAllFixture.plain(-1, 10 + it) }
+        open(shelf, { true }, SeeAllFixture.feed(SeeAllFixture.row(shelf, listOf(-1L)), older, before = { reads++ }))
+        key(Key.DirectionUp)
+        focused("see-all-unwatched")
+        key(Key.DirectionCenter)
+        val stopped = reads
+        key(Key.DirectionDown)
+        rule.onNode(hasText("Clear filters") and hasClickAction()).assertIsFocused().assertIsDisplayed()
+        key(Key.DirectionDown)
+        rule.onNode(hasText("Keep looking") and hasClickAction()).assertIsFocused().assertIsDisplayed()
+        key(Key.DirectionCenter)
+        assertEquals(stopped + 6, reads)
+    }
+
+    @Test
+    fun upAlongOkDownAndBack() {
+        open(listOf(watched, fresh), { it == watched })
         key(Key.DirectionUp)
         focused("see-all-fresh")
         key(Key.DirectionRight)

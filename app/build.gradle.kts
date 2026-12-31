@@ -533,6 +533,7 @@ android {
                         "com/tmplayer/ui/browse/HeroPillsShots*",
                         "com/tmplayer/ui/browse/SelectManyShots*",
                         "com/tmplayer/ui/browse/FastModeShots*",
+                        "com/tmplayer/ui/browse/SeeAll*Shots*",
                         "com/tmplayer/ui/browse/TvDetailRowShots*",
                         "com/tmplayer/ui/downloads/StorageChartRenderTest*",
                         "com/tmplayer/ui/settings/CoffeeDialogRenderTest*",
