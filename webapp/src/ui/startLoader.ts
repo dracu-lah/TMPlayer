@@ -64,6 +64,9 @@ export function finish() {
         // Two frames: the page under it has been drawn on its own.
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(() => mark('painted')))
     }
+    // A guess at #80, not a proven fix: a weak TV gets no second full screen layer faded over the page as it is first drawn.
+    const { fast, form } = document.documentElement.dataset
+    if (fast !== undefined && form === 'tv') return gone()
     setTimeout(gone, FADE_FROM + FADE_MS + 300)
     if (!root.animate) return gone()
     try {

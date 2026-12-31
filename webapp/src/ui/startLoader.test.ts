@@ -43,3 +43,20 @@ for (const [name, animate] of [
         assert.equal(gone, true)
     })
 }
+
+for (const [form, fast, cut] of [['tv', '', true], ['tv', undefined, false], ['desktop', '', false], ['phone', '', false]] as const) {
+    test(`on a ${form} ${fast === undefined ? 'without' : 'with'} fast mode the loader ${cut ? 'is gone at once' : 'fades'}`, async (t) => {
+        t.mock.timers.enable({ apis: ['setTimeout'] })
+        let gone = false
+        const animate = t.mock.fn(() => ({}))
+        const root = { animate, querySelector: () => null, remove: () => void (gone = true) }
+        Object.assign(globalThis, {
+            document: { documentElement: { dataset: { motion: 'full', form, fast } }, getElementById: () => (gone ? null : root) },
+            getComputedStyle: () => ({ getPropertyValue: () => '' }),
+        })
+        const fresh = (await import(`./startLoader.ts?cut=${form}-${fast === undefined}`)) as typeof import('./startLoader.ts')
+        fresh.finish()
+        assert.equal(gone, cut)
+        assert.equal(animate.mock.callCount(), cut ? 0 : 1)
+    })
+}
