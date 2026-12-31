@@ -101,13 +101,14 @@ export function ToggleRow(props: { id?: string; icon: IconData; service?: Servic
     )
 }
 
-export function Choices<T extends string | number>(props: { label: string; name: string; options: { value: T; label: string }[]; value: T; onPick: (v: T) => void; columns?: number }) {
+export function Choices<T extends string | number>(props: { label: string; name: string; options: { value: T; label: string; icon?: IconData }[]; value: T; onPick: (v: T) => void; columns?: number }) {
     return (
         <div class="segmented" role="radiogroup" aria-labelledby={props.label} style={{ 'grid-template-columns': `repeat(${props.columns ?? props.options.length}, 1fr)` }}>
             <For each={props.options}>
                 {(o) => (
-                    <label classList={{ on: props.value === o.value }}>
+                    <label classList={{ on: props.value === o.value, iconed: !!o.icon }}>
                         <input type="radio" name={props.name} aria-label={o.label} checked={props.value === o.value} onChange={() => props.onPick(o.value)} />
+                        <Show when={o.icon}>{(icon) => <Icon icon={icon()} size={18} />}</Show>
                         {o.label}
                     </label>
                 )}
