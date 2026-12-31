@@ -70,8 +70,13 @@ internal fun rememberReleases(
         chatIds, done, allowed, added, removals, corrections, nowMillis() / DAY_MS,
         recent?.firstOrNull()?.date, loaded.size,
     )
-    LaunchedEffect(model, on, due, key) {
-        if (!on || !due || chatIds.isEmpty() || model.releasesKey == key) return@LaunchedEffect
+    LaunchedEffect(model, on, due, key, model.rowsSettled) {
+        if (!on || !due || model.releasesKey == key) return@LaunchedEffect
+        if (chatIds.isEmpty()) {
+            // No chat to read, once Home knows: that is its answer.
+            if (model.rowsSettled) model.noteReleasesRead()
+            return@LaunchedEffect
+        }
         val cards = LibraryIndex.releases(chatIds.toSet(), done, model.currentMinBytes, model.currentMaxBytes).map { it.entry }
         model.releasesKey = key
         model.offerReleases(cards)
@@ -82,7 +87,7 @@ internal fun rememberReleases(
 }
 
 /** Whether this start shows the "New row" line; null until it has been asked. One start counts once. */
-internal object ReleasesNote {
+object ReleasesNote {
     var thisStart: Boolean? = null
 }
 

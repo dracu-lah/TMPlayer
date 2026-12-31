@@ -378,13 +378,24 @@ class HomeViewModel(
     internal val releases = MutableStateFlow<List<ShelfEntry>?>(null)
     internal var releasesKey: List<Any?>? = null
     private var releasesPending: List<ShelfEntry>? = null
+    private val releasesReadState = MutableStateFlow(false)
+
+    /** True once the library has been asked for New releases ([HomeLayout.allOff] waits for it). */
+    val releasesRead: StateFlow<Boolean> = releasesReadState.asStateFlow()
+
+    internal fun noteReleasesRead() {
+        releasesReadState.value = true
+    }
 
     /** What the library answered: drawn now over a row nobody is looking at, else at the next visit ([takeReleases]). */
     internal fun offerReleases(cards: List<ShelfEntry>) {
         releasesPending = null
         // A row is never put into a Home being looked at, nor swapped under the remote or a finger.
         val up = lastRows.any { it is HomeRow.Releases }
-        if (!shown || (up && !HomeReleasesHold.held)) releases.value = cards else releasesPending = cards
+        // With every other row off there is nothing for it to move.
+        val bare = lastRows.all { it is HomeRow.Recent && !it.asRow }
+        if (!shown || bare || (up && !HomeReleasesHold.held)) releases.value = cards else releasesPending = cards
+        noteReleasesRead()
     }
 
     /** Home was left: what waited is drawn. */
@@ -1529,6 +1540,7 @@ class HomeViewModel(
         releases.value = null
         releasesPending = null
         releasesKey = null
+        releasesReadState.value = false
         _savedHero.value = null
         _savedLayout.value = null
         _savedLandscape.value = null

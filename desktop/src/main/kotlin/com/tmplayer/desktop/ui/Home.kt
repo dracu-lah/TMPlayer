@@ -198,7 +198,8 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     // Until the setting is read, the layout Home had last: for drawing only.
     val savedLayout by model.savedLayout.collectAsState()
     val drawn = layout ?: savedLayout ?: HomeLayout()
-    val allOff = layout?.allOff(releasesRead = model.loadState(rows).ready) == true
+    val releasesRead by model.releasesRead.collectAsState()
+    val allOff = layout?.allOff(releasesRead = model.loadState(rows).ready && releasesRead) == true
     val waitForChats = (rows.isEmpty() && !allOff) || (starredUnknown && listBriefly && layout?.starredRows != false)
     if (waitForChats && (chatState is UiState.Loading || chatState is UiState.Error)) {
         // Retry goes on with the load that is running rather than asking again from the top.
@@ -242,6 +243,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
             savedHero = savedHero,
             onHero = model::noteHero,
             rowsReady = model.loadState(rows).ready,
+            releasesRead = releasesRead,
             allWatched = model.allWatched,
             layout = drawn,
             onOpenHomeSettings = { state.openSettings(SettingsCategory.Library) },
@@ -315,6 +317,7 @@ internal fun HomeRowsView(
     seeAll: (HomeRow) -> com.tmplayer.ui.browse.RowFeed? = { null },
     /** False while the rows have not been built from an answer yet ([HomeViewModel.rowsSettled]). */
     rowsReady: Boolean = true,
+    releasesRead: Boolean = true,
     /** Hide watched left nothing on Home ([HomeViewModel.allWatched]). */
     allWatched: Boolean = false,
     /** Telegram has been slow for a few seconds ([HomeViewModel.stalled]): a line says so, with Refresh. */
@@ -482,7 +485,7 @@ internal fun HomeRowsView(
                     HomeBrand(Modifier.align(Alignment.TopStart).padding(start = side, top = BRAND_TOP))
                 }
                 // Every row off in Settings: say so, with the way back to them.
-                if (layout.allOff(releasesRead = rowsReady)) {
+                if (layout.allOff(releasesRead = rowsReady && releasesRead)) {
                     Box(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
                         contentAlignment = Alignment.Center,

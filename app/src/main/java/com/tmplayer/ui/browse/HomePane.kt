@@ -1069,6 +1069,9 @@ internal fun HomePane(
                                 seeAll = seeAll.takeIf { touch },
                                 onHold = edit?.let { { it.open(row.key, title) } }.takeIf { touch },
                                 mark = (row as? HomeRow.FolderVideos)?.let { folder -> { FolderHeadingMark(folder.folderId, layout.folderMarks) } },
+                                // Its name is long for a phone: wrapped rather than cut.
+                                lines = if (row is HomeRow.Releases) 3 else 1,
+                                under = touch && releasesNote && row is HomeRow.Releases,
                                 after = if (!touch && releasesNote && row is HomeRow.Releases) ({ ReleasesNoteLine(start = 0.dp, end = 0.dp, onHide = hideReleases) }) else null,
                             )
                             if (touch && releasesNote && row is HomeRow.Releases) ReleasesNoteLine(start, rowEnd, hideReleases)
@@ -2352,6 +2355,9 @@ internal fun RowHeading(
     mark: (@Composable () -> Unit)? = null,
     /** What stands at the heading's right end on a television: New releases' line and its Hide. */
     after: (@Composable () -> Unit)? = null,
+    lines: Int = 1,
+    /** A line of its own follows on a phone, which keeps the gap to the tiles. */
+    under: Boolean = false,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -2370,7 +2376,7 @@ internal fun RowHeading(
                         .pointerInput(Unit) { detectTapGestures(onLongPress = { held?.invoke() }) }
                 },
             )
-            .padding(start = start, end = end, bottom = if (touch) HEADING_TO_ROW else 0.dp)
+            .padding(start = start, end = end, bottom = if (touch && !under) HEADING_TO_ROW else 0.dp)
             // Every heading is as tall as its button, with or without one, so the gap between a
             // title and its tiles is the same on every row.
             .heightIn(min = if (touch) SEE_ALL_CHIP else TV_SEE_ALL_HEIGHT),
@@ -2385,7 +2391,7 @@ internal fun RowHeading(
                 title,
                 style = M3MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = Tone.text,
-                maxLines = 1,
+                maxLines = lines,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).semantics { heading() },
             )
@@ -2394,7 +2400,7 @@ internal fun RowHeading(
                 title,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = Tone.text,
-                maxLines = 1,
+                maxLines = lines,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).semantics { heading() },
             )
