@@ -14,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.graphics.Shape
+import com.tmplayer.ui.theme.LocalDarkTheme
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -59,8 +64,9 @@ import com.tmplayer.ui.theme.floatingBorder
  * The phone's floating chrome, outside the main bar: the round Back (or Close) button at the top
  * start of a page, and the sticky bar of a page's own actions at its foot.
  *
- * Both are drawn the way the main floating bar is (a pill or a circle in [FloatingTone.menu], the
- * floating hairline and a soft shadow), so a page's controls read as one family wherever they are.
+ * The round button is a circle in [FloatingTone.menu] with the floating hairline and a shadow. The
+ * sticky bar is drawn the way the main floating bar is ([floatingBarFill], [floatingLift],
+ * [floatingBarBorder]), since both stand at the foot of the screen.
  * A large phone is held from below, so everything a page does sits at the bottom; Back stays at the
  * top start, where every Android user looks for it.
  */
@@ -126,10 +132,41 @@ object FloatingChrome {
 
     val Shadow = com.tmplayer.ui.theme.Floating.Shadow
 
+    /**
+     * The one shadow of a phone's bar at the foot of the screen (user, 2026-12-31: the elevation
+     * shadow drew a grey rim under it): about Telegram's, as Nekogram draws it, barely there.
+     */
+    val Lift = androidx.compose.ui.graphics.shadow.Shadow(
+        radius = 3.dp,
+        color = Color.Black.copy(alpha = 0.1f),
+        offset = DpOffset(0.dp, 1.dp),
+    )
+
     /** How much a list under a sticky bar pads its end by, the navigation bar not included. */
     fun clearance(compact: Boolean, labelled: Boolean = false): Dp =
         Margin + (if (compact) CompactBar else if (labelled) LabelledBar else Bar) + Gap
 }
+
+/**
+ * The fill of a bar at the foot of the screen. In the dark a phone's is one step lighter than
+ * [FloatingTone.menu]: it casts no shadow there, so the surface alone sets it off the page.
+ */
+@Composable
+fun floatingBarFill(): Color =
+    if (deviceForm() == DeviceForm.Phone && LocalDarkTheme.current) MaterialTheme.colorScheme.surfaceContainer else FloatingTone.menu
+
+/** How a bar at the foot lifts off the page: [FloatingChrome.Lift] on a light phone, nothing on a dark one. */
+@Composable
+fun Modifier.floatingLift(shape: Shape): Modifier = when {
+    deviceForm() != DeviceForm.Phone -> shadow(FloatingChrome.Shadow, shape)
+    LocalDarkTheme.current -> this
+    else -> dropShadow(shape, FloatingChrome.Lift)
+}
+
+/** The hairline of a bar at the foot: none on a phone, elsewhere [floatingBorder]. */
+@Composable
+fun floatingBarBorder(): BorderStroke =
+    if (deviceForm() == DeviceForm.Phone) BorderStroke(0.dp, Color.Transparent) else floatingBorder()
 
 /** Test override for [usesFloatingChrome] on JVM where [deviceForm] is fixed to desktop; null in the app. */
 internal val LocalFloatingChromeOverride = androidx.compose.runtime.staticCompositionLocalOf<Boolean?> { null }
@@ -317,10 +354,10 @@ fun StickyActionBar(
             (if (fill) Modifier.fillMaxWidth() else Modifier)
                 .height(height)
                 .testTag("sticky-action-bar")
-                .shadow(FloatingChrome.Shadow, CircleShape)
+                .floatingLift(CircleShape)
                 // Glass over the page where the page records one ([LocalBackdrop]), as the main bar is.
-                .frosted(FloatingTone.menu, CircleShape)
-                .border(floatingBorder(), CircleShape)
+                .frosted(floatingBarFill(), CircleShape)
+                .border(floatingBarBorder(), CircleShape)
                 // The end buttons sit as far from the pill's round ends as from its top and
                 // bottom, so a pressed or hovered one is concentric with the pill.
                 .padding(horizontal = (height - if (labelled) FloatingChrome.LabelledIcon else FloatingChrome.Icon) / 2),

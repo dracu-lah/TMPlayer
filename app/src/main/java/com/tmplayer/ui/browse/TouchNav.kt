@@ -116,6 +116,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tmplayer.data.Account
 import com.tmplayer.ui.components.FloatingChrome
+import com.tmplayer.ui.components.floatingBarFill
+import com.tmplayer.ui.components.floatingLift
 import com.tmplayer.ui.components.BackdropSource
 import com.tmplayer.ui.components.LocalBackdrop
 import com.tmplayer.ui.components.LocalBottomChrome
@@ -613,8 +615,8 @@ private fun ActionsPill(actions: @Composable RowScope.() -> Unit, modifier: Modi
     Row(
         modifier
             .height(ACTIONS_HEIGHT)
-            .shadow(BAR_SHADOW, CircleShape)
-            .frosted(FloatingTone.menu, CircleShape)
+            .floatingLift(CircleShape)
+            .frosted(floatingBarFill(), CircleShape)
             .padding(horizontal = ACTIONS_PAD),
         verticalAlignment = Alignment.CenterVertically,
         content = actions,
@@ -830,8 +832,8 @@ internal fun rememberTouchExploration(): Boolean {
 
 /**
  * The floating bar: one rounded pill of four equal slots, clear of the screen's edge and the
- * navigation bar, with a soft shadow and the floating hairline. Each button is its icon with its
- * name in small type under it, as a tab bar has; every icon is the same size at the same gap from
+ * navigation bar, with a barely there shadow and no hairline ([floatingLift]). Each button is its
+ * icon with its name in small type under it, as a tab bar has; every icon is the same size at the same gap from
  * its caption, and every caption is the same size (user, 2026-11-25: "Downloads" was shrunk alone):
  * [rememberBarCaptionSize] picks the one size all four fit at, stepping all of them down together
  * and, when even the smallest does not fit, showing icons only. The slots are as wide as each other
@@ -898,22 +900,27 @@ private val RAIL_KEYBOARD_MIN = 480.dp
 /** How far over the bar's room [BarFade] starts. */
 private val BAR_FADE_ABOVE = Space.X6
 
+/** How far down [BarFade] takes to come up, after which it holds. */
+private val BAR_FADE_RAMP = 60.dp
+
 /**
  * The page's ground coming up behind the bar ([room] high from the window's foot), so a line of
- * text goes out before the bar rather than being cut by it. Drawn over the lists and outside what
- * the bar's glass samples; it takes no touch.
+ * text goes out before the bar rather than being cut by it. It never turns solid, so it draws no
+ * dark band under the bar (user, 2026-12-31; the steps are Nekogram's). Drawn over the lists and
+ * outside what the bar's glass samples; it takes no touch.
  */
 @Composable
 internal fun BarFade(room: Dp, modifier: Modifier = Modifier) {
     val ground = Tone.background
+    val ramp = with(LocalDensity.current) { BAR_FADE_RAMP.toPx() }
     Box(
         modifier.fillMaxWidth().height(room + BAR_FADE_ABOVE).background(
             Brush.verticalGradient(
                 0f to ground.copy(alpha = 0f),
-                0.12f to ground.copy(alpha = 0.3f),
-                0.24f to ground.copy(alpha = 0.72f),
-                0.38f to ground.copy(alpha = 0.95f),
-                1f to ground,
+                0.33f to ground.copy(alpha = 0.34f),
+                0.67f to ground.copy(alpha = 0.62f),
+                1f to ground.copy(alpha = 0.81f),
+                endY = ramp,
             ),
         ),
     )
@@ -959,9 +966,9 @@ internal fun BarPill(
             // pixel or two, and the pill grows by that rather than squeezing its last slot.
             .widthIn(min = width)
             .then(if (vertical) Modifier else Modifier.height(BAR_HEIGHT))
-            // No hairline, a soft shadow and glass, as Telegram's floating bar (user, 2026-12-12).
-            .shadow(BAR_SHADOW, barShape)
-            .frosted(FloatingTone.menu, barShape)
+            // No hairline, a very soft shadow (none in the dark) and glass, as Telegram's floating bar.
+            .floatingLift(barShape)
+            .frosted(floatingBarFill(), barShape)
             .padding(if (vertical) PaddingValues(vertical = RAIL_INSET) else PaddingValues(horizontal = PILL_PADDING))
             .testTag(BAR_PILL_TAG),
         contentAlignment = Alignment.Center,
@@ -1451,7 +1458,7 @@ private fun BarButton(
                             .offset(x = 10.dp, y = (-6).dp)
                             .clip(CircleShape)
                             .background(Tone.accent)
-                            .border(1.5.dp, FloatingTone.menu, CircleShape)
+                            .border(1.5.dp, floatingBarFill(), CircleShape)
                             .padding(horizontal = 4.dp)
                             .testTag(BAR_BADGE_TAG),
                     )
