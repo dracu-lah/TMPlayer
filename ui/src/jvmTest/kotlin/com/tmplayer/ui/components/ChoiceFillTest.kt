@@ -3,21 +3,11 @@ package com.tmplayer.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -32,6 +22,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.Accent
+import com.tmplayer.data.DeviceForm
 import com.tmplayer.ui.theme.FocusStyle
 import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.TmMaterialTheme
@@ -50,7 +41,7 @@ import org.junit.Test
  * edges (user, 2026-12-31: "the fill after selection is not pure fill"), in every theme, and on a
  * television a fill that stands out from its neighbour under the remote. Pictures in build/choice-fill.
  */
-@OptIn(ExperimentalTestApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalTestApi::class)
 class ChoiceFillTest {
 
     private class Scheme(val name: String, val theme: @Composable (@Composable () -> Unit) -> Unit)
@@ -110,22 +101,14 @@ class ChoiceFillTest {
                     scheme.theme {
                         expected = Tone.accent
                         Box(Modifier.width(360.dp).background(Tone.surface).padding(8.dp).testTag("card")) {
-                            val mark = remember { GlideMark() }
-                            SingleChoiceSegmentedButtonRow(
-                                Modifier.fillMaxWidth().height(IntrinsicSize.Min).glideSegments(mark),
-                            ) {
-                                labels.forEachIndexed { index, label ->
-                                    SegmentedButton(
-                                        selected = index == chosen,
-                                        onClick = {},
-                                        shape = SegmentedButtonDefaults.itemShape(index, labels.size),
-                                        modifier = Modifier.fillMaxHeight().glideSlot(mark, index == chosen).testTag("cell$index"),
-                                        colors = glideSegmentColors(),
-                                        label = { Text(label) },
-                                        icon = { if (font <= 1.3f) SegmentedButtonDefaults.Icon(active = index == chosen) },
-                                    )
-                                }
-                            }
+                            ChoiceGroup(
+                                choices = labels,
+                                selected = labels[chosen],
+                                title = { it },
+                                onPick = {},
+                                tag = { "cell${labels.indexOf(it)}" },
+                                form = DeviceForm.Phone,
+                            )
                         }
                     }
                 }
@@ -152,7 +135,7 @@ class ChoiceFillTest {
             }
             // 2 dp (4 px) left out at the edges.
             val down = (top + 4 until top + height - 4).count { !near(at(x, it), expected) }
-            val across = (left + (if (chosen == 0) 24 else 4) until left + width - 4).count { !near(at(it, top + 12), expected) }
+            val across = (left + 24 until left + width - 24).count { !near(at(it, top + 12), expected) }
             if (down > 0 || across > 0) failures += "$name: $down samples down and $across across are not the accent"
         }
         return image

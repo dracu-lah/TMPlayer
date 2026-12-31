@@ -100,7 +100,7 @@ class SettingsOrderTest {
             L.settingsSectionPlaysNext, L.settingsAutoplay, L.settingsResumeRewind,
             L.settingsSectionOpeningVideo, L.settingsDetailFirst, L.settingsVideosOpen, L.settingsDefaultPlayer, L.castAddEntry,
             L.settingsSectionPlayerControls, L.settingsControlsTimeout, L.settingsBackgroundAudio, L.settingsPageGestures,
-            L.settingsAdvanced, L.settingsDecoder, L.settingsAdvanced,
+            L.settingsDecoder, L.settingsAdvanced,
         )
     }
 
@@ -111,7 +111,7 @@ class SettingsOrderTest {
             L.settingsSectionPlaysNext, L.settingsAutoplay, L.settingsResumeRewind,
             L.settingsSectionOpeningVideo, L.settingsDetailFirst, L.settingsDefaultPlayer,
             L.settingsSectionPlayerControls, L.settingsControlsTimeout, L.settingsScanThenJump, L.settingsTvEpisodeButtons,
-            L.settingsAdvanced, L.settingsDecoder, L.settingsAdvanced,
+            L.settingsDecoder, L.settingsAdvanced,
         )
     }
 

@@ -7,8 +7,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import com.tmplayer.ui.components.glideMark
-import com.tmplayer.ui.components.glideSegmentColors
-import com.tmplayer.ui.components.glideSegments
 import com.tmplayer.ui.components.glideSlot
 import com.tmplayer.ui.lock.ProfileFlow
 import com.tmplayer.ui.components.Toaster
@@ -22,6 +20,7 @@ import com.tmplayer.ui.components.arrive
 import com.tmplayer.ui.components.glideJumps
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalConfiguration
 import com.tmplayer.player.SyncDelays
 import com.tmplayer.player.VideosOpen
 import com.tmplayer.ui.components.ToastKind
@@ -97,11 +96,9 @@ import androidx.compose.material3.Icon as M3Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme as M3Theme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.material3.TopAppBar
@@ -404,10 +401,17 @@ private const val CLEARING_WORTH_ASKING = CacheShelf.WORTH_ASKING_BYTES
 /**
  * How many lines a row's description may take on a phone. Two cut the longer ones off mid
  * sentence ("Nothing is downloaded or installed without ..."), and on a portrait phone a switch
- * beside the text leaves it barely half the width. Four holds every English one with room for a
- * translation that runs longer.
+ * beside the text leaves it barely half the width. Six holds the longer languages at the usual sizes;
+ * a stacked switch row ([STACK_SWITCH_BELOW]) takes what it needs.
  */
-private const val SUPPORTING_LINES = 4
+private const val SUPPORTING_LINES = 6
+
+/**
+ * A phone narrower than this for its font size (its width in dp over the font scale) has no room for
+ * words beside a switch: 320 dp at 1.5 and up, 393 dp at 2. There a switch row stacks, the words
+ * across its whole width and the switch under them, without a chip, so no sentence or word is cut.
+ */
+private const val STACK_SWITCH_BELOW = 220f
 
 /**
  * How many lines a row's title may take on a phone. Two cut "Play the next episode autom..." at twice
@@ -1646,7 +1650,8 @@ fun SettingsScreen(
                         }
                         if (gesturesOpen) gestureRows()
                     }
-                    sectionTitle { s.settingsAdvanced }
+                    // No heading: the group ends in a row that says Advanced.
+                    sectionGap { s.settingsAdvanced }
                     // The engine and its two switches, the decoder, and the collapsed Advanced group (PR4, PR5).
                     playerRows(
                         settings = settings,
@@ -4450,8 +4455,11 @@ internal fun ToggleRow(
     val offWord = s.commonOff
     // Switch rows are plain, without a chip, except in a card that also holds rows with one: there it
     // shows its own, so every row's words start on one edge. A service row keeps its badge.
-    val chip = service != null || LocalMixedGroup.current
+    val stacked = isTouch() &&
+        LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale < STACK_SWITCH_BELOW
+    val chip = !stacked && (service != null || LocalMixedGroup.current)
     FocusRow(
+        stacked = stacked,
         // The phone's real switch says its own state; the television's drawn pill is silent to a
         // screen reader or a switch device, so the row says "On" or "Off" for it.
         modifier = modifier.seekable(title).then(
@@ -4467,7 +4475,7 @@ internal fun ToggleRow(
         checked = if (asButton) null else checked,
         enabled = enabled,
         headline = { M3Text(title, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis) },
-        supporting = { M3Text(subtitle, maxLines = SUPPORTING_LINES, overflow = TextOverflow.Ellipsis) },
+        supporting = { M3Text(subtitle, maxLines = if (stacked) Int.MAX_VALUE else SUPPORTING_LINES, overflow = TextOverflow.Ellipsis) },
         leading = if (chip) ({ SettingIconChip(icon, service = service) }) else null,
         // A real switch on a phone, not the drawn pill below: it can be dragged as well as
         // tapped, and TalkBack announces it as "switch, on" without being told.
@@ -4559,6 +4567,8 @@ private fun FocusRow(
     checked: Boolean? = null,
     /** False: out of the remote's reach, never removed (WP-06). */
     enabled: Boolean = true,
+    /** A phone's switch row with no room beside the switch ([STACK_SWITCH_BELOW]). */
+    stacked: Boolean = false,
     content: @Composable androidx.compose.foundation.layout.RowScope.(focused: Boolean) -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
@@ -4572,6 +4582,38 @@ private fun FocusRow(
     val touch = isTouch()
 
     if (touch) {
+        val press = modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .then(
+                if (checked != null) {
+                    Modifier.tvPressScale(interactions).toggleable(
+                        value = checked,
+                        enabled = enabled,
+                        interactionSource = interactions,
+                        indication = LocalIndication.current,
+                        // A switch, so a screen reader says "switch, on" and not "button".
+                        role = Role.Switch,
+                        onValueChange = { onClick() },
+                    )
+                } else {
+                    Modifier.tvPressScale(interactions).clickable(
+                        interactionSource = interactions,
+                        indication = LocalIndication.current,
+                        // Named as a button, so a screen reader offers "double tap to activate".
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
+                },
+            )
+        if (stacked) {
+            Column(press.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                ProvideTextStyle(M3Theme.typography.bodyLarge.copy(color = M3Theme.colorScheme.onSurface), headline)
+                ProvideTextStyle(M3Theme.typography.bodyMedium.copy(color = M3Theme.colorScheme.onSurfaceVariant), supporting)
+                if (trailing != null) Box(Modifier.align(Alignment.End)) { trailing() }
+            }
+            return
+        }
         ListItem(
             headlineContent = headline,
             supportingContent = supporting,
@@ -4580,30 +4622,7 @@ private fun FocusRow(
             // Transparent, so the rows read as a list rather than a stack of panels: the screen's
             // own background is what shows between them.
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .then(
-                    if (checked != null) {
-                        Modifier.tvPressScale(interactions).toggleable(
-                            value = checked,
-                            enabled = enabled,
-                            interactionSource = interactions,
-                            indication = LocalIndication.current,
-                            // A switch, so a screen reader says "switch, on" and not "button".
-                            role = Role.Switch,
-                            onValueChange = { onClick() },
-                        )
-                    } else {
-                        Modifier.tvPressScale(interactions).clickable(
-                            interactionSource = interactions,
-                            indication = LocalIndication.current,
-                            // Named as a button, so a screen reader offers "double tap to activate".
-                            role = Role.Button,
-                            onClick = onClick,
-                        )
-                    },
-                ),
+            modifier = press,
         )
         return
     }
