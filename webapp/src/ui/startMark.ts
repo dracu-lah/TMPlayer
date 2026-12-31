@@ -4,7 +4,7 @@
 // Every read and write is guarded: with storage blocked the start is as without it.
 
 /** The start's steps in order. A word means all before it that happen at all have happened. */
-export const MARKS = ['load', 'script', 'language', 'shown', 'painted', 'session', 'connected', 'done'] as const
+export const MARKS = ['load', 'script', 'language', 'shown', 'routed', 'drawn', 'painted', 'session', 'connected', 'done'] as const
 export type Mark = (typeof MARKS)[number]
 /** The TV layout's own parts, kept beside: its chunk loads whenever it loads, so they have no place in the order above. */
 export const TV_MARKS = ['code', 'bar', 'keys', 'focus'] as const

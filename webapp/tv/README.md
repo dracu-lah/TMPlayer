@@ -154,7 +154,8 @@ the app's scripts, the worker with its storage, then all of them at once; step 2
 Above the steps, "The app's last start" and the two lines under it show what the app's own starts left
 in this browser (`src/ui/startMark.ts`): fixed words and yes or no, nothing is opened or written for
 them. The first word is where the last start got to: `load` (the app's modules), `script`,
-`language`, `shown` (the app is drawn under the loader), `painted` (the loader is gone and the page
+`language`, `shown` (the app is drawn under the loader), `routed` (the page to show is
+chosen, such as sign in), `drawn` (the app's first frame), `painted` (the loader is gone and the page
 drawn), `session` (the worker answered who is signed in), `connected` (the line to Telegram), `done`
 (10 seconds after `painted`; anything else is a start that did not finish). "TV screen parts" are
 `code` (the TV screen's script and style), `bar`, `keys` (the remote's handling) and `focus`. So ask
