@@ -20,7 +20,7 @@
 .topic-chip-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 12px; }
 .topic-chip {
   font-size: 0.875rem; line-height: 1.25rem; padding: 4px 12px; border-radius: 999px; max-width: 100%;
-  background: var(--accent-container); color: var(--on-accent-container); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: var(--chip-on, var(--fg)); color: var(--chip-on-ink, var(--bg)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 html[data-form=tv] .topic-hits { max-width: calc(var(--dp) * 960); }

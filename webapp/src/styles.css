@@ -251,7 +251,7 @@ html[data-form="tv"] {
 @media (prefers-contrast: more) {
   :root:not([data-contrast="off"]) .set-card > :not(dialog):not(input):not(.order-list), :root:not([data-contrast="off"]) .panel, :root:not([data-contrast="off"]) .order-row, :root:not([data-contrast="off"]) .segmented label { box-shadow: inset 0 0 0 1px var(--line); }
 }
-:root[data-contrast="high"] .set-card > :not(dialog):not(input):not(.order-list), :root[data-contrast="high"] .panel, :root[data-contrast="high"] .order-row, :root[data-contrast="high"] .segmented label { box-shadow: inset 0 0 0 1px var(--line); }
+:root[data-contrast="high"] .set-card > :not(dialog):not(input):not(.order-list), :root[data-contrast="high"] .panel, :root[data-contrast="high"] .order-row, :root[data-contrast="high"] .segmented label, :root[data-contrast="high"] .menu-group .menu-row { box-shadow: inset 0 0 0 1px var(--line); }
 /* Forced colours drop fills and shadows alike. */
 @media (forced-colors: active) {
   .set-card > :not(dialog):not(input):not(.order-list):not(:focus-visible), .panel, .order-row, .segmented label:not(:focus-within) { outline: 1px solid CanvasText; outline-offset: -1px; }
@@ -698,7 +698,7 @@ dialog.lock-cover::backdrop { background: var(--bg); }
 .palette-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 16px 10px; }
 .palette-chips .history-tab { flex: none; background: none; cursor: pointer; font: inherit; font-size: 0.8125rem; font-weight: 500; }
 .palette-chips .history-tab[aria-pressed="true"],
-.palette-chips .history-tab.chosen { background: var(--accent-container); border-color: transparent; color: var(--on-accent-container); }
+.palette-chips .history-tab.chosen { background: var(--chip-on, var(--fg)); border-color: transparent; color: var(--chip-on-ink, var(--bg)); }
 .palette-body { border-top: 1px solid var(--line); max-height: min(520px, calc(100dvh - 300px)); overflow-y: auto; padding: 8px; overscroll-behavior: contain; }
 .palette-body .search-status > p { margin: 0; padding: 6px 12px; font-size: 0.875rem; line-height: 1.25rem; }
 .palette-body .search-status button.link { margin-inline: 12px; }
@@ -1260,13 +1260,13 @@ a.detail-round { text-decoration: none; }
 .season-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
 .season-chip { flex: none; display: flex; flex-direction: column; align-items: flex-start; background: var(--surface-high); border: 1px solid transparent; border-radius: var(--r-s); padding: 6px 14px; font-size: 0.875rem; line-height: 1.25rem; color: var(--fg); }
 .season-chip small { font-size: 0.6875rem; line-height: 0.875rem; color: var(--muted); }
-.season-chip.on { background: var(--accent-container); border-color: var(--accent); color: var(--on-accent-container); }
-.season-chip.on small { color: var(--on-accent-container); }
+.season-chip.on { background: var(--chip-on, var(--fg)); color: var(--chip-on-ink, var(--bg)); }
+.season-chip.on small { color: inherit; opacity: .8; }
 /* T9: a season the chats hold none of is quiet; the dot marks the ones they hold. */
 .season-chip.quiet:not(.on) { opacity: 0.62; }
 .season-name { display: inline-flex; align-items: center; gap: 6px; }
 .season-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
-.season-chip.on .season-dot { background: var(--on-accent-container); }
+.season-chip.on .season-dot { background: var(--chip-on-ink, var(--bg)); }
 .season-chip small:empty { display: none; }
 .gap-note { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; background: var(--surface); border: 1px solid var(--outline); border-radius: var(--r-m); padding: 8px 14px; margin: 8px 0; }
 .gap-note p { margin: 4px 0; }
@@ -1345,7 +1345,7 @@ input.chat-tick[type=checkbox] { flex: none; width: 22px; height: 22px; margin: 
 /* The picker's filters (All, Archived, Channels, Groups, People), History's chips as buttons. */
 .picker-scopes { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; min-width: 0; padding: 2px; margin: -2px; }
 .picker-scopes .history-tab { flex: none; background: none; cursor: pointer; font: inherit; font-size: 0.8125rem; font-weight: 500; }
-.picker-scopes .history-tab[aria-pressed="true"] { background: var(--accent-container); border-color: transparent; color: var(--on-accent-container); }
+.picker-scopes .history-tab[aria-pressed="true"] { background: var(--chip-on, var(--fg)); color: var(--chip-on-ink, var(--bg)); border-color: transparent; }
 .picker-band { margin: 16px 0 4px; padding: 0 8px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; color: var(--muted); }
 .picker-blurb { margin: 0 0 16px; }
 /* No chat matches: the answer sits right under the chips, not in the middle of the free space. */
@@ -1659,8 +1659,8 @@ html[data-pull] { overscroll-behavior-y: contain; }
 }
 .history-tab .icon { color: var(--accent); }
 @media (hover: hover) { .history-tab:hover { background: var(--surface); } }
-.history-tab[aria-current="page"] { background: var(--accent-container); border-color: transparent; color: var(--on-accent-container); }
-.history-tab[aria-current="page"] .icon { color: inherit; }
+.history-tab[aria-current="page"] { background: var(--chip-on, var(--fg)); color: var(--chip-on-ink, var(--bg)); border-color: transparent; }
+.history-tab[aria-current="page"] .icon, .history-tab[aria-pressed="true"] .icon, .history-tab.chosen .icon, .history-tab[aria-current="page"] .folder-count { color: inherit; }
 .history-day { margin: 0 0 24px; }
 .history-day-title { margin: 0 0 12px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; color: var(--muted); }
 .history-day-title:empty { display: none; }
@@ -1960,6 +1960,19 @@ a, button, summary, [role=button], [role=switch], label, input[type=radio], inpu
 .card-menu .menu-row { display: flex; gap: 16px; align-items: center; background: none; border: 0; color: inherit; text-align: start; padding: 8px 0; font-size: 1rem; width: 100%; }
 .card-menu .menu-row small { display: block; color: var(--muted, inherit); opacity: .7; font-size: 0.8125rem; }
 .card-menu a.menu-row { text-decoration: none; box-sizing: border-box; }
+/* The video's menu in groups of cards, as the apps' held menu: 2 px inside a group, 12 between, Remove a card of its own. */
+.confirm.card-menu.grouped { gap: 0; padding: 20px 16px; }
+.card-menu.grouped > * + * { margin-top: 12px; }
+.card-menu.grouped h2 { padding: 0 8px; }
+.menu-group { flex: none; }
+.menu-group > * + * { margin-top: 2px; }
+.card-menu .menu-group .menu-row { min-height: 56px; padding: 8px 16px; background-color: var(--choice-rest); border-radius: 4px; }
+.card-menu .menu-group .menu-row small { opacity: 1; }
+.card-menu .menu-group .menu-row:first-child { border-top-left-radius: 16px; border-top-right-radius: 16px; }
+.card-menu .menu-group .menu-row:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
+.card-menu .menu-group .menu-row:active { border-radius: 16px; background-image: linear-gradient(var(--press-layer), var(--press-layer)); }
+@media (hover: hover) { .card-menu .menu-group .menu-row:hover { background-image: linear-gradient(var(--hover-layer), var(--hover-layer)); } }
+.menu-group .link-field { margin: 0; }
 /* The link to copy by hand (ui/tgLinks.ts), when the browser refused the clipboard: one line, selected, scrolls sideways. */
 .link-field { box-sizing: border-box; width: 100%; margin: 4px 0 8px; padding: 10px 12px; font: inherit; font-size: 0.875rem; color: inherit; background: var(--surface-high); border: 1px solid var(--field-line); border-radius: var(--r-md, 12px); text-overflow: ellipsis; }
 .link-sheet .link-field { width: calc(100% - 32px); margin: 16px; }
@@ -2326,6 +2339,14 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-o
 /* A radio's dot grows. */
 .pc-radio::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); opacity: 0; scale: calc(1 - .6 * var(--travel)); transition: opacity var(--small-in) var(--settle), scale var(--small-in) var(--settle); }
 .pc-choice[aria-checked="true"] .pc-radio::after { opacity: 1; scale: 1; }
+/* A chosen chip keeps its fill under forced colors, which would drop it. */
+@media (forced-colors: active) {
+  .history-tab[aria-current="page"], .history-tab[aria-pressed="true"], .history-tab.chosen, .season-chip.on, .pop-menu .sort-chips .sort-chip.on, .topic-chip, .pc-season[aria-selected="true"], .pc-tile[aria-checked="true"] {
+    forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight;
+  }
+  .season-chip.on .season-dot { background: HighlightText; }
+  .menu-group .menu-row { outline: 1px solid CanvasText; outline-offset: -1px; }
+}
 /* Chips, segments and tabs: the chosen fill fades. */
 .pc-season { transition: background-color var(--highlight-in) var(--settle), color var(--highlight-in) var(--settle); }
 

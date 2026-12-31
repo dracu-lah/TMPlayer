@@ -137,3 +137,20 @@ test('first visit defaults to dark theme while a returning visitor with stored d
     assert.equal(resolveInitialTheme('light', true), 'light')
     assert.equal(resolveInitialTheme('black', false), 'black')
 })
+
+test('a web TV chosen chip is 3:1 against the focus fill and the other chips, its words 4.5:1', () => {
+    const tv = readFileSync(new URL('../tv/tv.css', import.meta.url), 'utf8')
+    const dim = (selector: string) => tv.slice(tv.indexOf(selector)).match(/--chip-on:\s*(#[0-9a-f]{6})/i)![1]!
+    const onDark = dim('html[data-form=tv] { --chip-on')
+    const onLight = dim('html[data-form=tv][data-theme=light] { --chip-on')
+    for (const [name, on, ink, focus] of [
+        ['dark', onDark, themes.dark['--bg']!, themes.dark['--accent']!],
+        ['black', onDark, themes.black['--bg']!, themes.black['--accent']!],
+        ['light', onLight, themes.light['--bg']!, themes.light['--accent-container']!],
+    ] as const) {
+        const theme = themes[name]
+        assert.ok(ratio(on, focus) >= 3, `${name}: against focus ${ratio(on, focus)}`)
+        assert.ok(ratio(on, theme['--surface-high']!) >= 3, `${name}: against a chip ${ratio(on, theme['--surface-high']!)}`)
+        assert.ok(ratio(on, ink) >= 4.5, `${name}: words ${ratio(on, ink)}`)
+    }
+})
