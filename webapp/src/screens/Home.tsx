@@ -217,10 +217,11 @@ export function Home() {
     // The carousel where it has always been is drawn above the first card; moved, it stands among the rows.
     const heroFirst = () => rows()[0]?.key === CAROUSEL
     const content = createMemo(() => rows().filter((r) => r.kind !== 'carousel'))
-    // Every row off in Edit Home: Home says so and leads there, rather than standing blank.
+    // Every row off in Edit Home: Home says so and leads there, rather than standing blank. New releases alone
+    // says it only once its videos are read, and Recently added kept undrawn for it is no row.
     const allOff = () => {
         const l = homeLayout()
-        return !l.carousel && !l.continueWatching && !l.recentlyAdded && !l.starredRows && !l.added && (!l.releases || !!page()?.settled) && !content().length && (mine.read() || !isRowOn(MY_CHANNELS))
+        return !l.carousel && !l.continueWatching && !l.recentlyAdded && !l.starredRows && !l.added && (!l.releases || !!page()?.settled) && !content().some((r) => r.kind !== 'recent' || r.asRow) && (mine.read() || !isRowOn(MY_CHANNELS))
     }
     // Row keys and rows apart: the list of keys is the same while the rows' answers change under them.
     const rowKeys = createMemo(() => rows().map((r) => r.key), [] as string[], { equals: sameKeys })

@@ -107,7 +107,7 @@ export function SortMenu(props: {
         <div class="menu-box" ref={box}>
             <button
                 ref={trigger}
-                class={props.cell ? 'nav-cell' : 'round-button'}
+                class={props.cell ? 'nav-cell' : props.words ? 'outline-button sort-words' : 'round-button'}
                 classList={{ 'sort-on': props.filtersOn > 0 }}
                 type="button"
                 aria-haspopup="menu"
