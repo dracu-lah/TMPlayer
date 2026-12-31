@@ -92,12 +92,19 @@ class RowFeed internal constructor(
      * go; nothing while a read is running or every chat is read. A failure stops it with
      * [State.failure], and calling this again is the Try again.
      */
-    fun loadMore() {
+    fun loadMore() = loadMore({ it.size }, want = null)
+
+    /**
+     * As [loadMore], for a page that screens its tiles: reads on until [shown] counts [want] of
+     * them (one more than now when null), so a filter that leaves the page short stops after one
+     * go of [STEPS] pages and rests.
+     */
+    fun loadMore(shown: (List<ShelfEntry>) -> Int, want: Int?) {
         if (job?.isActive == true || _state.value.done) return
         _state.update { it.copy(loading = true, failure = null, resting = false) }
         job = scope.launch {
             try {
-                val before = _state.value.entries.size
+                val target = want ?: (shown(_state.value.entries) + 1)
                 var steps = 0
                 while (steps < STEPS) {
                     val lane = nextLane() ?: break
@@ -110,9 +117,9 @@ class RowFeed internal constructor(
                     }
                     steps++
                     publish()
-                    if (_state.value.entries.size > before) break
+                    if (shown(_state.value.entries) >= target) break
                 }
-                val found = _state.value.entries.size > before
+                val found = shown(_state.value.entries) >= target
                 _state.update { it.copy(loading = false, resting = !found) }
             } catch (e: CancellationException) {
                 _state.update { it.copy(loading = false) }
@@ -121,6 +128,11 @@ class RowFeed internal constructor(
                 _state.update { it.copy(loading = false, failure = Failures.humanise(e)) }
             }
         }
+    }
+
+    /** The page's filters changed: a rest under the old ones does not hold under the new. */
+    fun rearm() {
+        _state.update { it.copy(resting = false) }
     }
 
     /** Home's row drawn again (a refresh): its tiles stay first, as they now are. */

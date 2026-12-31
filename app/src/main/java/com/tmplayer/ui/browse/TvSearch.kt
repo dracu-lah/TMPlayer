@@ -1223,7 +1223,7 @@ private fun MicOrb(onClick: () -> Unit, modifier: Modifier = Modifier) {
  * the remote is on it, as the phone draws them.
  */
 @Composable
-private fun TvPill(label: String, icon: ImageVector?, chosen: Boolean = false, plain: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun TvPill(label: String, icon: ImageVector?, chosen: Boolean = false, plain: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val fill by animateColorAsState(

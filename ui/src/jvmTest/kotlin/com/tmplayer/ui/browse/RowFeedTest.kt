@@ -115,6 +115,22 @@ class RowFeedTest {
     }
 
     @Test
+    fun `a screened page reads one go towards a screenful, then rests until the filters change`() = runTest(dispatcher) {
+        val feed = feed()
+        advanceUntilIdle()
+        // A filter nothing passes: one go of pages, then the page rests.
+        feed.loadMore({ 0 }, want = 9)
+        advanceUntilIdle()
+        assertTrue("at most one go, got $requests", requests in 1..RowFeed.STEPS)
+        assertTrue(feed.state.value.resting || feed.state.value.done)
+        if (!feed.state.value.done) {
+            assertFalse(feed.state.value.wants(scrolling = false))
+            feed.rearm()
+            assertTrue(feed.state.value.wants(scrolling = false))
+        }
+    }
+
+    @Test
     fun `no file name is read on the thread that opens the page`() = runTest(dispatcher) {
         // Two copies of one video as tiles of their own: shaping the row would read their names and fold them.
         val copies = (1L..2L).map { video(1, it, 100 - it.toInt()).copy(title = "Harbour Notes 2019", fileName = "Harbour.Notes.2019.mp4", sizeBytes = it * 700L * 1024 * 1024) }

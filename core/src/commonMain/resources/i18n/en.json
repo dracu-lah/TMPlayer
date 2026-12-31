@@ -1576,9 +1576,16 @@
     "row_watch_later": "Watch later",
     "rows_failed": "{count, plural, one {# chat could not be read for now.} other {# chats could not be read for now.}}",
     "see_all": "See all",
+    "see_all_chat": "Chat",
     "see_all_count": "{count, plural, one {# video} other {# videos}}",
     "see_all_count_at_least": "{count, plural, one {#+ video} other {#+ videos}}",
+    "see_all_filtered": "Newest added first. {filters}: {count, plural, one {# video} other {# videos}}.",
+    "see_all_filtered_so_far": "Newest added first. {filters}: {count, plural, one {# video} other {# videos}} so far.",
+    "see_all_none": "No video in your chats fits these filters.",
+    "see_all_none_fits": "{count, plural, one {The one video read so far does not fit.} other {None of the # videos read so far fits.}}",
+    "see_all_order": "Newest added first",
     "see_all_row": "See all {row}",
+    "see_all_type": "Type",
     "small_left_out": "Videos under {size} are left out. Change the smallest size in Settings."
   },
   "install": {
