@@ -1,6 +1,14 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -30,7 +38,7 @@ import kotlinx.coroutines.flow.first
 import org.junit.Test
 import java.nio.file.Files
 
-/** New releases on the desktop's Home: its row, the line that says it is new, and Recently added beside it. */
+/** New releases on the desktop's Home: its row, the line that says it is new, Recently added beside it, and the filters on See all. */
 @OptIn(ExperimentalTestApi::class)
 class HomeReleasesDesktopTest {
 
@@ -87,7 +95,7 @@ class HomeReleasesDesktopTest {
     }
 
     private fun androidx.compose.ui.test.ComposeUiTest.home() {
-        setContent { TmMaterialTheme(dark = true) { HomeRowsView(shell, rows, emptyList(), emptyMap(), onRowShown = {}, onArtWanted = {}, onRefresh = {}, layout = com.tmplayer.data.HomeLayout(carousel = false)) } }
+        setContent { TmMaterialTheme(dark = true) { androidx.compose.material3.Surface(color = com.tmplayer.ui.theme.Tone.background) { HomeRowsView(shell, rows, emptyList(), emptyMap(), onRowShown = {}, onArtWanted = {}, onRefresh = {}, layout = com.tmplayer.data.HomeLayout(carousel = false)) } } }
     }
 
     private fun androidx.compose.ui.test.ComposeUiTest.count(text: String) = onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
@@ -109,5 +117,71 @@ class HomeReleasesDesktopTest {
         waitUntil(timeoutMillis = 10_000) {
             kotlinx.coroutines.runBlocking { settings.homeLayout.first() }.releases == false
         }
+    }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.tag(tag: String) = onNode(androidx.compose.ui.test.hasTestTag(tag))
+
+    private fun androidx.compose.ui.test.ComposeUiTest.seeAll(row: String) =
+        onNode(androidx.compose.ui.test.hasContentDescription(L.homeSeeAllRow(row)) and hasClickAction()).performClick()
+
+    @Test
+    fun `See all on New releases is Recently added with its chip on, and Clear takes it off`() = runComposeUiTest {
+        home()
+        seeAll(L.homeRowNewReleases)
+        tag("see-all-fresh").assertIsSelected()
+        // Nothing in the index of a test is a new release, and the page says so.
+        waitUntil(timeoutMillis = 10_000) { count(L.homeSeeAllNone) == 1 }
+        tag("see-all-clear").performClick()
+        tag("see-all-fresh").assertIsNotSelected()
+        assert(count("Night ferry") == 1 && count("Kite season") == 1)
+    }
+
+    @Test
+    fun `a Type picked filters the page, and leaving it forgets the filter`() = runComposeUiTest {
+        home()
+        seeAll(L.homeRowRecent)
+        tag("see-all-fresh").assertIsNotSelected()
+        tag("see-all-type").performClick()
+        onAllNodesWithText(L.gridFilterShows).onFirst().performClick()
+        waitUntil(timeoutMillis = 10_000) { count(L.homeSeeAllNone) == 1 }
+        onNode(hasText(L.searchClearFilters) and hasClickAction()).performClick()
+        assert(count("Night ferry") == 1)
+        tag("see-all-unwatched").performClick()
+        onNode(androidx.compose.ui.test.hasContentDescription(L.commonBack)).performClick()
+        seeAll(L.homeRowRecent)
+        tag("see-all-unwatched").assertIsNotSelected()
+    }
+
+    @Test
+    fun `the keyboard goes back from the first card to the chips, and Enter turns one on`() = runComposeUiTest {
+        home()
+        seeAll(L.homeRowRecent)
+        val card = hasClickAction() and androidx.compose.ui.test.hasAnyDescendant(hasText("Kite season", substring = true))
+        onAllNodes(card, useUnmergedTree = true).onFirst().requestFocus()
+        // Shift+Tab walks back from the first card, past the foot of the chips line.
+        onNode(androidx.compose.ui.test.isFocused()).performKeyInput {
+            keyDown(androidx.compose.ui.input.key.Key.ShiftLeft)
+            pressKey(androidx.compose.ui.input.key.Key.Tab)
+            keyUp(androidx.compose.ui.input.key.Key.ShiftLeft)
+        }
+        waitForIdle()
+        onNode(androidx.compose.ui.test.isFocused()).assert(
+            androidx.compose.ui.test.SemanticsMatcher("a filter chip") {
+                it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)?.startsWith("see-all-") == true
+            },
+        )
+        val before = tag("see-all-unwatched")
+        before.requestFocus()
+        before.performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Enter) }
+        before.assertIsSelected()
+    }
+
+    @Test
+    fun `the Release date order is remembered and said on the line`() = runComposeUiTest {
+        kotlinx.coroutines.runBlocking { settings.setRecentSort(com.tmplayer.data.VideoSort.Released) }
+        home()
+        seeAll(L.homeRowRecent)
+        waitUntil(timeoutMillis = 10_000) { count(L.homeSeeAllReleasedOrder) == 1 }
+        waitUntil(timeoutMillis = 10_000) { count("Night ferry") == 1 }
     }
 }
