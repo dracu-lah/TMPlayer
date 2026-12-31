@@ -233,14 +233,46 @@ object LibraryIndex {
     fun shows(chatId: Long): Boolean = gatesRead(owner()) && KidsLock.allows(gate(), chatId)
 
     /** The one way to read the index. Never call it before Home's first frame: it may read the file. */
-    suspend fun query(query: LibraryQuery): LibraryResult {
+    suspend fun query(query: LibraryQuery): LibraryResult = gated(LibraryResult.NONE) { held, allowed, cut ->
+        LibraryFilter.run(held, if (genres) query else query.copy(genre = null), allowed, cut)
+    }
+
+    /**
+     * The New releases row ([Releases]) over [chatIds], the chats Recently added reads, under the
+     * same gates as [query]. [done] is what was watched or stands in Continue watching; [minBytes]
+     * and [maxBytes] the size setting. The same rule about Home's first frame.
+     */
+    suspend fun releases(
+        chatIds: Set<Long>,
+        done: Set<String> = emptySet(),
+        minBytes: Long = SizeFilter.FLOOR,
+        maxBytes: Long = SizeFilter.CEILING,
+        limit: Int = Releases.LIMIT,
+        today: Int = today(),
+    ): List<NewRelease> = gated(emptyList()) { held, allowed, _ ->
+        val shown = held.filter { KidsLock.allows(allowed, it.chatId) }
+        Releases.cards(shown, today, chatIds, done, VideoCorrections.current, { SizeFilter.passes(it, minBytes, maxBytes) }, limit)
+    }
+
+    /** The release date of each video that has one, by [LibraryEntry.id], for [VideoSort.Released]. Gated as [query]. */
+    suspend fun releaseDates(today: Int = today()): Map<String, ReleaseDate> = gated(emptyMap()) { held, allowed, _ ->
+        Releases.dates(held.filter { !it.sensitive && KidsLock.allows(allowed, it.chatId) }, today, VideoCorrections.current)
+    }
+
+    private fun today(): Int = (nowMillis() / MetaKeep.DAY_MS).toInt()
+
+    /**
+     * [work] over every entry held, as the viewer files it and without the answers that are not
+     * kept, with the gate to apply; [none] where nothing may be answered.
+     */
+    private suspend fun <T> gated(none: T, work: (held: List<LibraryEntry>, allowed: Set<Long>?, cut: Boolean) -> T): T {
         loader?.invoke()
         ChatGate.awaitBrowsing()
         return withContext(Dispatchers.Default) {
             // A lock or a switch that lands while filtering makes the answer stale: filtered again.
             repeat(3) {
                 val whose = owner()
-                if (!gatesRead(whose)) return@withContext LibraryResult.NONE
+                if (!gatesRead(whose)) return@withContext none
                 val allowed = gate()
                 var at = 0L
                 var cut = false
@@ -251,11 +283,12 @@ object LibraryIndex {
                     entries.values.toList()
                 }
                 val named = renamed(held, VideoCorrections.current)
-                val result = if (genres) LibraryFilter.run(named, query, allowed, cut)
-                else LibraryFilter.run(named.map { if (it.genres == 0L && it.releasedAt == 0) it else it.withoutAnswers() }, query.copy(genre = null), allowed, cut)
+                val answered = if (genres) named
+                else named.map { if (it.genres == 0L && it.releasedAt == 0) it else it.withoutAnswers() }
+                val result = work(answered, allowed, cut)
                 if (gatesRead(whose) && allowed == gate() && at == epoch()) return@withContext result
             }
-            LibraryResult.NONE
+            none
         }
     }
 
