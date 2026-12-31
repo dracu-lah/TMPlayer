@@ -761,7 +761,7 @@ internal fun BrowseScreen(
                                 allWatched = homeAllWatched,
                                 fromSaved = homeFromSaved,
                                 carouselOn = homeLayout.carousel,
-                                allOff = homeLayout.allOff,
+                                allOff = homeLayout.allOff(releasesRead = homeRowsReady),
                                 onOpenHomeSettings = onOpenHomeSettings,
                                 watch = homeWatch,
                                 art = homeArt,
