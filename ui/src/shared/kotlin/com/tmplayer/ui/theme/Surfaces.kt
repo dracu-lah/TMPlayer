@@ -58,8 +58,14 @@ object Floating {
     /** A sheet pinned to the bottom of a phone: rounded where it meets the screen above it. */
     val SheetShape: Shape = RoundedCornerShape(topStart = Corner.ExtraLarge, topEnd = Corner.ExtraLarge)
 
-    /** A menu hanging off a pointer or a button: Material's own menu corner. */
-    val MenuShape: Shape = RoundedCornerShape(Corner.ExtraSmall)
+    /** A menu hanging off a pointer or a button. */
+    val MenuShape: Shape = RoundedCornerShape(Corner.Large)
+
+    /** One row of a menu, inside [MenuShape]: what its hover and keyboard focus fill. */
+    val MenuItemShape: Shape = RoundedCornerShape(Corner.Medium)
+
+    /** How far a menu's row stands in from the menu's edge. */
+    val MenuInset = 4.dp
 }
 
 /**

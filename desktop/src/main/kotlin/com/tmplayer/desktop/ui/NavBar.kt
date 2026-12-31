@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -728,7 +727,7 @@ private fun BoxScope.ProfilePopover(
                     .testTag(NAV_MENU_TAG),
             ) {
                 // One grouping for the window and the big screen alike (user, 2026-11-25), as the
-                // phone's sheet has it, left to right on one 16 dp edge and divided only between
+                // phone's sheet has it, left to right on one 16 dp edge and spaced only between
                 // groups: header | library tiles | rows | version. Refresh and the switcher are the
                 // header's two small buttons; the old "Your viewing" block is gone, its numbers on the
                 // tiles they belong to. Sign out is in Settings, Account; the big screen, which the
@@ -740,7 +739,7 @@ private fun BoxScope.ProfilePopover(
                     onRefresh = state.refreshAction?.let { refresh -> close(refresh) },
                     onSwitch = if (profileFlow != null && severalProfiles) close { profileFlow.ask() } else null,
                 )
-                MenuDivider()
+                Spacer(Modifier.height(GROUP_SPACE))
                 com.tmplayer.ui.components.LibraryTiles(
                     starred = favourites.size,
                     watching = watching.size,
@@ -751,7 +750,7 @@ private fun BoxScope.ProfilePopover(
                     modifier = Modifier.padding(horizontal = 4.dp),
                     firstFocus = first,
                 )
-                MenuDivider()
+                Spacer(Modifier.height(GROUP_SPACE))
                 PopoverRow(TmIcons.List, s.listsOpen, null, onClick = close { state.openLists() })
                 PopoverRow(TmIcons.Settings, s.navSettings, null, shortcut = "$COMMAND,", onClick = close { state.go(Destination.Settings) })
                 // Add account alone is left out while the list is unread: it would not be saved.
@@ -767,7 +766,7 @@ private fun BoxScope.ProfilePopover(
                 if (below != null && profileFlow != null) {
                     PopoverRow(TmIcons.SignOut, s.settingsSignOutConfirm, null, ink = Tone.danger, onClick = close { signOutAsked = true })
                 }
-                MenuDivider()
+                Spacer(Modifier.height(GROUP_SPACE))
                 VersionFooterRow(close { state.updatePopup = true })
             }
             LaunchedEffect(Unit) { val _ = runCatching { first.requestFocus() } }
@@ -795,11 +794,8 @@ private fun VersionFooterRow(onUpdate: () -> Unit) {
     )
 }
 
-/** A thin line between two groups of the menu, on the same 16 dp edge as its content; never between rows of one group. */
-@Composable
-private fun MenuDivider() {
-    HorizontalDivider(Modifier.padding(horizontal = POPOVER_EDGE, vertical = 8.dp), color = Tone.outline)
-}
+/** Between two groups of the account menu: space, no line; never between rows of one group. */
+private val GROUP_SPACE = 12.dp
 
 /**
  * The window's account menu header (WP-103): the picture at 48 dp, the name in two lines at most and
