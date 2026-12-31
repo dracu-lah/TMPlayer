@@ -132,6 +132,8 @@ Use the part; a screen writes no motion of its own.
 | `PressButton`, `PressTonalButton`, `PressOutlinedButton`, `PressIconButton`, `TmButton`, `Modifier.pressScale`, `tvPressScale`, `rememberPressSink`, `View.pressSinks`; web `:active` | `Press` |
 | `rememberFocusScale`, `FocusStyle`; web `.focused`; mouse on a card | `Focus` |
 | `TabHighlight`, phone bar and rail, desktop bar, `GlideMark` (`ChipSlider`, season tabs), `PillSwitch`, `TmSwitch`, `CarouselDots` | `Highlight` |
+| `ChoiceGroup`: the chosen cell's corners round in place (`Highlight`), its colour in `Fade`; nothing travels across the gaps. Below Full the corners are there at once | `Highlight`, `Fade` |
+| `Modifier.groupedCard`: a pressed or hovered row's corners, drawn only, none on a television | `Highlight` |
 | `TvMenu`, `ChoicePopover`, `Tips`, `ToastCard`, `SwapIcon`, `StarIcon`, `SelectableIcon`, player chips, web menus and toasts | `Small` |
 | `FloatingWindow`, `TvAccountSheet`, dialogs, `PlayerMorePanel`, `PlayerEpisodes`, `PlayerSheets`, `PlayerControls`, desktop `PlayerOverlay`, web `.pc-panel` and sheets | `Part` |
 | `SectionPager` in `PhoneBrowse`, `Modifier.arrive`, season change, `CarouselTurn` | `Beside` |
