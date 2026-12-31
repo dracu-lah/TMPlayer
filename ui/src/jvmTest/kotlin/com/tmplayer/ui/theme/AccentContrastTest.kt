@@ -119,6 +119,31 @@ class AccentContrastTest {
     }
 
     @Test
+    fun `a card on a sheet or a dialog shows, and its second line reads, in every accent, seed and wallpaper`() {
+        fun check(name: String, s: ColorScheme, dark: Boolean) {
+            for ((what, card, ground) in listOf(
+                Triple("sheet", Tone.cardOnSheetOf(s, dark), s.surfaceContainerLow),
+                Triple("dialog", Tone.cardOnDialogOf(s, dark), s.surfaceContainerHigh),
+            )) {
+                atLeast("$name card on $what", 1.1f, card, ground)
+                atLeast("$name second line on the $what card", 4.5f, s.onSurfaceVariant, card)
+            }
+        }
+        for (high in listOf(false, true)) {
+            each { name, s, dark -> check("$name high=$high", s.highContrast(high), dark) }
+            for (seed in seeds) {
+                for (mode in modes) {
+                    val s = TmSchemes.of(mode.dark, mode.black, Accent.Custom).withCustomAccent(Accent.Custom, seed, mode.dark)
+                    check("custom ${Integer.toHexString(seed)} ${mode.name} high=$high", s.highContrast(high), mode.dark)
+                }
+            }
+            check("material light high=$high", lightColorScheme().highContrast(high), false)
+            check("material dark high=$high", darkColorScheme().highContrast(high), true)
+            check("material black high=$high", darkColorScheme().pureBlack().highContrast(high), true)
+        }
+    }
+
+    @Test
     fun `high contrast brings second lines closer to the text`() {
         for (mode in modes) {
             val base = TmSchemes.of(mode.dark, mode.black)

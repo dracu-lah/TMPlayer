@@ -272,7 +272,12 @@ fun SettingsSectionHeader(
 }
 
 /** Where a row sits in its group of settings, which decides which of its corners are round. */
-data class GroupPlace(val first: Boolean, val last: Boolean) {
+data class GroupPlace(
+    val first: Boolean,
+    val last: Boolean,
+    /** Another group of the same list stands above this row's group. See [groupPlaces]. */
+    val afterGroup: Boolean = false,
+) {
     companion object {
         /** A row that is a group on its own. */
         val Alone = GroupPlace(first = true, last = true)
@@ -282,7 +287,8 @@ data class GroupPlace(val first: Boolean, val last: Boolean) {
 /**
  * One row's share of a grouped card: its own shape in [Tone.groupCard], [GroupGap.Outer] corners on
  * the group's outside and small ones between, and a gap over every row but the first. The gap is the
- * row's own top space, inside its lazy item, and a row folded to no height takes none. Under High
+ * row's own top space, inside its lazy item, and a row folded to no height takes none. The first
+ * row of a later group ([GroupPlace.afterGroup]) takes the wider gap between groups. Under High
  * contrast, and only then, a 1 dp line runs round the row.
  *
  * A finger or a resting pointer rounds the row further ([GroupGap.Pressed], [GroupGap.Hovered]):
@@ -305,7 +311,12 @@ fun Modifier.groupedCard(
     val tv = form == DeviceForm.Tv
     val fill = color.takeOrElse { Tone.groupCard }
     val line = if (LocalHighContrast.current) Tone.outline else Color.Unspecified
-    val gap = if (place.first) 0.dp else if (tv) GroupGap.Tv else GroupGap.Between
+    val gap = when {
+        !place.first -> if (tv) GroupGap.Tv else GroupGap.Between
+        !place.afterGroup -> 0.dp
+        tv -> GroupGap.BetweenGroupsTv
+        else -> GroupGap.BetweenGroups
+    }
     var hovered by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf(false) }
     val motion = rememberMotion()

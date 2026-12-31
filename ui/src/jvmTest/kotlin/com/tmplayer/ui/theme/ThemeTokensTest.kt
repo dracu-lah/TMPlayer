@@ -38,6 +38,19 @@ class ThemeTokensTest {
     }
 
     @Test
+    fun `a card on a sheet or a dialog steps off it`() {
+        // The plan's figures (expressive-more X1), Telegram.
+        val figures = listOf(
+            Triple(TmSchemes.Light, false, 1.11f to 1.22f),
+            Triple(TmSchemes.Dark, true, 1.18f to 1.15f),
+        )
+        for ((scheme, dark, want) in figures) {
+            assertEquals(want.first, contrast(Tone.cardOnSheetOf(scheme, dark), scheme.surfaceContainerLow), 0.01f)
+            assertEquals(want.second, contrast(Tone.cardOnDialogOf(scheme, dark), scheme.surfaceContainerHigh), 0.01f)
+        }
+    }
+
+    @Test
     fun `the hero pill is 15 to 1 or better in both themes`() {
         // Tone.hero is onSurface, Tone.onHero the background.
         for (scheme in listOf(TmSchemes.Dark, TmSchemes.Light)) {

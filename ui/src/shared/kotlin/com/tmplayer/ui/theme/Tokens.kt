@@ -50,6 +50,12 @@ object GroupGap {
     /** Between the rows of a television's list. */
     val Tv = 4.dp
 
+    /** Between two groups of one menu or list, on touch and the desktop. */
+    val BetweenGroups = 12.dp
+
+    /** The same on a television. */
+    val BetweenGroupsTv = 16.dp
+
     /** The group's outside corners. */
     val Outer = Corner.Large
 

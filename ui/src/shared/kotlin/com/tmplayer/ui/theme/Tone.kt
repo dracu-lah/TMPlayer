@@ -48,6 +48,22 @@ object Tone {
         @Composable @ReadOnlyComposable get() =
             choiceRestOf(M3.colorScheme, LocalDarkTheme.current)
 
+    /** A card inside a sheet of choices, which is already filled with [FloatingTone.sheet]. */
+    val cardOnSheet: Color
+        @Composable @ReadOnlyComposable get() =
+            cardOnSheetOf(M3.colorScheme, LocalDarkTheme.current)
+
+    /** A card inside a dialog ([FloatingTone.dialog]): in the dark one step above [cardOnSheet]. */
+    val cardOnDialog: Color
+        @Composable @ReadOnlyComposable get() =
+            cardOnDialogOf(M3.colorScheme, LocalDarkTheme.current)
+
+    fun cardOnSheetOf(scheme: ColorScheme, dark: Boolean): Color =
+        if (dark) scheme.surfaceContainerHigh else scheme.surfaceContainerLowest
+
+    fun cardOnDialogOf(scheme: ColorScheme, dark: Boolean): Color =
+        if (dark) scheme.surfaceContainerHighest else scheme.surfaceContainerLowest
+
     fun groupCardOf(scheme: ColorScheme, dark: Boolean): Color =
         if (dark) scheme.surfaceContainer else scheme.surfaceContainerHigh
 

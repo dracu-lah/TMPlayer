@@ -36,6 +36,8 @@ no bounce. People notice where they are going, not the animation. Working exampl
 11. **Focus is final on the first frame,** in sight and at its place. The move only catches up.
 12. **Never the only sign.** What motion says, a resting picture, a word or a state says too.
 
+A number that runs does not push its neighbours about: equal width digits (`Tabular`), not an animation.
+
 Not ours, on purpose: bounce (also after a throw), tilt and parallax on focus, blurring in or out, a ring
 on focus.
 

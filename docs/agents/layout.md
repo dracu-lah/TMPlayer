@@ -37,6 +37,14 @@ the real thing's size at phone, TV (every cover size) and desktop, fonts 1, 1.3 
   corners 16, inner 4 (`GroupGap`); a television's lists 4 dp apart with 8 dp inner corners. Card
   `Tone.groupCard`. A 1 dp line only under High contrast (`LocalHighContrast`). No clip on a
   television: paint a focus fill with `groupedCardShape`.
+- **Cards on a floating surface:** `Tone.cardOnSheet` in a sheet, `Tone.cardOnDialog` in a dialog, given
+  to `groupedCard` as its `color`. In the dark `cardOnDialog` is also `Tone.choiceRest`'s first pick, so a
+  resting choice needs another ground there.
+- **Groups in a menu or list:** `groupPlaces(numbers, folded)` (`RowGroups.kt`) gives each row its
+  `GroupPlace`; `groupedCard` leaves `GroupGap.BetweenGroups` 12 dp (television 16) over a later group. A
+  held video menu's numbers are `DetailActions.heldGroup`.
+- **Running numbers:** `Tabular` (`theme/Numerals.kt`), merged into the text style, on a clock, speed, size
+  or percentage that changes in place or lines up in a column.
 - **One of two to six answers:** `ChoiceGroup` (`ChoiceTokens`) on touch and desktop, `TabSwitch`
   on a television. Rest `Tone.choiceRest`, chosen solid `Tone.accent`.
 - **Brand colours stay.** Never change `TmSchemes` or the accents the user chose.

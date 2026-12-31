@@ -254,12 +254,26 @@ object DetailActions {
     /** True for the lines a page's own Remove goes under ([heldMenu]). */
     fun beforePageRemove(action: DetailAction): Boolean = heldRank(action) <= DOWNLOAD_RANK
 
+    /**
+     * The group of a held menu's line, for the cards it is drawn in: 0 playing and selecting, 1 what
+     * the viewer keeps about the video (watched, Watch later, a list, the download lines), 2 Remove
+     * from history and the rest. Never lower than the group of the line above, in [heldMenu]'s order.
+     */
+    fun heldGroup(action: DetailAction): Int = when {
+        // Left out of a held menu, but a download line wherever else it is grouped.
+        action == DetailAction.DownloadNotAllowed -> 1
+        heldRank(action) <= SELECT_RANK -> 0
+        heldRank(action) <= DOWNLOAD_RANK -> 1
+        else -> 2
+    }
+
+    private const val SELECT_RANK = 1
     private const val DOWNLOAD_RANK = 5
     private const val REST = 7
 
     private fun heldRank(action: DetailAction): Int = when (action) {
         DetailAction.Resume, DetailAction.Play -> 0
-        DetailAction.SelectVideos -> 1
+        DetailAction.SelectVideos -> SELECT_RANK
         DetailAction.MarkWatched, DetailAction.MarkUnwatched -> 2
         DetailAction.AddWatchLater, DetailAction.RemoveWatchLater -> 3
         DetailAction.AddToList -> 4
