@@ -1,5 +1,10 @@
 package com.tmplayer.ui.downloads
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.tmplayer.ui.components.GroupPlace
+import com.tmplayer.ui.components.groupPlaces
+import com.tmplayer.ui.components.groupedCard
+import com.tmplayer.ui.components.groupedCardShape
 import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.data.WatchCache
 import androidx.compose.material3.LocalContentColor
@@ -192,8 +197,10 @@ import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Focus
+import com.tmplayer.ui.theme.GroupGap
 import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.Tabular
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.theme.focusRing
@@ -1148,9 +1155,10 @@ fun DownloadsScreen(
     val sortChips: @Composable () -> Unit = {
         DownloadsSortChips(downloadsSort, playRandom) { picked -> scope.launch { settings.setDownloadsSort(picked) } }
     }
-    val keptCard: @Composable (DownloadRow) -> Unit = { row -> focusTarget(row.key) {
+    val keptCard: @Composable (DownloadRow, GroupPlace?) -> Unit = { row, place -> focusTarget(row.key) {
         DownloadCard(
             row = row,
+            place = place,
             picking = picking,
             checked = row.key in picked,
             // An auto-saved video plays as it is, part loaded or not: Keep is its own button.
@@ -1276,7 +1284,7 @@ fun DownloadsScreen(
         shelf.forEach { entry ->
             when (entry) {
                 is com.tmplayer.data.DownloadShelf.Entry.Single -> {
-                    item(key = entry.key) { keptCard(entry.row) }
+                    item(key = entry.key) { keptCard(entry.row, null) }
                 }
                 is com.tmplayer.data.DownloadShelf.Entry.Show -> {
                     item(key = entry.key) {
@@ -1288,7 +1296,9 @@ fun DownloadsScreen(
                             ).joinToString(DOT),
                         )
                     }
-                    items(entry.episodes, key = { it.key }) { keptCard(it) }
+                    // The episodes are one grouped card under their heading.
+                    val places = groupPlaces(List(entry.episodes.size) { 0 })
+                    itemsIndexed(entry.episodes, key = { _, it -> it.key }) { at, row -> keptCard(row, places[at]) }
                 }
             }
         }
@@ -2190,6 +2200,8 @@ private fun RowCard(
     onHold: (() -> Unit)? = null,
     /** Ticked on a phone: a soft accent tone behind the whole card. */
     picked: Boolean = false,
+    /** Its place among a show's episodes, which are one grouped card. Null is a card on its own. */
+    place: GroupPlace? = null,
     content: @Composable () -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
@@ -2202,10 +2214,24 @@ private fun RowCard(
     // shortcut stays what it always was, a touch gesture, with the Select button covering it.
     val dpadFocusable = onClick != null || isTouch()
     val phone = usesFloatingChrome()
+    // A ticked row is round all round, and keeps the gap it had so no row moves.
+    val ticked = picked || accent != null
+    val corners = place?.let { if (ticked) GroupPlace.Alone else it }
+    val fill = if (picked) Tone.accent.copy(alpha = 0.14f).compositeOver(Tone.surface) else Tone.surface
+    val gap = if (isTouch()) GroupGap.Between else GroupGap.Tv
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = CARD_EDGE, vertical = 6.dp)
+            .padding(horizontal = CARD_EDGE)
+            .padding(
+                top = when {
+                    place == null || place.first -> 6.dp
+                    ticked -> gap
+                    else -> 0.dp
+                },
+                bottom = if (place == null || place.last) 6.dp else 0.dp,
+            )
+            .then(if (corners != null) Modifier.groupedCard(corners, color = fill) else Modifier)
             .tvFocusRing(interactions, RoundedCornerShape(Corner.Large))
             .then(
                 if (onClick == null && onHold == null) {
@@ -2224,14 +2250,23 @@ private fun RowCard(
                 },
             ),
         // A phone's card is History's: its large shape, its fill, no edge but a chosen one.
-        shape = if (phone) MaterialTheme.shapes.large else RoundedCornerShape(Corner.Large),
+        shape = when {
+            corners != null -> groupedCardShape(corners)
+            phone -> MaterialTheme.shapes.large
+            else -> RoundedCornerShape(Corner.Large)
+        },
         // The same fill the Continue watching cards use, not the scheme's surfaceVariant: that
         // one sits a shade above the window on a dark theme, so a screenful reads as pale panels
         // floating on the background rather than as the app's own cards.
-        colors = CardDefaults.cardColors(containerColor = if (picked) Tone.accent.copy(alpha = 0.14f).compositeOver(Tone.surface) else Tone.surface),
+        // A grouped row's fill is [groupedCard]'s, drawn under this card.
+        colors = if (corners == null) {
+            CardDefaults.cardColors(containerColor = fill)
+        } else {
+            CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface)
+        },
         border = when {
             accent != null -> BorderStroke(2.dp, accent)
-            phone -> null
+            phone || corners != null -> null
             else -> BorderStroke(1.dp, Tone.outline)
         },
     ) {
@@ -2391,6 +2426,8 @@ internal fun DownloadCard(
     onDownloadAgain: (() -> Unit)? = null,
     /** Keep, for an auto-saved video: turns it into a download. Null for a download. */
     onKeep: (() -> Unit)? = null,
+    /** Its place among a show's episodes; null for a video on its own. */
+    place: GroupPlace? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     // Focus never falls to nothing: a dismissed menu hands it back to More, and a delete first moves
@@ -2453,6 +2490,7 @@ internal fun DownloadCard(
     RowCard(
         accent = if (checked && !touch) MaterialTheme.colorScheme.primary else null,
         picked = picking && touch && checked,
+        place = place,
     ) {
         Row(
             if (picking && touch) Modifier.semantics { selected = checked } else Modifier,
@@ -2640,7 +2678,7 @@ internal fun ActiveDownloadCard(
                 }
                 Text(
                     line,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.merge(Tabular),
                     color = if (failed) {
                         MaterialTheme.colorScheme.error
                     } else {
