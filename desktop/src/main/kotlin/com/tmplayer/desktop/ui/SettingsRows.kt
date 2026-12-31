@@ -37,8 +37,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Shape
@@ -66,9 +70,11 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.tmplayer.ui.components.ChoiceGroup
+import com.tmplayer.ui.components.GlideMark
 import com.tmplayer.ui.components.GroupPlace
 import com.tmplayer.ui.components.SettingIconChip
 import com.tmplayer.ui.components.groupedCard
+import com.tmplayer.ui.components.glideMark
 import com.tmplayer.ui.components.groupedCardShape
 import com.tmplayer.ui.components.SettingTile
 import com.tmplayer.ui.components.TmSwitch
@@ -502,6 +508,9 @@ internal val SETTING_INSET = 16.dp
 /** A row's least height. */
 private val ROW_HEIGHT = 56.dp
 
+/** How strong the accent is on the row of the open page. */
+private const val OPEN_FILL = 0.12f
+
 /** The keyboard's ring. */
 private val RING = 2.dp
 
@@ -521,8 +530,8 @@ private const val CLICK_FOCUS_NANOS = 300_000_000L
 @Composable
 internal fun SettingsColumn(
     modifier: Modifier = Modifier,
-    /** Drawn over the marked rows' cards and under the rows: a gliding mark. */
-    marks: Modifier = Modifier,
+    /** Fills the open row of the marked ones, gliding to the one picked, within the rows' own shapes. */
+    mark: GlideMark? = null,
     content: @Composable () -> Unit,
 ) {
     val marked = remember { mutableStateOf(emptyList<MarkedCard>()) }
@@ -530,18 +539,25 @@ internal fun SettingsColumn(
     // A marked row's card is painted here, under the mark, which its own fill would hide.
     val shapes = listOf(false, true).flatMap { first -> listOf(false, true).map { GroupPlace(first, it) } }
         .associateWith { groupedCardShape(it) }
+    fun DrawScope.outline(card: MarkedCard) = Path().apply {
+        addOutline(shapes.getValue(card.place).createOutline(Size(size.width, card.height.toFloat()), layoutDirection, this@outline))
+        translate(Offset(0f, card.top.toFloat()))
+    }
+    val openFill = Tone.accent.copy(alpha = OPEN_FILL)
+    val gliding = if (mark == null) {
+        Modifier
+    } else {
+        Modifier.glideMark(mark) { rect, alpha ->
+            // Cut to the cards, so it has each row's corners and leaves the gaps alone on its way.
+            val cards = Path().apply { marked.value.forEach { addPath(outline(it)) } }
+            clipPath(cards) { drawRect(openFill, rect.topLeft, rect.size, alpha) }
+        }
+    }
     Layout(
         content = content,
         modifier = modifier.drawBehind {
-            marked.value.forEach { card ->
-                val outline = shapes.getValue(card.place).createOutline(
-                    androidx.compose.ui.geometry.Size(size.width, card.height.toFloat()),
-                    layoutDirection,
-                    this,
-                )
-                translate(top = card.top.toFloat()) { drawOutline(outline, fill) }
-            }
-        }.then(marks),
+            marked.value.forEach { drawPath(outline(it), fill) }
+        }.then(gliding),
     ) { measurables, constraints ->
         val width = constraints.maxWidth
         val placeables = measurables.map {

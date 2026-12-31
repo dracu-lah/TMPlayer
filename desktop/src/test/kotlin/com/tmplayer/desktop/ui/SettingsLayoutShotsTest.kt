@@ -7,6 +7,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
+import com.tmplayer.data.Accent
 import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.DownloadRunner
 import com.tmplayer.data.SettingsStore
@@ -120,6 +121,11 @@ class SettingsLayoutShotsTest {
                 }
             }
         }
+        // The open page's mark in the list, on true black and in a colour of the viewer's own.
+        val appearance: @Composable () -> Unit = { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Appearance) }
+        val wide = Size("grouped", 1280, 900, 1f)
+        save("mark-1280-black.png", render(wide, dark = true, black = true, page = appearance))
+        save("mark-1280-custom.png", render(wide, dark = true, accent = Accent.Custom, custom = 0xFF00A86B.toInt(), page = appearance))
     }
 
     @Test
@@ -134,16 +140,27 @@ class SettingsLayoutShotsTest {
         assertNull(SystemAppearance.gsettingsScheme(null, null))
     }
 
-    private fun render(size: Size, dark: Boolean, black: Boolean = false, font: Float = 1f, page: @Composable () -> Unit): ByteArray =
+    private fun render(
+        size: Size,
+        dark: Boolean,
+        black: Boolean = false,
+        font: Float = 1f,
+        accent: Accent = Accent.Default,
+        custom: Int? = null,
+        page: @Composable () -> Unit,
+    ): ByteArray =
         ImageComposeScene(size.width, size.height, Density(size.scale, font)) {
-            TmMaterialTheme(dark = dark, black = black) {
+            TmMaterialTheme(dark = dark, black = black, accent = accent, customAccent = custom) {
                 Surface(Modifier.fillMaxSize(), color = Tone.background) { page() }
             }
         }.use { scene ->
             scene.render(0)
             Thread.sleep(300)
             scene.render(500_000_000)
-            scene.render(1_000_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes
+            // The open page's mark fades in over two more frames once the rows have their places.
+            scene.render(1_000_000_000)
+            scene.render(1_500_000_000)
+            scene.render(2_000_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes
         }
 
     private fun save(name: String, png: ByteArray) {
