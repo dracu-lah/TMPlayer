@@ -92,7 +92,12 @@ class TvGridFootStripTest {
         )
     }
 
-    private val videos by lazy { (0 until total).map(::video) }
+    /** Names too long for one line of the pill, so only its line limit sets its height. */
+    private var endless = false
+
+    private val videos by lazy {
+        (0 until total).map(::video).map { if (endless) it.copy(title = "${it.title}, ${it.title}", fileName = "${it.title}, ${it.title}.mp4") else it }
+    }
 
     private fun show(font: Float, arabic: Boolean, content: @androidx.compose.runtime.Composable () -> Unit) {
         Translator.use(if (arabic) "ar" else Languages.ENGLISH)
@@ -218,7 +223,12 @@ class TvGridFootStripTest {
         val image = rule.onRoot().captureToImage()
         val pixels = image.toPixelMap()
         val ground = pixels[2, image.height - 1]
-        // History's rows are boxless with gaps between them, so only the grid's foot is read.
+        // History's rows are boxless with gaps between them, so there the list's own foot is read.
+        if (name.startsWith("history")) {
+            val list = all().filter { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null && "walk " in textsOf(it) }
+            val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
+            assertEquals("$name: an empty band under the list", screen.bottom, list.maxOf { it.boundsInRoot.bottom }, 1f)
+        }
         if (name.startsWith("grid")) assertTrue(
             "$name: a plain band at the foot",
             (1..with(rule.density) { 27.dp.roundToPx() }).any { up -> (0 until image.width step 7).any { pixels[it, image.height - up] != ground } },
@@ -247,6 +257,29 @@ class TvGridFootStripTest {
         shot("$name-back")
         assertEquals("$name", emptyList<String>(), faults)
     }
+
+    /** The pill at every step down a grid of uneven cards, long names filling it. */
+    private fun pillHeights(font: Float) {
+        endless = true
+        grid(font, arabic = false)
+        val heights = LinkedHashSet<Float>()
+        var before = ""
+        var steps = 0
+        while (steps < 40) {
+            strip()?.let { heights += it.boundsInRoot.height }
+            press(Key.DirectionDown)
+            val now = textsOf(focused())
+            if (now == before) break
+            before = now
+            steps++
+        }
+        assertTrue("walked $steps rows", steps >= 3)
+        assertEquals("the pill's height changed", 1, heights.size)
+    }
+
+    @Test @Config(qualifiers = GRID_540) fun `pill 540`() = pillHeights(1f)
+
+    @Test @Config(qualifiers = GRID_540) fun `pill 540 large text`() = pillHeights(1.3f)
 
     private fun gridWalk(name: String, font: Float, arabic: Boolean = false) {
         grid(font, arabic)
