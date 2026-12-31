@@ -107,7 +107,7 @@ class WebRulesTest {
         // Kind "video": a document's own duration is not trusted (toItem reads 0 for it).
         val videos = screen(
             arrayOf(
-                raw(1, "A.mkv", size = 10 * mb, kind = "video", duration = 600.0),
+                raw(1, "A.mkv", size = 10 * mb, kind = "video", duration = 60.0),
                 raw(2, "B.mkv", kind = "video", duration = 3600.0),
                 raw(3, "C.mkv", kind = "video", duration = 0.0),
                 raw(4, "D.mkv", kind = "video", duration = 90.0),
@@ -115,7 +115,7 @@ class WebRulesTest {
         ).videos
         val none = emptyArray<String>()
         val view = shelfView(videos, "Newest", "All", null, 50 * mb, 8 * 1024 * mb, none, none, none, emptyArray(), 1_700_100_000.0)
-        // A is under the floor: three videos count, 3,690 s, one without a length.
+        // A is small and short, so under the floor: three videos count, 3,690 s, one without a length.
         assertEquals(1, view.hiddenBySize)
         assertEquals(3, view.videos)
         assertEquals(3690.0, view.seconds)
@@ -322,7 +322,10 @@ class WebRulesTest {
         assertTrue(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay part1.rar", 2_000 * mb))
         assertTrue(looksLikeVideoArchive("holiday_trip_part1.rar", 2_000 * mb))
         assertFalse(looksLikeVideoArchive("holiday_photos_part1.rar", 2_000 * mb))
-        assertFalse(looksLikeVideoArchive("holiday_trip_part1.rar", 20 * mb))
+        // A small part is listed for its set's total to judge, and alone it is never a card.
+        assertTrue(looksLikeVideoArchive("holiday_trip_part1.rar", 20 * mb))
+        val lone = screen(arrayOf(raw(9, "holiday_trip_part1.rar", size = 20 * mb))).videos
+        assertEquals(0, shelf(lone, "Newest", 50 * mb, 8 * 1024 * mb, emptyArray(), emptyArray()).tiles.size)
         val pieces = (1..3).map { raw(it, "Quiet.Valley.2019.1080p.mkv.00$it", size = 3_900 * mb, mime = "application/octet-stream") }
         val videos = screen(pieces.toTypedArray()).videos
         val tile = shelf(videos, "Newest", 50 * mb, 8 * 1024 * mb, emptyArray(), emptyArray()).tiles.single()
