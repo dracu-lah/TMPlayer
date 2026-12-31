@@ -8,6 +8,7 @@ import { filterMin, addedView, progress as readProgress, setSetting, settings, w
 import { language } from '../i18n'
 import { NO_PICKS, paramsOf, picksOf, type SeeAllParams, type SeeAllPicks } from '../ui/seeAll'
 import { ADDED_WORDS, languageName, LENGTH_WORDS, NO_FACETS, PICTURE_WORDS, type Facets } from '../ui/videoFilter'
+import { onPageBack } from '../tv/pageBack'
 import { learnReleases, releaseDays } from './releases'
 import { SortMenu } from './SortMenu'
 import { PageBar } from '../ui/PageBar'
@@ -102,7 +103,7 @@ export function Recent() {
         const p = page()
         if (!p || p.done || busy() || moreFailed() || error() || (auto && idlePages() >= IDLE_PAGES)) return
         // Filtered, it reads on a few pages and stops; by release date it stops after its six.
-        if (stopped()) return
+        if (stopped() || (auto === false && released())) return
         run('more')
     }
     const [releasedPages, setReleasedPages] = createSignal(0)
@@ -180,6 +181,15 @@ export function Recent() {
         return t(done ? 'home.see_all_filtered' : 'home.see_all_filtered_so_far', { filters: words, count })
     }
     const clear = () => pick(NO_PICKS)
+    // The remote's Back takes the filters off first, and stands on New releases; the order stays.
+    onCleanup(
+        onPageBack(() => {
+            if (!narrowed()) return false
+            clear()
+            queueMicrotask(() => document.querySelector<HTMLElement>('.see-all-chips [data-fresh]')?.focus())
+            return true
+        }),
+    )
     // A failed first page opens again; a failed arranging (the only other failure shown here) arranges again.
     const retry = () => run(page() ? 'view' : 'open')
 
@@ -207,7 +217,7 @@ export function Recent() {
                 <Show when={narrowed() && form() === 'tv'}>
                     <button type="button" class="sort-chip" onClick={clear}>{t('search.clear_filters')}</button>
                 </Show>
-                <button type="button" class="sort-chip" classList={{ on: picks().fresh }} aria-pressed={picks().fresh} onClick={() => pick({ fresh: !picks().fresh })}>{t('home.new_releases')}</button>
+                <button type="button" class="sort-chip" classList={{ on: picks().fresh }} aria-pressed={picks().fresh} data-fresh onClick={() => pick({ fresh: !picks().fresh })}>{t('home.new_releases')}</button>
                 <button type="button" class="sort-chip" classList={{ on: picks().unwatched }} aria-pressed={picks().unwatched} onClick={() => pick({ unwatched: !picks().unwatched })}>{t('grid.filter_unwatched')}</button>
                 {/* Any, Shows, Single videos in turn. */}
                 <button type="button" class="sort-chip" classList={{ on: !!picks().type }} onClick={() => pick({ type: picks().type === '' ? 'Shows' : picks().type === 'Shows' ? 'Singles' : '' })}>

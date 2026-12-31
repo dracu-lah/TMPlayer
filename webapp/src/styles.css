@@ -2454,7 +2454,13 @@ html { --dir: 1; }
 html[data-motion="reduce"] .chat-waiting .card-art { animation: none; }
 
 /* Recently added's See all line and New releases' note: their buttons stand apart from the words. */
-.see-all-line .link,
-.row-note .link {
-    margin-inline-start: 0.75rem;
+.see-all-line,
+.row-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.75rem;
+}
+.row-note {
+    margin-block: 0 1rem;
 }

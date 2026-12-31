@@ -3,6 +3,8 @@
 
 package com.tmplayer.web
 
+import com.tmplayer.data.HomeLayout
+import com.tmplayer.data.HomeOrder
 import com.tmplayer.data.LibraryEntry
 import com.tmplayer.data.LibraryIndex
 import com.tmplayer.data.MediaItem
@@ -10,6 +12,13 @@ import com.tmplayer.online.releaseDay
 
 // What New releases reads on the web. There is no video index here: the entries are made from the
 // videos this session listed, and their days from the poster answers the browser already keeps.
+
+/** HomeLayout.releasesOn over what the page stores: the page's own copy (ui/homeOrder.ts) is held to this by its test. */
+fun homeReleasesOn(said: String, order: String?, recentlyAdded: Boolean): Boolean = HomeLayout(
+    recentlyAdded = recentlyAdded,
+    order = HomeOrder.parse(order),
+    releases = when (said) { "on" -> true; "off" -> false; else -> null },
+).releasesOn
 
 /** A season's first day, as the kept answer states it ("YYYY-MM-DD"). */
 interface WebSeasonDay {

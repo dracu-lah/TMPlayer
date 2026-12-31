@@ -1,25 +1,21 @@
 // The release days New releases reads on the web: taken from the poster answers this browser already
 // keeps (the cards ask them), never looked up for this, and kept here so the row stands on the next
 // visit. Posters and details off drops them all.
-import * as z from 'zod/mini'
 import { api } from '../tg/rpc'
 import { settings } from '../store'
+import { PREFIX } from '../store/kv'
+import { daysKey, encodeDays, parseDays } from '../ui/releaseDays'
 import type { ReleaseDays, VideoItem } from '../tg/types'
 import { askOf, keptAnswer, keptExtras } from './posters'
 
-const KEY = 'tmplayer-release-days'
-const KEPT_MAX = 2_000
 /** Kept answers read at once. */
 const AT_ONCE = 32
 
-const text = z.nullable(z.string().check(z.maxLength(10)))
-const DAY = z.object({ id: z.string().check(z.maxLength(40)), show: z.boolean(), released: text, seasons: z.array(z.object({ number: z.number(), airDate: text })) })
+const key = () => daysKey(PREFIX)
 
-/** What was stored is outside data: a row that does not hold up is dropped. */
 function stored(): ReleaseDays[] {
     try {
-        const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-        return Array.isArray(raw) ? raw.slice(0, KEPT_MAX).flatMap((r) => z.safeParse(DAY, r).data ?? []) : []
+        return parseDays(localStorage.getItem(key()))
     } catch {
         return []
     }
@@ -44,7 +40,7 @@ async function rowOf(item: VideoItem): Promise<ReleaseDays | null> {
 export async function learnReleases(): Promise<boolean> {
     try {
         if (!settings().posters) {
-            localStorage.removeItem(KEY)
+            localStorage.removeItem(key())
             return false
         }
         const before = stored()
@@ -58,9 +54,9 @@ export async function learnReleases(): Promise<boolean> {
                 else if (!askOf(item)) next.delete(`${item.chatId}:${item.messageId}`)
             }
         }
-        const now = JSON.stringify([...next.values()].slice(-KEPT_MAX))
-        if (now === JSON.stringify(before)) return false
-        localStorage.setItem(KEY, now)
+        const now = encodeDays([...next.values()])
+        if (now === encodeDays(before)) return false
+        localStorage.setItem(key(), now)
         return true
     } catch {
         return false

@@ -48,6 +48,7 @@ import {
 import { api, openSession, sessionOpen, stopSession } from './tg/rpc'
 import { clearAll, clearProfileData, flushWrites } from './store'
 import { wipeAllPicks } from './player/subpicks-db'
+import { forgetDays } from './ui/releaseDays'
 import { clearThumbs } from './cacheBounds'
 import { clearLogs, sizeText } from './logs'
 import { forgetLinks } from './ui/tgLinks'
@@ -139,6 +140,7 @@ async function wipeLocal(id: string) {
         localStorage.removeItem(n.lastPosition)
         localStorage.removeItem(n.syncShared)
         localStorage.removeItem(n.photo)
+        forgetDays(localStorage, n.keyPrefix)
     } catch {}
     // A cache the others fill again: none of this profile's pictures stays.
     await clearThumbs().catch(() => {})
