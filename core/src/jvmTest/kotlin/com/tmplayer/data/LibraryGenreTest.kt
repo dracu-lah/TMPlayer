@@ -11,6 +11,9 @@ import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.MetaKind
 import com.tmplayer.online.MetaProvider
 import kotlinx.coroutines.runBlocking
+import com.tmplayer.online.releaseDay
+import com.tmplayer.online.MetaAiring
+import org.junit.Assert.assertNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -184,5 +187,69 @@ class LibraryGenreTest {
         LibraryIndex.genresOn = true
         assertEquals(0, ask().withGenre)
         assertEquals(1, ask().known)
+    }
+
+    private fun held() = LibraryCodec.decode(LibraryCodec.encode(LibraryIndex.snapshot().file))!!.entries.single()
+
+    @Test
+    fun aDayIsReadAndGarbageIsNone() {
+        assertEquals(0, releaseDay("1970-01-01"))
+        assertEquals(20_818, releaseDay("2026-12-31"))
+        assertEquals(releaseDay("2024-02-28")!! + 1, releaseDay("2024-02-29"))
+        for (bad in listOf(null, "", "0", "9999-99-99", "0000-00-00", "2026-02-29", "2026-1-1", "20xx-01-01", "2026/01/01", "+026-01-01", "x".repeat(20))) {
+            assertNull(bad, releaseDay(bad))
+        }
+    }
+
+    @Test
+    fun aVersion2FileOpensWithNothingLost() {
+        val old = "TMLI\t2\t1\t0\n1\t2\t0\t0\t60\t5\t2020\ten\t0\t4\t100\t\ta name\ta title\t900\nend\n"
+        val entry = LibraryCodec.decode(old)!!.entries.single()
+        assertEquals(LibraryEntry(1, 2, "", 0, 0, 60, 5, 2020, listOf("en"), false, 4, 100, "a name", "a title", 900), entry)
+    }
+
+    @Test
+    fun aGarbageDayInTheFileIsNoneAndTheVideoStays() {
+        val text = "TMLI\t3\t1\t0\n1\t2\t0\t0\t60\t5\t2020\t\t0\t0\t0\t\tn\t\t9\t999999999\tjunk\t?\nend\n"
+        val entry = LibraryCodec.decode(text)!!.entries.single()
+        assertNull(entry.released)
+        assertNull(entry.aired)
+        assertEquals(0, entry.releasedAt)
+    }
+
+    @Test
+    fun daysAreKeptMergedAndPurgedWithTheGenres() {
+        LibraryIndex.note(listOf(video()))
+        LibraryIndex.setReleased("1:1", 100, null, 10)
+        LibraryIndex.setReleased("1:1", null, 200, 11)
+        assertEquals(100, held().released)
+        assertEquals(200, held().aired)
+        // A title the viewer picked that says nothing takes the old days off.
+        LibraryIndex.setReleased("1:1", null, null, 12, replaces = true)
+        assertNull(held().released)
+        assertEquals(0, held().releasedAt)
+        LibraryIndex.setReleased("1:1", 100, 200, 13)
+        LibraryIndex.purgeGenres()
+        assertNull(held().released)
+        assertNull(held().aired)
+    }
+
+    private fun video(name: String = "clip.mp4") = MediaItem(
+        chatId = 1, messageId = 1, fileId = 1, title = name, sizeBytes = 1, durationSec = 600,
+        mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 1, fileName = name,
+    )
+
+    @Test
+    fun anAnswersDaysAreNotedForTheVideoAndItsSeasonOnly() {
+        val show = MetaInfo(
+            MetaProvider.Tmdb, "1", MetaKind.Show, "Harbour Notes",
+            released = 100, seasonDays = mapOf(3 to 300), lastAired = MetaAiring(3, 2, "1971-02-05"),
+        )
+        val item = video("Harbour Notes S03E02.mkv")
+        LibraryIndex.note(listOf(item))
+        online(Files.createTempDirectory("days").toFile()).noteGenres(item, show)
+        assertEquals(300, held().released)
+        assertEquals(400, held().aired)
+        assertEquals(show, MetaInfo.fromJson(show.toJson()))
     }
 }

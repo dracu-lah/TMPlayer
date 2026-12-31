@@ -5,6 +5,8 @@
 
 export const CONTINUE = 'continue'
 export const RECENT = 'recent'
+/** New releases (HomeOrder.RELEASES). */
+export const RELEASES = 'new-releases'
 export const MY_CHANNELS = 'my-channels'
 export const FOLDERS = 'folders'
 /** The big carousel and the tips' cards: placed by the order too, though no row the worker builds. */
@@ -50,6 +52,16 @@ export function parseRowNames(stored: unknown): Map<string, string> {
 }
 
 export const encodeRowNames = (names: ReadonlyMap<string, string>) => [...names].map(([key, name]) => `${key}\t${name}`).join('\n')
+
+/**
+ * Whether Home has New releases (HomeLayout.releasesOn): not said reads as on when no order is stored and
+ * Recently added is on, or when the stored order names the row.
+ */
+export function releasesOn(said: string, order: unknown, recentlyAdded: boolean): boolean {
+    if (said === 'on' || said === 'off') return said === 'on'
+    const keys = parseOrder(order)
+    return keys.includes(RELEASES) || (keys.length === 0 && recentlyAdded)
+}
 
 /** The keys in the stored text, in order, each once; whatever is not a key (or not text) is dropped. */
 export function parseOrder(stored: unknown): string[] {
@@ -176,7 +188,7 @@ export interface OrderEntry {
 export function editorRows(chats: readonly { chatId: number; title: string }[], stored: readonly string[], lists: readonly { id: string; name: string }[] = [], folders = false, added: readonly { id: number; title: string }[] = []): OrderEntry[] {
     const fixed = (key: string): OrderEntry => ({ key, chatTitle: null })
     const defaults: OrderEntry[] = [
-        ...[CAROUSEL, CONTINUE, RECENT, MY_CHANNELS].map(fixed),
+        ...[CAROUSEL, CONTINUE, RELEASES, RECENT, MY_CHANNELS].map(fixed),
         ...(folders ? [fixed(FOLDERS)] : []),
         ...added.map((f) => ({ key: folderKey(f.id), chatTitle: null, folderName: f.title })),
         ...OPTIONAL.map(fixed),

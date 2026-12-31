@@ -2,6 +2,7 @@ package com.tmplayer.data
 
 import com.tmplayer.online.GenreBook
 import com.tmplayer.online.MetaKeep
+import com.tmplayer.online.validDay
 import com.tmplayer.platform.PlainLock
 import com.tmplayer.platform.nowMillis
 import kotlinx.coroutines.Dispatchers
@@ -177,7 +178,30 @@ object LibraryIndex {
         if (any) changed()
     }
 
-    /** Drops the genres, the kept file's too, read or not yet. */
+    /**
+     * The release days of the video [id], learnt [at] epoch seconds: [released] the title's or its
+     * season's, [aired] the episode's own. A null keeps what is held unless [replaces]. Kept and
+     * dropped as genres are.
+     */
+    fun setReleased(id: String, released: Int?, aired: Int?, at: Int, replaces: Boolean = false) {
+        if (!genres) return
+        val any = lock.locked {
+            drain()
+            val entry = entries[id] ?: return@locked false
+            val title = if (replaces) released else released ?: entry.released
+            val own = if (replaces) aired else aired ?: entry.aired
+            val stamp = if (title == null && own == null) 0 else at
+            // The same answer again only moves its date, at most once a day.
+            if (title == entry.released && own == entry.aired &&
+                (stamp == 0 || entry.releasedAt != 0 && at - entry.releasedAt < MetaKeep.DAY_MS / 1000)
+            ) return@locked false
+            entries[id] = entry.copy(released = title, aired = own, releasedAt = stamp)
+            true
+        }
+        if (any) changed()
+    }
+
+    /** Drops the genres and release days, the kept file's too, read or not yet. */
     fun purgeGenres() {
         lock.locked {
             drain()
@@ -190,21 +214,65 @@ object LibraryIndex {
     }
 
     private fun stripGenres() {
-        for (entry in entries.entries) if (entry.value.genresAt != 0) entry.setValue(entry.value.copy(genres = 0, genresAt = 0))
+        for (entry in entries.entries) {
+            if (entry.value.genresAt != 0 || entry.value.releasedAt != 0) entry.setValue(entry.value.withoutAnswers())
+        }
+    }
+
+    private fun LibraryEntry.withoutAnswers() = copy(genres = 0, genresAt = 0, released = null, aired = null, releasedAt = 0)
+
+    /** How many videos are held, matched by an online answer, with a release day and with a year, for the log. */
+    internal fun shares(): String = lock.locked {
+        drain()
+        val all = entries.values
+        "videos ${all.size}, matched ${all.count { it.genresAt != 0 || it.releasedAt != 0 }}, " +
+            "with day ${all.count { it.released != null || it.aired != null }}, with year ${all.count { it.year > 0 }}"
     }
 
     /** Whether a card of [chatId] may still be drawn: ask as it is drawn, the lock can go on over it. */
     fun shows(chatId: Long): Boolean = gatesRead(owner()) && KidsLock.allows(gate(), chatId)
 
     /** The one way to read the index. Never call it before Home's first frame: it may read the file. */
-    suspend fun query(query: LibraryQuery): LibraryResult {
+    suspend fun query(query: LibraryQuery): LibraryResult = gated(LibraryResult.NONE) { held, allowed, cut ->
+        LibraryFilter.run(held, if (genres) query else query.copy(genre = null), allowed, cut)
+    }
+
+    /**
+     * The New releases row ([Releases]) over [chatIds], the chats Recently added reads, under the
+     * same gates as [query]. [done] is what was watched or stands in Continue watching; [minBytes]
+     * and [maxBytes] the size setting. The same rule about Home's first frame.
+     */
+    suspend fun releases(
+        chatIds: Set<Long>,
+        done: Set<String> = emptySet(),
+        minBytes: Long = SizeFilter.FLOOR,
+        maxBytes: Long = SizeFilter.CEILING,
+        limit: Int = Releases.LIMIT,
+        today: Int = today(),
+    ): List<NewRelease> = gated(emptyList()) { held, allowed, _ ->
+        val shown = held.filter { KidsLock.allows(allowed, it.chatId) }
+        Releases.cards(shown, today, chatIds, done, VideoCorrections.current, { SizeFilter.passes(it, minBytes, maxBytes) }, limit)
+    }
+
+    /** The release date of each video that has one, by [LibraryEntry.id], for [VideoSort.Released]. Gated as [query]. */
+    suspend fun releaseDates(today: Int = today()): Map<String, ReleaseDate> = gated(emptyMap()) { held, allowed, _ ->
+        Releases.dates(held.filter { !it.sensitive && KidsLock.allows(allowed, it.chatId) }, today, VideoCorrections.current)
+    }
+
+    private fun today(): Int = (nowMillis() / MetaKeep.DAY_MS).toInt()
+
+    /**
+     * [work] over every entry held, as the viewer files it and without the answers that are not
+     * kept, with the gate to apply; [none] where nothing may be answered.
+     */
+    private suspend fun <T> gated(none: T, work: (held: List<LibraryEntry>, allowed: Set<Long>?, cut: Boolean) -> T): T {
         loader?.invoke()
         ChatGate.awaitBrowsing()
         return withContext(Dispatchers.Default) {
             // A lock or a switch that lands while filtering makes the answer stale: filtered again.
             repeat(3) {
                 val whose = owner()
-                if (!gatesRead(whose)) return@withContext LibraryResult.NONE
+                if (!gatesRead(whose)) return@withContext none
                 val allowed = gate()
                 var at = 0L
                 var cut = false
@@ -215,11 +283,12 @@ object LibraryIndex {
                     entries.values.toList()
                 }
                 val named = renamed(held, VideoCorrections.current)
-                val result = if (genres) LibraryFilter.run(named, query, allowed, cut)
-                else LibraryFilter.run(named.map { if (it.genres == 0L) it else it.copy(genres = 0, genresAt = 0) }, query.copy(genre = null), allowed, cut)
+                val answered = if (genres) named
+                else named.map { if (it.genres == 0L && it.releasedAt == 0) it else it.withoutAnswers() }
+                val result = work(answered, allowed, cut)
                 if (gatesRead(whose) && allowed == gate() && at == epoch()) return@withContext result
             }
-            LibraryResult.NONE
+            none
         }
     }
 
@@ -386,12 +455,18 @@ object LibraryIndex {
             drain()
             val oldest = nowMillis() / 1000 - MetaKeep.MAX_TTL_MS / 1000
             kept?.entries?.forEach { entry ->
-                // A genre is an online answer: kept no longer than the answers themselves.
-                val old = if (entry.genresAt != 0 && (dropKeptGenres || entry.genresAt < oldest)) entry.copy(genres = 0, genresAt = 0) else entry
+                // A genre or a release day is an online answer: kept no longer than the answers themselves.
+                var old = if (entry.genresAt != 0 && (dropKeptGenres || entry.genresAt < oldest)) entry.copy(genres = 0, genresAt = 0) else entry
+                if (old.releasedAt != 0 && (dropKeptGenres || old.releasedAt < oldest)) old = old.copy(released = null, aired = null, releasedAt = 0)
                 if (old.id in gone || old.chatId in goneChats) return@forEach
                 val now = entries[old.id]
                 if (now == null) entries[old.id] = old
-                else if (now.genresAt == 0) entries[old.id] = now.copy(genres = old.genres, genresAt = old.genresAt)
+                else {
+                    var merged: LibraryEntry = now
+                    if (merged.genresAt == 0) merged = merged.copy(genres = old.genres, genresAt = old.genresAt)
+                    if (merged.releasedAt == 0) merged = merged.copy(released = old.released, aired = old.aired, releasedAt = old.releasedAt)
+                    entries[old.id] = merged
+                }
             }
             truncated = truncated || kept?.truncated == true
             trim()
@@ -429,7 +504,10 @@ object LibraryIndex {
             if ((item.splitPiece?.number ?: 1) > 1 || item.messageId <= 0L) continue
             val id = item.id
             val old = entries[id]
-            entries[id] = entryOf(item).let { if (old == null) it else it.copy(genres = old.genres, genresAt = old.genresAt) }
+            entries[id] = entryOf(item).let {
+                if (old == null) it
+                else it.copy(genres = old.genres, genresAt = old.genresAt, released = old.released, aired = old.aired, releasedAt = old.releasedAt)
+            }
             gone.remove(id)
         }
         pending.clear()
@@ -449,7 +527,7 @@ object LibraryIndex {
         return if (cut.none { it < ' ' }) cut else buildString { for (c in cut) append(if (c < ' ') ' ' else c) }
     }
 
-    private fun entryOf(item: MediaItem): LibraryEntry {
+    internal fun entryOf(item: MediaItem): LibraryEntry {
         val name = keptName(item.fileName.ifBlank { item.title })
         return LibraryEntry(
             chatId = item.chatId,
@@ -481,9 +559,12 @@ internal data class LibraryFile(val entries: List<LibraryEntry>, val truncated: 
  */
 internal object LibraryCodec {
     private const val MAGIC = "TMLI"
-    private const val VERSION = 2
+    private const val VERSION = 3
     private const val END = "end"
-    private const val FIELDS = 15
+    private const val FIELDS = 18
+
+    /** Version 2 kept no release days. */
+    private const val FIELDS_2 = 15
 
     /** Version 1 kept no names or sizes; its videos are named as they are listed again. */
     private const val FIELDS_1 = 12
@@ -501,7 +582,8 @@ internal object LibraryCodec {
             line.append(e.year).append('\t').append(e.languages.joinToString(",")).append('\t')
             line.append(if (e.sensitive) 1 else 0).append('\t').append(e.genres).append('\t').append(e.genresAt).append('\t')
             for (c in e.showKey) line.append(if (c < ' ') ' ' else c)
-            line.append('\t').append(e.name).append('\t').append(e.title).append('\t').append(e.sizeBytes).append('\n')
+            line.append('\t').append(e.name).append('\t').append(e.title).append('\t').append(e.sizeBytes).append('\t')
+            line.append(e.released ?: "").append('\t').append(e.aired ?: "").append('\t').append(e.releasedAt).append('\n')
             write(line.toString())
         }
         write("$END\n")
@@ -516,6 +598,7 @@ internal object LibraryCodec {
         if (head.size != 4 || head[0] != MAGIC) return null
         val fields = when (head[1].toIntOrNull()) {
             VERSION -> FIELDS
+            2 -> FIELDS_2
             1 -> FIELDS_1
             else -> return null
         }
@@ -550,9 +633,13 @@ internal object LibraryCodec {
             genres = GenreBook.clean(f[9].toLongOrNull() ?: 0L),
             genresAt = f[10].toIntOrNull() ?: 0,
             showKey = f[11],
-            name = if (fields == FIELDS) LibraryIndex.keptName(f[12]) else "",
-            title = if (fields == FIELDS) LibraryIndex.keptName(f[13]) else "",
-            sizeBytes = if (fields == FIELDS) f[14].toLongOrNull()?.coerceAtLeast(0) ?: return null else 0,
+            name = if (fields > FIELDS_1) LibraryIndex.keptName(f[12]) else "",
+            title = if (fields > FIELDS_1) LibraryIndex.keptName(f[13]) else "",
+            sizeBytes = if (fields > FIELDS_1) f[14].toLongOrNull()?.coerceAtLeast(0) ?: return null else 0,
+            // A day that is not one reads as none; the rest of the video stands.
+            released = if (fields == FIELDS) f[15].toIntOrNull()?.let(::validDay) else null,
+            aired = if (fields == FIELDS) f[16].toIntOrNull()?.let(::validDay) else null,
+            releasedAt = if (fields == FIELDS) f[17].toIntOrNull() ?: 0 else 0,
         )
     }
 }

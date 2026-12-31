@@ -57,6 +57,26 @@ class LibraryLeakTest {
     }
 
     @Test
+    fun `New releases holds nothing hidden`() = runBlocking {
+        // Names of the year the days below fall in, so none reads as a wrong match.
+        LibraryIndex.note(all.map { it.copy(fileName = "Coast Run ${it.chatId}.2024.mp4") })
+        all.forEach { LibraryIndex.setReleased(it.id, 20_000, null, 100) }
+        // Chat 5 is added and unlocked but archived: Recently added does not read it.
+        val archived = video(5, 2024)
+        ChatGate.set(setOf(1L, 3L, 4L, 5L))
+        AddedChats.set(AddedChoice(AddedMode.Picked, listOf(AddedChat(1, "a"), AddedChat(2, "b"), AddedChat(4, "d"), AddedChat(5, "e"))))
+        LibraryIndex.note(listOf(archived))
+        val asked = setOf(1L, 2L, 3L, 4L)
+        val cards = LibraryIndex.releases(asked, today = 20_000)
+        assertEquals(listOf("1:1"), cards.map { (it.entry as ShelfEntry.File).item.id })
+        assertEquals(setOf("1:1", "5:1"), LibraryIndex.releaseDates(20_000).keys)
+        LibraryIndex.switchTo(AccountStamp(Accounts.stamp.generation + 1, "other"))
+        assertEquals(emptyList<NewRelease>(), LibraryIndex.releases(asked, today = 20_000))
+        assertEquals(emptyMap<String, ReleaseDate>(), LibraryIndex.releaseDates(20_000))
+        LibraryIndex.switchTo(Accounts.stamp)
+    }
+
+    @Test
     fun `the Unwatched row draws no 18 plus video`() {
         val rows = HomeRows.build(
             continueWatching = emptyList(), favourites = emptyList(), loaded = emptyMap(), recent = emptyList(),

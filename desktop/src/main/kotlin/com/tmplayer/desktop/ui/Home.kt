@@ -198,7 +198,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     // Until the setting is read, the layout Home had last: for drawing only.
     val savedLayout by model.savedLayout.collectAsState()
     val drawn = layout ?: savedLayout ?: HomeLayout()
-    val allOff = layout?.allOff == true
+    val allOff = layout?.allOff(releasesRead = model.loadState(rows).ready) == true
     val waitForChats = (rows.isEmpty() && !allOff) || (starredUnknown && listBriefly && layout?.starredRows != false)
     if (waitForChats && (chatState is UiState.Loading || chatState is UiState.Error)) {
         // Retry goes on with the load that is running rather than asking again from the top.
@@ -255,7 +255,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
                     is HomeRow.Chat -> model.request(row.chatId)
                     is HomeRow.Recent -> model.requestRecent()
                     is HomeRow.FolderVideos -> model.folderShown(row.folderId)
-                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Releases -> Unit
                 }
             },
             onRowSeen = { row ->
@@ -263,7 +263,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
                     is HomeRow.Chat -> model.rowShown(row.chatId)
                     is HomeRow.Recent -> model.requestRecent()
                     is HomeRow.FolderVideos -> model.folderShown(row.folderId)
-                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Releases -> Unit
                 }
             },
             onRowLeft = { row ->
@@ -482,7 +482,7 @@ internal fun HomeRowsView(
                     HomeBrand(Modifier.align(Alignment.TopStart).padding(start = side, top = BRAND_TOP))
                 }
                 // Every row off in Settings: say so, with the way back to them.
-                if (layout.allOff) {
+                if (layout.allOff(releasesRead = rowsReady)) {
                     Box(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
                         contentAlignment = Alignment.Center,
@@ -601,7 +601,7 @@ internal fun HomeRowsView(
                                 // Every loaded row opens as a page of its own.
                                 onSeeAll = when {
                                     row is HomeRow.Listed -> ({ state.openList = row.listId })
-                                    row is HomeRow.MyChannels || row is HomeRow.Folders || row is HomeRow.Unwatched -> null
+                                    row is HomeRow.MyChannels || row is HomeRow.Folders || row is HomeRow.Unwatched || row is HomeRow.Releases -> null
                                     loaded && !(row is HomeRow.Recent && row.noneChosen) -> ({ openRow = row.key })
                                     else -> null
                                 },
@@ -668,6 +668,8 @@ internal fun HomeRowsView(
                                 }
                                 is HomeRow.Chat -> ShelfStrips(state, side, sizes, row.entries, { row.title }) { openSeries = it }
                                 is HomeRow.FolderVideos -> ShelfStrips(state, side, sizes, row.entries, { titles[it].orEmpty() }) { openSeries = it }
+                                // Not drawn yet: nothing builds it before the row's own screens do.
+                                is HomeRow.Releases -> Unit
                                 is HomeRow.Unwatched -> ShelfStrips(state, side, sizes, row.entries, { titles[it].orEmpty() }) { openSeries = it }
                                 is HomeRow.Recent -> if (row.noneChosen) {
                                     com.tmplayer.ui.browse.HomeNoneChosenCard(start = side, end = side)
@@ -822,7 +824,7 @@ private fun RowPage(
                     is HomeRow.FolderVideos -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
                     is HomeRow.Unwatched -> shelfSections(state, sizes, row.entries, { titles[it].orEmpty() }, onOpenSeries)
                     // No See all: every channel is in the row itself.
-                    is HomeRow.MyChannels, is HomeRow.Folders -> emptyList()
+                    is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Releases -> emptyList()
                 }
             }
             val list = com.tmplayer.ui.components.rememberAheadListState()
@@ -1116,7 +1118,7 @@ private fun HomeRow.title(s: com.tmplayer.i18n.Messages, titles: Map<Long, Strin
 /** How many videos a row holds, as its "See all" says it; null when it cannot tell. */
 private fun HomeRow.countLabel(s: com.tmplayer.i18n.Messages): String? {
     val count = when (this) {
-        is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.Chat, is HomeRow.FolderVideos, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Unwatched -> total
+        is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.Chat, is HomeRow.FolderVideos, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Unwatched, is HomeRow.Releases -> total
         is HomeRow.NewEpisodes -> episodes.size
         is HomeRow.Recent -> entries.size
     }

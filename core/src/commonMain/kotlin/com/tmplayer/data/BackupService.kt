@@ -47,7 +47,7 @@ class BackupService(
 
     /** Merges [backup] in. Each store is written in one edit; nothing is removed from either. */
     suspend fun restore(backup: Backup) {
-        settings.restoreEntries { device -> Backups.settingsWrites(device, backup) }
+        settings.restoreEntries(clears = { Backups.settingsClears(it, backup) }) { device -> Backups.settingsWrites(device, backup) }
         watched.restoreEntries { device -> Backups.watchedWrites(device, backup) }
         watched.lists.restore(backup.lists)
         metadata?.update { Backups.metadataAfter(it, backup) }

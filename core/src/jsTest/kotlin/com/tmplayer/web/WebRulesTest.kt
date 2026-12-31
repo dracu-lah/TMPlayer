@@ -448,6 +448,31 @@ class WebRulesTest {
         assertFalse(waiting.first { it.kind == "recent" }.loaded)
     }
 
+    @Test
+    fun `New releases takes the kept days, never the premiere for a later season, and junk reads as none`() {
+        val saved = chat(1.0, "Me", saved = true)
+        val mine = videosIn(1.0, 1 to "Alpha.mkv", 2 to "Bravo.mkv", 3 to "Cedar.mkv", 4 to "Delta.mkv", 5 to "Harbour.Notes.S02E01.mkv", 6 to "Ember.mkv")
+        mine.forEach { it.asDynamic().date = 20_000 * 86_400 }
+        val dates = mine.map { v ->
+            val o: dynamic = js("({})")
+            o.id = v.id
+            o.show = v.title.startsWith("Harbour")
+            o.released = if (v.messageId == 6.0) "9999-99-99" else "2024-09-01"
+            o.seasons = emptyArray<WebSeasonDay>()
+            o.unsafeCast<WebReleased>()
+        }.toTypedArray()
+        val rows = home(
+            emptyArray(), arrayOf(saved), emptyArray(), arrayOf(chatVideos(1.0, mine)), emptyArray(), false,
+            layout(), null, false, dates = dates, today = 20_000,
+        )
+        val row = rows.first { it.kind == "releases" }
+        assertEquals(setOf(1.0, 2.0, 3.0, 4.0), row.tiles.mapNotNull { it.video?.messageId }.toSet())
+        assertEquals("recent", rows[rows.indexOf(row) + 1].kind)
+        val page = recentView(mine, "Released", true, false, "Singles", 0.0, "junk", arrayOf(1.0), 0.0, 1e12, emptyArray(), emptyArray(), dates, emptyArray(), 20_000, 20_000 * 86_400.0)
+        assertEquals(4, page.tiles.size)
+        assertEquals(0, recentView(mine, "Newest", false, false, "", 7.0, null, arrayOf(1.0), 0.0, 1e12, emptyArray(), emptyArray(), dates, emptyArray(), 20_000, 0.0).tiles.size)
+    }
+
     private fun layout(
         carousel: Boolean = true,
         continueWatching: Boolean = true,

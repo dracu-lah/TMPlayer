@@ -52,12 +52,34 @@ internal class MetaProxy(
             response.header(TmdbRoute.ROUTE_HEADER) != "1" -> "HTTP ${response.code}, not the route's answer"
             response.code == 200 && !wholeJson(response.body) -> "a broken body"
             response.code == 200 || response.code == 404 -> return response
-            response.code in 400..499 && response.code != 429 -> return inner.send(request)
+            response.code in 400..499 && response.code != 429 -> return refused(request, url, headers)
             response.code == 503 && response.header(BUSY_HEADER) == "busy" -> return inner.send(request)
             else -> "HTTP ${response.code}"
         }
         skip(service, why)
         return inner.send(request)
+    }
+
+    /**
+     * A call the server does not carry goes to the API. A server older than the release day
+     * refuses the search that asks for it: should the API then fail too (a network that blocks it),
+     * the server is asked the search it knows, which answers with no day.
+     */
+    private suspend fun refused(request: HttpRequest, url: String, headers: Map<String, String>): HttpResponse {
+        val older = request.body?.takeIf { DAY_ASKED in it }?.replace(DAY_ASKED, YEAR_ASKED)
+            ?: return inner.send(request)
+        suspend fun fromCache(): HttpResponse? = try {
+            inner.send(HttpRequest(request.method, url, headers, older, CONNECT_MS, READ_MS))
+                .takeIf { it.header(TmdbRoute.ROUTE_HEADER) == "1" && it.code == 200 && wholeJson(it.body) }
+        } catch (e: IOException) {
+            null
+        }
+        val direct = try {
+            inner.send(request)
+        } catch (e: IOException) {
+            return fromCache() ?: throw e
+        }
+        return if (direct.code == 200) direct else fromCache() ?: direct
     }
 
     private fun skip(service: Service, why: String) {
@@ -98,6 +120,10 @@ internal class MetaProxy(
 
         /** The server's mark on a refusal of its own (metaproxy.ts BUSY_HEADER). */
         const val BUSY_HEADER = "X-Meta-Proxy"
+
+        /** AniListApi.QUERY's date, and what it asked before the release day. */
+        private const val DAY_ASKED = "startDate { year month day } title"
+        private const val YEAR_ASKED = "startDate { year } title"
 
         private val KEPT_HEADERS = listOf("Accept", "Content-Type", "User-Agent")
 

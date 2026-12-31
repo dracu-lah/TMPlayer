@@ -2452,3 +2452,15 @@ html { --dir: 1; }
 }
 /* The same, when Reduce motion is On in Settings (WP-60). */
 html[data-motion="reduce"] .chat-waiting .card-art { animation: none; }
+
+/* Recently added's See all line and New releases' note: their buttons stand apart from the words. */
+.see-all-line,
+.row-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.75rem;
+}
+.row-note {
+    margin-block: 0 1rem;
+}

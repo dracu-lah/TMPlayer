@@ -318,6 +318,12 @@ if (flags.has('manyrecent')) {
     for (let i = 0; i < 400; i++) messages.get(clips.id)!.push(msg(clips, `Reel ${letters(i)}.mp4`, { file: 'h264-aac.mp4' }))
 }
 
+// `hugerecent`: nine hundred videos, more than the six pages Release date order reads by itself.
+if (flags.has('hugerecent')) for (let i = 0; i < 900; i++) messages.get(clips.id)!.push(msg(clips, `Spool ${[0, 1, 2].map((k) => String.fromCharCode(97 + (Math.floor(i / 26 ** k) % 26))).join('')}.mp4`, { file: 'h264-aac.mp4' }))
+
+// `releases`: five made-up titles of this year in Test Clips, large enough to count by name alone, for New releases.
+if (flags.has('releases')) for (const name of ['Amber', 'Birch', 'Cobalt', 'Dune', 'Ember']) messages.get(clips.id)!.push(msg(clips, `${name}.Harbour.${new Date().getFullYear()}.1080p.mkv`, { size: 900_000_000 }))
+
 // A chat of its own at the very end (opened by its address, /chat/-1006), made last so no other id moves: 20 s,
 // chaptered, two episodes of one show, for the chapter, skip and autoplay tests.
 const lighthouse = peer(-1006, 'Lighthouse Show', 'chat')

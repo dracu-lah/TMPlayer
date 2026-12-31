@@ -2301,7 +2301,7 @@ private fun Root() {
                             is HomeRow.Chat -> homeViewModel.request(row.chatId)
                             is HomeRow.Recent -> homeViewModel.requestRecent()
                             is HomeRow.FolderVideos -> homeViewModel.folderShown(row.folderId)
-                            is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                            is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Releases -> Unit
                         }
                     },
                     onHomeRowSeen = { row ->
@@ -2309,7 +2309,7 @@ private fun Root() {
                             is HomeRow.Chat -> homeViewModel.rowShown(row.chatId)
                             is HomeRow.Recent -> homeViewModel.requestRecent()
                             is HomeRow.FolderVideos -> homeViewModel.folderShown(row.folderId)
-                            is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                            is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Releases -> Unit
                         }
                     },
                     onHomeRowLeft = { row ->

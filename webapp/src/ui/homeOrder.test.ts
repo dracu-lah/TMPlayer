@@ -19,7 +19,7 @@ test('a key from a newer version is ignored and a new row stands at its default 
 
 test('an unstarred chat drops out of the list Settings shows', () => {
     const listed = editorRows([{ chatId: 1, title: 'One' }, { chatId: 3, title: 'Three' }], ['chat-3', 'chat-2', 'continue', 'recent', 'chat-1'])
-    assert.deepEqual(own(listed), ['chat-3', 'continue', 'recent', 'chat-1'])
+    assert.deepEqual(own(listed), ['chat-3', 'continue', 'new-releases', 'recent', 'chat-1'])
     assert.equal(listed.find((e) => e.key === 'chat-3')!.chatTitle, 'Three')
 })
 
@@ -40,15 +40,15 @@ test('garbage: only keys survive, whatever the stored value is', () => {
 test('a named list on Home is a row of its own after the chats, moved like any other', () => {
     const lists = [{ id: 'abcd1234', name: 'Weekend' }]
     const listed = editorRows([{ chatId: 1, title: 'One' }], [], lists)
-    assert.deepEqual(own(listed), ['continue', 'recent', 'chat-1', 'list-abcd1234'])
+    assert.deepEqual(own(listed), ['continue', 'new-releases', 'recent', 'chat-1', 'list-abcd1234'])
     assert.equal(listed.find((e) => e.key === 'list-abcd1234')!.listName, 'Weekend')
-    assert.deepEqual(own(editorRows([{ chatId: 1, title: 'One' }], ['list-abcd1234', 'continue'], lists)), ['list-abcd1234', 'continue', 'recent', 'chat-1'])
+    assert.deepEqual(own(editorRows([{ chatId: 1, title: 'One' }], ['list-abcd1234', 'continue'], lists)), ['list-abcd1234', 'continue', 'new-releases', 'recent', 'chat-1'])
     assert.deepEqual(parseOrder('list-abcd1234,chat-1'), ['list-abcd1234', 'chat-1'])
 })
 
 test('Edit Home lists every row, Folders only where there is a row of them, the tips at the foot', () => {
-    assert.deepEqual(editorRows([], []).map((e) => e.key), ['carousel', 'continue', 'recent', 'my-channels', 'unwatched', 'watch-later', 'hints'])
-    assert.deepEqual(editorRows([], ['hints', 'folders', 'carousel'], [], true).map((e) => e.key), ['folders', 'unwatched', 'watch-later', 'carousel', 'continue', 'recent', 'my-channels', 'hints'])
+    assert.deepEqual(editorRows([], []).map((e) => e.key), ['carousel', 'continue', 'new-releases', 'recent', 'my-channels', 'unwatched', 'watch-later', 'hints'])
+    assert.deepEqual(editorRows([], ['hints', 'folders', 'carousel'], [], true).map((e) => e.key), ['folders', 'unwatched', 'watch-later', 'carousel', 'continue', 'new-releases', 'recent', 'my-channels', 'hints'])
 })
 
 test('a key the new order does not name is kept, and a row name is one short line', () => {
@@ -79,8 +79,8 @@ test('My channels: added channels, not archived or 18+, owned first, then the ne
 
 test('a folder added to Home is a row Edit Home lists, after the Folders row', () => {
     const rows = editorRows([{ chatId: 5, title: 'Workshop' }], [], [], true, [{ id: 3, title: 'Recipes' }])
-    assert.deepEqual(rows.map((r) => r.key), ['carousel', 'continue', 'recent', 'my-channels', 'folders', 'folder-3', 'unwatched', 'watch-later', 'chat-5', 'hints'])
-    assert.equal(rows[5].folderName, 'Recipes')
+    assert.deepEqual(rows.map((r) => r.key), ['carousel', 'continue', 'new-releases', 'recent', 'my-channels', 'folders', 'folder-3', 'unwatched', 'watch-later', 'chat-5', 'hints'])
+    assert.equal(rows[6].folderName, 'Recipes')
 })
 
 test("folder rows' own names survive a round trip, and garbage does not", () => {
@@ -96,7 +96,7 @@ test("folder rows' own names survive a round trip, and garbage does not", () => 
 test('Edit Home offers Unwatched videos and Watch later, after the folders and before the chats (DSC-F)', () => {
     assert.deepEqual(OPTIONAL, ['unwatched', 'watch-later'])
     const listed = editorRows([{ chatId: 1, title: 'One' }], []).map((e) => e.key)
-    assert.deepEqual(listed, ['carousel', 'continue', 'recent', 'my-channels', 'unwatched', 'watch-later', 'chat-1', 'hints'])
+    assert.deepEqual(listed, ['carousel', 'continue', 'new-releases', 'recent', 'my-channels', 'unwatched', 'watch-later', 'chat-1', 'hints'])
 })
 
 test('a starred group is listed with the channels, an unstarred one is not', () => {

@@ -41,6 +41,9 @@ const SETTINGS = {
     homeContinue: z.boolean(),
     homeRecent: z.boolean(),
     homeStarred: z.boolean(),
+    homeReleases: z.enum(['', 'on', 'off']),
+    releasesNoted: z.boolean(),
+    recentSort: z.enum(['Newest', 'Released']),
     homeHideWatched: z.boolean(),
     cardsLandscape: z.boolean(),
     // The apps' remember_searches: recent searches are kept to pick again (on by default).

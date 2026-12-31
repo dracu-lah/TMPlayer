@@ -58,7 +58,7 @@ const TILE = z.object({
 
 const ROW = z.object({
     key: text(300),
-    kind: z.enum(['continue', 'recent', 'chat']),
+    kind: z.enum(['continue', 'recent', 'chat', 'releases']),
     chatId: z.nullable(finite),
     title: z.nullable(text(500)),
     starredOnly: z.boolean(),

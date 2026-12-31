@@ -48,6 +48,7 @@ class HomeRowsTest {
         is HomeRow.Chat -> row.entries.flatMap(::idsOf)
         is HomeRow.NewEpisodes -> row.episodes.map { it.item.messageId }
         is HomeRow.Recent -> row.entries.flatMap(::idsOf)
+        is HomeRow.Releases -> row.entries.flatMap(::idsOf)
         is HomeRow.MyChannels -> row.channels.map { it.id }
         is HomeRow.Folders -> row.folders.map { it.id.toLong() }
         is HomeRow.FolderVideos -> row.entries.flatMap(::idsOf)
@@ -122,6 +123,7 @@ class HomeRowsTest {
                 is HomeRow.Chat -> row.entries.size
                 is HomeRow.NewEpisodes -> row.episodes.size
                 is HomeRow.Recent -> row.entries.size
+                is HomeRow.Releases -> row.entries.size
                 is HomeRow.MyChannels -> row.channels.size
                 is HomeRow.Folders -> row.folders.size
                 is HomeRow.FolderVideos -> row.entries.size

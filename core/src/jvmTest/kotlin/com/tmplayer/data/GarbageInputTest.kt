@@ -744,6 +744,8 @@ class GarbageInputTest {
                 LibraryCodec.decode("TMLI\t1\t1\t0\n" + text + "\nend\n")
                 LibraryCodec.decode("TMLI\t2\t1\t0\n" + text + "\nend\n")
                 LibraryCodec.decode("TMLI\t2\t1\t0\n1\t7\t0\t0\t600\t100\t0\t\t0\t0\t0\t\t" + text + "\nend\n")
+                LibraryCodec.decode("TMLI\t3\t1\t0\n1\t7\t0\t0\t600\t100\t0\t\t0\t0\t0\t\tn\t\t9\t" + text + "\nend\n")
+                com.tmplayer.online.releaseDay(text)
             }
             survive("ChatSnapshot.decode", text) { ChatSnapshot.decode(text) }
             // HX88: the profile list, whole, as one profile entry, and with a PIN line that is garbage.
@@ -1548,6 +1550,7 @@ class GarbageInputTest {
     fun jsonModelsNeverThrow() {
         val objects = texts.mapNotNull { runCatching { JSONObject(it) }.getOrNull() } + listOf(
             JSONObject("{\"title\":null,\"year\":\"x\",\"genres\":{},\"cast\":[null,1],\"runtime\":-5}"),
+            JSONObject("{\"provider\":\"Tmdb\",\"id\":\"1\",\"kind\":\"Show\",\"title\":\"t\",\"released\":\"x\",\"seasonDays\":{\"1\":[],\"x\":1},\"lastAired\":{\"airDate\":\"9999-99-99\"}}"),
             JSONObject("{\"start\":\"a\",\"end\":-1,\"kind\":[]}"),
             JSONObject("{\"id\":[],\"language\":5,\"files\":\"x\",\"download_count\":\"many\"}"),
         )
