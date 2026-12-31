@@ -9,6 +9,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -32,6 +34,7 @@ import com.tmplayer.data.HomeRow
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ShelfEntry
+import com.tmplayer.data.ThemeChoice
 import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Languages
 import com.tmplayer.i18n.Translator
@@ -55,8 +58,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * A television's Home says the options hint and a cut name in one strip at its foot, which lies
- * over no card text, nothing that takes focus, and not past the safe area.
+ * A television's Home says the options hint and a cut name in one pill at its foot, over a fade
+ * that hides the cards behind it, never over what has focus and not past the safe area. Its rows
+ * run to the screen's foot (no empty band under them, 2026-12-31).
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -99,7 +103,7 @@ class TvHomeFootStripTest {
         ),
     )
 
-    private fun home(font: Float, arabic: Boolean) {
+    private fun home(font: Float, arabic: Boolean, rowCount: Int = 2, names: List<String> = long) {
         Translator.use(if (arabic) "ar" else Languages.ENGLISH)
         FormFactor.override(true)
         Motion.reduced = true
@@ -110,10 +114,12 @@ class TvHomeFootStripTest {
                 org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, value),
             )
         }
-        val rows = listOf(
-            HomeRow.Chat(-5L, "Weekend series", long.mapIndexed { i, name -> video(-5L, i + 1, name) }, loaded = true),
-            HomeRow.Chat(-6L, "Travel clips", long.mapIndexed { i, name -> video(-6L, i + 11, name) }, loaded = true),
-        )
+        val rows = (0 until rowCount).map { row ->
+            HomeRow.Chat(
+                -5L - row, listOf("Weekend series", "Travel clips").getOrElse(row) { "Shelf $row" },
+                names.mapIndexed { i, name -> video(-5L - row, row * 10 + i + 1, name) }, loaded = true,
+            )
+        }
         rule.setContent {
             val density = LocalDensity.current.density
             CompositionLocalProvider(
@@ -170,13 +176,20 @@ class TvHomeFootStripTest {
         val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
         val (side, foot) = with(rule.density) { 48.dp.toPx() to 27.dp.toPx() }
         assertTrue("$step: strip $at inside the safe area of $screen", at.left >= side - 1 && at.right <= screen.right - side + 1 && at.bottom <= screen.bottom - foot + 1)
+        // Nothing the remote is on lies under the pill; other cards may, behind the fade.
         for (node in nodes) {
-            if (node.inStrip()) continue
-            val text = said(node)
-            val pressable = node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) != null
-            if (text.isEmpty() && !pressable) continue
+            if (node.inStrip() || node.config.getOrNull(SemanticsProperties.Focused) != true) continue
             val box = node.boundsInRoot
-            assertTrue("$step: strip $at lies over ${text.ifEmpty { "a button" }} at $box", !overlaps(at, box))
+            assertTrue("$step: strip $at lies over the focused ${said(node)} at $box", !overlaps(at, box))
+        }
+        // Beside the pill, down to the foot, there is only the page's ground: no card, no half name.
+        val pixels = rule.onRoot().captureToImage().toPixelMap()
+        val ground = pixels[2, pixels.height - 1]
+        for (y in at.top.toInt() + 1 until pixels.height step 3) {
+            for (x in 0 until pixels.width step 3) {
+                if (x >= at.left - 1 && x <= at.right + 1 && y <= at.bottom + 1) continue
+                assertEquals("$step: something shows beside the pill at $x,$y", ground, pixels[x, y])
+            }
         }
     }
 
@@ -228,6 +241,43 @@ class TvHomeFootStripTest {
     @Test @Config(qualifiers = P540) fun `540p Arabic`() = walk("540-10-ar", 1f, arabic = true)
 
     @Test @Config(qualifiers = P540) fun `540p Arabic large text`() = walk("540-13-ar", 1.3f, arabic = true)
+
+    /** Silent strip, five rows: the rows run to the screen's foot, with no plain band under them. */
+    private fun footReached() {
+        runBlocking { repeat(TILE_OPTIONS_HINT_SHOWS) { settings.bumpHint(HintIds.TILE_OPTIONS) } }
+        home(1f, arabic = false, rowCount = 5, names = listOf("Up", "Go", "On", "In"))
+        press(Key.DirectionDown)
+        assertEquals("nothing to say", null, strip())
+        val image = rule.onRoot().captureToImage()
+        val pixels = image.toPixelMap()
+        val ground = pixels[2, image.height - 1]
+        val x = with(rule.density) { 60.dp.roundToPx() }
+        assertTrue("a plain band at the foot, under column $x", (1..8).any { pixels[x, image.height - it] != ground })
+    }
+
+    @Test fun `1080p rows reach the foot`() = footReached()
+
+    @Test @Config(qualifiers = P540) fun `540p rows reach the foot`() = footReached()
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-notnight-xhdpi")
+    fun `the pill's words are light on a light page`() {
+        val app = SettingsStore(rule.activity)
+        runBlocking { app.setThemeChoice(ThemeChoice.Light) }
+        try {
+            home(1f, arabic = false)
+            val at = checkNotNull(strip()) { "no strip" }.boundsInRoot
+            val image = rule.onRoot().captureToImage()
+            val pixels = image.toPixelMap()
+            assertTrue("a light page", pixels[2, image.height - 1].luminance() > 0.7f)
+            val lightest = (at.top.toInt() + 4 until at.bottom.toInt() - 4).maxOf { y ->
+                (at.left.toInt() + 4 until at.right.toInt() - 4).maxOf { x -> pixels[x, y].luminance() }
+            }
+            assertTrue("words readable on the black pill, lightest $lightest", lightest > 0.5f)
+        } finally {
+            runBlocking { app.setThemeChoice(ThemeChoice.Default) }
+        }
+    }
 
     @Test
     fun `the strip says a name only when the card had to cut it`() {
