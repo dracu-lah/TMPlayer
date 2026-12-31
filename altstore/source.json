@@ -74,6 +74,16 @@
       },
       "versions": [
         {
+          "version": "1.29.15",
+          "buildVersion": "1",
+          "date": "2026-12-31T04:22:48Z",
+          "localizedDescription": "- Home has new rows you can add: My channels, your Telegram folders, Watch later, Unwatched videos and New episodes. Edit Home adds, removes, renames and reorders them\n- Telegram folders open as their own page, with search and a choice of icon\n- Browse your own videos by year and genre, or let Pick one for me choose\n- Search finds videos the app has already listed at once, even offline\n- Search shows videos from your own chats; online titles are now off unless you turn them on\n- Choose how the Chats tab behaves: shown, asking for your PIN, or hidden\n- Forgot a profile PIN? You can reset it with your Telegram two-step password, after the PIN was entered once in this version with two-step verification on\n- Hold a video to select several and mark them watched or unwatched\n- Hide watched videos on Home\n- One video in several copies gets one card, grouped by quality, and you can join or split cards\n- Series show seasons and episodes with the missing ones marked, and you can download a whole season\n- Better reading of video names, seasons and episodes in many languages, and better posters\n- A downloaded video brings the subtitle from its chat along, so it shows offline\n- A subtitle you picked from a chat comes back the next time you play the video\n- Option to show subtitles for a moment after you jump back\n- Settings: Reduce animations, Fast mode for slower devices, and a choice of card shape\n- Keeping your place across devices is quicker, and finished or removed videos stay away\n- A new app icon, fewer words and clearer menus, and many smaller fixes",
+          "downloadURL": "https://github.com/dracu-lah/TMPlayer/releases/download/apple-v1.29.15/TMPlayer-ios-1.29.15.ipa",
+          "size": 60571136,
+          "sha256": "79784bcc81d869b561aaca279726695480bd7ed559d9542ee8d1338082ab3a8e",
+          "minOSVersion": "26.4"
+        },
+        {
           "version": "1.29.3",
           "buildVersion": "3",
           "date": "2026-12-16T23:41:59Z",
@@ -101,14 +111,24 @@
         }
       },
       "iconURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/TMPlayer/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
-      "version": "1.29.3",
-      "versionDate": "2026-12-16T23:41:59Z",
-      "versionDescription": "- A refreshed look across the app\n- Settings with solid colour tiles, sliders for choices, a search that marks what it found, and a red Sign out\n- Search your chats\n- RAR video sets play\n- Sign-in waits for Telegram instead of timing out, and chats retry quietly before showing an error\n- Faster app start and smoother seek thumbnails\n- A new app icon",
-      "downloadURL": "https://github.com/dracu-lah/TMPlayer/releases/download/apple-v1.29.3-3/TMPlayer-ios-1.29.3-3.ipa",
-      "size": 53062765
+      "version": "1.29.15",
+      "versionDate": "2026-12-31T04:22:48Z",
+      "versionDescription": "- Home has new rows you can add: My channels, your Telegram folders, Watch later, Unwatched videos and New episodes. Edit Home adds, removes, renames and reorders them\n- Telegram folders open as their own page, with search and a choice of icon\n- Browse your own videos by year and genre, or let Pick one for me choose\n- Search finds videos the app has already listed at once, even offline\n- Search shows videos from your own chats; online titles are now off unless you turn them on\n- Choose how the Chats tab behaves: shown, asking for your PIN, or hidden\n- Forgot a profile PIN? You can reset it with your Telegram two-step password, after the PIN was entered once in this version with two-step verification on\n- Hold a video to select several and mark them watched or unwatched\n- Hide watched videos on Home\n- One video in several copies gets one card, grouped by quality, and you can join or split cards\n- Series show seasons and episodes with the missing ones marked, and you can download a whole season\n- Better reading of video names, seasons and episodes in many languages, and better posters\n- A downloaded video brings the subtitle from its chat along, so it shows offline\n- A subtitle you picked from a chat comes back the next time you play the video\n- Option to show subtitles for a moment after you jump back\n- Settings: Reduce animations, Fast mode for slower devices, and a choice of card shape\n- Keeping your place across devices is quicker, and finished or removed videos stay away\n- A new app icon, fewer words and clearer menus, and many smaller fixes",
+      "downloadURL": "https://github.com/dracu-lah/TMPlayer/releases/download/apple-v1.29.15/TMPlayer-ios-1.29.15.ipa",
+      "size": 60571136
     }
   ],
   "news": [
+    {
+      "identifier": "release-1-29-15-1",
+      "title": "TMPlayer 1.29.15",
+      "caption": "Home has new rows you can add: My channels, your Telegram folders, Watch later, Unwatched videos and New episodes. Edit Home adds, removes, renames and reorders them",
+      "date": "2026-12-31T04:22:48Z",
+      "tintColor": "#2AABEE",
+      "notify": true,
+      "appID": "org.tmplayer.ios",
+      "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/apple-v1.29.15"
+    },
     {
       "identifier": "release-1-29-3-3",
       "title": "TMPlayer 1.29.3 (build 3)",
