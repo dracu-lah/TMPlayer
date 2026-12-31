@@ -10,6 +10,7 @@
 @media (hover: hover) { .pop-menu .sort-chips .sort-chip.on:hover, .see-all-chips .sort-chip.on:hover { background: var(--chip-on, var(--fg)); } }
 .see-all-chips { padding-inline: 0; margin-block: 8px; }
 .sort-words { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+@media (max-width: 599px) { .sort-words > span:not(.sort-dot) { display: none; } .sort-words { min-width: 44px; justify-content: center; } }
 .see-all-line { margin-block-end: 16px; }
 .pop-menu .sort-clear { color: var(--accent); }
 /* The Sort button says a filter is on with a dot on its glyph. */

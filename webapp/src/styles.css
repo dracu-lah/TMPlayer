@@ -2458,7 +2458,7 @@ html[data-motion="reduce"] .chat-waiting .card-art { animation: none; }
 .row-note {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
+    align-items: center;
     column-gap: 0.75rem;
 }
 .row-note {
