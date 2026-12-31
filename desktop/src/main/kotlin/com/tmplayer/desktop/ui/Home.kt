@@ -872,7 +872,7 @@ private fun RowPage(
             val perLine = sizes.columnsFor(sizes.poster)
             if (feed != null && fed != null) {
                 // By release date nothing joins while scrolling, so no card moves under the pointer.
-                LoadMoreAhead(list, enabled = recent?.byRelease != true && fed.wants(scrolling = list.isScrollInProgress), ahead = FEED_LINES_AHEAD) {
+                LoadMoreAhead(list, enabled = recent?.orderRead != false && recent?.byRelease != true && fed.wants(scrolling = list.isScrollInProgress), ahead = FEED_LINES_AHEAD) {
                     if (recent != null) recent.more(perLine) else feed.loadMore()
                 }
             }
