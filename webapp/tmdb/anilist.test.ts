@@ -151,3 +151,9 @@ test('random shapes never throw', () => {
         assert.doesNotThrow(() => extrasOf(j))
     }
 })
+
+test('a release day only when AniList knows year, month and day', () => {
+    const one = (startDate: unknown) => candidates({ data: { Page: { media: [{ id: 1, title: { romaji: 'A' }, startDate }] } } })[0].released
+    assert.equal(one({ year: 2026, month: 3, day: 7 }), '2026-03-07')
+    for (const d of [{ year: 2026 }, { year: 2026, month: 3, day: null }, { year: 2026, month: 2, day: 30 }, { year: 'x', month: 'y', day: 'z' }, null, 'junk']) assert.equal(one(d), undefined)
+})

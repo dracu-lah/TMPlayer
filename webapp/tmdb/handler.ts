@@ -81,7 +81,7 @@
 // that leaves for TMDB: no chat, file or account.
 import { GROUP_ID, applySplit, buildSplit, chooseGroup, episodeGroups, extras, logo, splitEpisode, type Extras, type SeasonStop } from './extras.ts'
 import { mergeChoices } from './choices.ts'
-import { best, accepts, matchesAlias, normalise, sameLanguageTitle, undottedAcronym, withLanguageName, MATCHER_VERSION, parseHints, trusted, type Ask, type Candidate } from './match.ts'
+import { best, accepts, matchesAlias, normalise, sameLanguageTitle, undottedAcronym, withLanguageName, dayOf, MATCHER_VERSION, parseHints, trusted, type Ask, type Candidate } from './match.ts'
 import * as guide from '../shared/animeGuide.ts'
 import * as src from './anime-sources.ts'
 import * as skipSrc from './skiptimes.ts'
@@ -462,8 +462,10 @@ export function createHandler(deps: Deps) {
         const usual = Array.isArray(o.episode_run_time) ? o.episode_run_time.map(Number).find((n: number) => n > 0) : null
         const rawRuntime = film ? Number(o.runtime) : (usual ?? Number(o.last_episode_to_air?.runtime))
         const runtime = hasRuntime ? (Number.isFinite(rawRuntime) && rawRuntime > 0 ? Math.trunc(rawRuntime) : null) : undefined
+        const released = dayOf(film ? o.release_date : o.first_air_date)
         return {
             id: String(o.id),
+            ...(released ? { released } : {}),
             names: film ? [o.title ?? '', o.original_title ?? ''] : [o.name ?? '', o.original_name ?? ''],
             year: yearOf(film ? o.release_date : o.first_air_date),
             poster: typeof o.poster_path === 'string' && o.poster_path.startsWith('/') ? o.poster_path : null,
@@ -781,6 +783,7 @@ export function createHandler(deps: Deps) {
                     kind,
                     title: c.names.find((n) => n.trim()) ?? forAsk.title,
                     year: c.year,
+                    ...(c.released ? { released: c.released } : {}),
                     poster: c.poster,
                     backdrop: c.backdrop ?? null,
                     overview: c.overview ?? '',
@@ -1686,6 +1689,7 @@ export function createHandler(deps: Deps) {
         const names = [primaryName, ...akas].filter(Boolean)
         if (!names.length) return { kind: 'miss' }
         const year = yearOf(body.premiered)
+        const released = dayOf(body.premiered)
         const rawRuntime = Number(body.averageRuntime ?? body.runtime)
         const runtime = Number.isFinite(rawRuntime) && rawRuntime > 0 ? Math.trunc(rawRuntime) : null
         if (!accepts(candidateTitle, confidenceAsk.year, names, year, true, confidenceAsk.series, false, confidenceAsk.languages)) {
@@ -1710,6 +1714,7 @@ export function createHandler(deps: Deps) {
                 const detail = await retrying(key, `tv/${bridgedTmdbId}`, 'language=en-US')
                 if (detail.kind === 'ok') {
                     const c = candidate(false, detail.json)
+                    const bridgedDay = c.released ?? released
                     return {
                         kind: 'matched',
                         value: {
@@ -1719,6 +1724,7 @@ export function createHandler(deps: Deps) {
                             kind: 'show',
                             title: c.names.find((n) => n.trim()) ?? primaryName,
                             year: c.year ?? year,
+                            ...(bridgedDay ? { released: bridgedDay } : {}),
                             poster: c.poster,
                             backdrop: c.backdrop ?? null,
                             overview: c.overview ?? '',
@@ -1743,6 +1749,7 @@ export function createHandler(deps: Deps) {
                 kind: 'show',
                 title: primaryName,
                 year,
+                ...(released ? { released } : {}),
                 poster: null,
                 posterUrl,
                 backdrop: null,
@@ -1820,6 +1827,7 @@ export function createHandler(deps: Deps) {
                             kind,
                             title: c.names.find((n) => n.trim()) ?? candidateTitle,
                             year: c.year,
+                            ...(c.released ? { released: c.released } : {}),
                             poster: c.poster,
                             backdrop: c.backdrop ?? null,
                             overview: c.overview ?? '',

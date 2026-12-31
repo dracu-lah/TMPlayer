@@ -8,7 +8,7 @@
 // AniList's pictures are full addresses; the page only ever names a file by a short path, so each
 // is cut to "/al/<tail>" (cover, banner or character) and served by the worker's own image route
 // from AniList's image host, the way TMDB's are.
-import type { Candidate } from './match.ts'
+import { dayOf, type Candidate } from './match.ts'
 import type { Extras, Person } from './extras.ts'
 import { rating } from './extras.ts'
 import { plain } from '../shared/plain.ts'
@@ -21,7 +21,7 @@ const IMAGES = 'https://s4.anilist.co/file/anilistcdn'
 /** AniListApi.QUERY: five titles by name, adult ones left out. */
 export const SEARCH_QUERY =
     'query ($search: String) { Page(perPage: 5) { media(search: $search, type: ANIME, isAdult: false) { ' +
-    'id format seasonYear startDate { year } title { romaji english native } synonyms ' +
+    'id format seasonYear startDate { year month day } title { romaji english native } synonyms ' +
     'description(asHtml: false) coverImage { large } bannerImage genres } } }'
 
 /** AniListApi.EXTRAS_QUERY: genres, score, episode length, trailer and the main characters with their voices. */
@@ -82,10 +82,14 @@ export function candidates(json: unknown): AniCandidate[] {
         const synonyms = Array.isArray(m.synonyms) ? m.synonyms.slice(0, NAMES_MAX) : []
         const names = [title.english, title.romaji, title.native, ...synonyms].map((n) => text(n)).filter(Boolean).slice(0, NAMES_MAX)
         const year = [m.seasonYear, object(m.startDate)?.year].map(Number).find((y) => Number.isInteger(y) && y > 1800 && y < 2200) ?? null
+        // A date AniList knows only the year or month of is no day.
+        const start = object(m.startDate)
+        const released = dayOf([start?.year, start?.month, start?.day].map((n) => String(n).padStart(2, '0')).join('-'))
         out.push({
             id: String(m.id),
             names,
             year,
+            ...(released ? { released } : {}),
             poster: imagePath(object(m.coverImage)?.large),
             originalLanguage: 'ja',
             ...(Array.isArray(m.genres) ? { genres: m.genres.filter((g: unknown) => typeof g === 'string').slice(0, 12) } : {}),

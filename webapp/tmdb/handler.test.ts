@@ -56,7 +56,7 @@ test('a film is found by its title and year and answered with the poster path', 
     const handle = createHandler(m.deps)
     const r = await get(handle, '/tmdb/poster?k=film&t=Clap&y=2022')
     assert.equal(r.status, 200)
-    assert.deepEqual(await r.json(), { match: true, id: '2', kind: 'film', title: 'Clap', year: 2022, poster: '/p2abcdefgh.jpg', backdrop: '/b2abcdefghij.jpg', overview: 'A gentle giant of a rabbit.' })
+    assert.deepEqual(await r.json(), { match: true, id: '2', kind: 'film', title: 'Clap', year: 2022, released: '2022-05-01', poster: '/p2abcdefgh.jpg', backdrop: '/b2abcdefghij.jpg', overview: 'A gentle giant of a rabbit.' })
     assert.equal(m.calls.length, 1)
     assert.equal(m.calls[0].searchParams.get('query'), 'Clap')
     assert.equal(m.calls[0].searchParams.get('year'), '2022')
@@ -626,4 +626,21 @@ test('fanart.tv route, extras clearlogo fallback for films and TVDB shows, image
     const directText = await directRes.text()
     assert.ok(!directText.includes(FA_KEY))
     assert.deepEqual(JSON.parse(directText), { url: 'https://assets.fanart.tv/fanart/tv/81189/hdtvlogo/show-clear.png', configured: true })
+})
+
+test('a show answers with its first day, and junk where a date stands is left out', async () => {
+    const ok = mock(() => j({ results: [show(5, 'Harbour Notes', 2019)] }))
+    assert.equal((await (await get(createHandler(ok.deps), '/tmdb/poster?k=show&t=Harbour+Notes&s=1')).json()).released, '2019-01-10')
+    for (const date of ['', '2019', '2019-02-30', '9999-99-99', '2019-01-10abcdefghij', 7, null]) {
+        const m = mock(() => j({ results: [{ ...show(5, 'Harbour Notes', 2019), first_air_date: date }] }))
+        const body = await (await get(createHandler(m.deps), '/tmdb/poster?k=show&t=Harbour+Notes&s=1')).json()
+        assert.equal(body.match, true)
+        assert.ok(!('released' in body), String(date))
+    }
+})
+
+test('the picker carries each title\u2019s day', async () => {
+    const m = mock((u) => j({ results: u.pathname.endsWith('/search/movie') ? [film(2, 'Clap', 2022)] : [] }))
+    const { choices } = await (await get(createHandler(m.deps), '/tmdb/search?k=film&t=Clap&y=2022')).json()
+    assert.equal(choices[0].released, '2022-05-01')
 })
