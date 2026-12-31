@@ -134,7 +134,7 @@ internal fun <T> SegmentedChoiceRow(
                             if (choiceIcon == null) {
                                 SegmentLabel(label(choice))
                             } else {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 6.dp)) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = Space.X2)) {
                                     androidx.compose.material3.Icon(choiceIcon(choice), contentDescription = null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize))
                                     // Shrunk to its cell rather than broken in two: a long word at a large font.
                                     com.tmplayer.player.FitText(label(choice), M3Theme.typography.labelLarge, lines = 2)
