@@ -198,12 +198,23 @@ class OnlineMetadata(
     }
 
     /**
-     * Keeps the genres of [info] with [item] in the index, for the Genre chip. No request.
-     * [replaces]: the viewer picked this title, so one without genres takes the old ones off.
+     * Keeps the genres of [info] with [item] in the index, for the Genre chip, and its release
+     * days. No request. [replaces]: the viewer picked this title, so what it does not say is taken off.
      */
     fun noteGenres(item: MediaItem, info: MetaInfo, replaces: Boolean = false) {
-        if (!store.now.enabled || (info.genreMask == 0L && !replaces)) return
-        com.tmplayer.data.LibraryIndex.setGenres(mapOf(item.id to info.genreMask), (now() / 1000).toInt())
+        if (!store.now.enabled) return
+        val at = (now() / 1000).toInt()
+        if (info.genreMask != 0L || replaces) com.tmplayer.data.LibraryIndex.setGenres(mapOf(item.id to info.genreMask), at)
+        val film = info.kind == MetaKind.Film
+        val season = if (film) null else info.episode?.season ?: item.parsedName.season ?: info.titleSeason
+        val number = info.episode?.number ?: item.parsedName.episode
+        // The premiere is the first season's day, not a later one's.
+        val released = if (film) info.released else info.seasonDays[season] ?: info.released.takeIf { season == null || season == 1 }
+        val aired = if (film) null else releaseDay(info.episode?.airDate)
+            ?: releaseDay(info.lastAired?.takeIf { it.season == season && it.episode == number }?.airDate)
+        if (released != null || aired != null || replaces) {
+            com.tmplayer.data.LibraryIndex.setReleased(item.id, released, aired, at, replaces)
+        }
     }
 
     fun setSkipTimes(value: Boolean) = store.update { it.copy(skipTimes = value) }
@@ -1159,6 +1170,9 @@ class OnlineMetadata(
         originalLanguage = candidate.originalLanguage.lowercase(),
         incomplete = incomplete,
         genreMask = candidate.genreMask,
+        released = candidate.released,
+        seasonDays = candidate.seasonDays,
+        lastAired = candidate.lastAired,
     )
 
     private fun splitTrailingSeason(title: String): Pair<String, Int>? {
@@ -1347,6 +1361,7 @@ class OnlineMetadata(
                 language = ENGLISH,
                 incomplete = bridge is BridgeResult.Failed,
                 genreMask = show.genreMask,
+                released = show.released,
             ),
         )
     }
@@ -1423,6 +1438,7 @@ class OnlineMetadata(
                 language = ENGLISH,
                 aliases = found.names.filter { it.isNotBlank() }.distinct().take(ALIASES),
                 genreMask = found.genreMask,
+                released = found.released,
             ),
         )
     }

@@ -220,7 +220,7 @@ class LibraryIndexTest {
         LibraryIndex.note(listOf(video(1), video(2)))
         disk.save()
         val whole = file.readText()
-        val bad = listOf("", "nonsense", whole.dropLast(20), whole.replaceFirst("TMLI\t2", "TMLI\t9"), whole.replaceFirst("\t2\t0", "\t900000000\t0"))
+        val bad = listOf("", "nonsense", whole.dropLast(20), whole.replaceFirst("TMLI\t3", "TMLI\t9"), whole.replaceFirst("\t2\t0", "\t900000000\t0"))
         for (text in bad) {
             assertNull(LibraryCodec.decode(text))
             LibraryIndex.clear()

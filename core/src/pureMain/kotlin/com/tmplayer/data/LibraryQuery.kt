@@ -51,6 +51,12 @@ data class LibraryEntry(
     /** The title Telegram's answer showed, where it differs from [name]. */
     val title: String = "",
     val sizeBytes: Long = 0,
+    /** The day the title or its season came out, as days since 1970; null while unknown. */
+    val released: Int? = null,
+    /** The day this episode itself first aired; unlike [released] it says nothing of the season's other files. */
+    val aired: Int? = null,
+    /** When [released] and [aired] were learnt, in epoch seconds; 0 for never. */
+    val releasedAt: Int = 0,
 ) {
     val id: String get() = "$chatId:$messageId"
 
