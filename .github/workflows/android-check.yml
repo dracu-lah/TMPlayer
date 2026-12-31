@@ -49,8 +49,9 @@ jobs:
       # shared Compose half that the desktop app builds on too. Their tests run on a plain JVM,
       # the way the desktop runs them. Both are Kotlin Multiplatform libraries on AGP's own
       # plugin, which has no Android host tests here, so jvmTest is the whole of their suites.
+      # :core:jsNodeTest runs the web player's rules (the JS target), which jvmTest does not reach.
       - name: Run core and ui tests
-        run: ./gradlew :core:jvmTest :ui:jvmTest
+        run: ./gradlew :core:jvmTest :ui:jvmTest :core:jsNodeTest
 
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug
