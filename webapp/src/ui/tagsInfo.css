@@ -28,7 +28,7 @@ html[data-form=tv] .tags-info .tags-button + .tags-tip { display: none; }
 dialog.confirm.tags-dialog { padding: 0; }
 .tags-body { display: flex; flex-direction: column; gap: 16px; padding: 24px; }
 html[data-form=tv] .tags-button { width: calc(var(--dp) * 48); height: calc(var(--dp) * 48); }
-html[data-form=tv] .tags-button:focus { outline: calc(var(--dp) * 3) solid var(--accent); outline-offset: calc(var(--dp) * 2); }
+html[data-form=tv] .tags-button:focus { outline: var(--tv-ring) solid var(--accent); outline-offset: calc(var(--dp) * -3); }
 html[data-form=tv] dialog.tags-dialog { width: calc(var(--dp) * 560); max-height: calc(var(--dp) * 460); }
 html[data-form=tv] .tags-lines { font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 22); }
 .detail-copy-head { display: flex; align-items: center; gap: 8px; }
