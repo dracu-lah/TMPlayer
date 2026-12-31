@@ -671,6 +671,11 @@ internal fun HomePane(
         val rowLine by androidx.compose.runtime.rememberUpdatedState(if (headerOnArt) barPx else 0f)
         val lastRow by androidx.compose.runtime.rememberUpdatedState(listed.lastOrNull()?.key)
         val focusRoom = with(density) { Tv.FocusClearance.toPx() }
+        // The list runs to the screen's foot: a button brought there stays over the overscan, and a
+        // first row left where Home opened it stays over the foot strip.
+        val safeFoot = with(density) { Tv.SafeV.toPx() }
+        val stripRoom = if (touch) 0.dp else tvFootRoom()
+        val stripPx by androidx.compose.runtime.rememberUpdatedState(with(density) { stripRoom.toPx() })
         val firstRow by androidx.compose.runtime.rememberUpdatedState(listed.firstOrNull()?.key)
         val carouselAbove by androidx.compose.runtime.rememberUpdatedState(carousel)
         val calm = remember(barPx, listState) {
@@ -697,8 +702,8 @@ internal fun HomePane(
                         val foot = top + row.size
                         return@calmVertical when {
                             top < rowLine -> top - rowLine
-                            foot <= container -> 0f
-                            else -> minOf(foot - container + focusRoom, top - rowLine)
+                            foot <= container - safeFoot -> 0f
+                            else -> minOf(foot - (container - safeFoot) + focusRoom, top - rowLine)
                         }
                     }
                     if (row.key !in rowKeys) return@calmVertical null
@@ -706,7 +711,7 @@ internal fun HomePane(
                     // top, when it fits there whole: taking the start focus must not move the page.
                     if (!carouselAbove && row.key == firstRow && listState.firstVisibleItemIndex == 0) {
                         val scrolledBy = listState.firstVisibleItemScrollOffset
-                        if (row.offset - info.viewportStartOffset + scrolledBy + row.size <= container) return@calmVertical -scrolledBy.toFloat()
+                        if (row.offset - info.viewportStartOffset + scrolledBy + row.size <= container - stripPx) return@calmVertical -scrolledBy.toFloat()
                     }
                     return@calmVertical top - rowLine
                 }
@@ -717,9 +722,8 @@ internal fun HomePane(
         // The states every tile reads, collected once for Home rather than per tile ([LocalTileShared]).
         val tileShared = com.tmplayer.ui.components.rememberTileShared()
         val hintSlot = remember { com.tmplayer.ui.components.HintSlot() }
-        // The hint and a cut name are said at the foot, in room the list leaves free for them.
+        // The hint and a cut name are said at the foot, over the rows' fade ([TvFootStrip]).
         val tileStrip = remember { com.tmplayer.ui.components.TileStrip() }
-        val footRoom = if (touch) 0.dp else tvFootRoom()
         CompositionLocalProvider(
             com.tmplayer.ui.components.LocalTileOptionsHint provides tileHint,
             com.tmplayer.ui.components.LocalHintSlot provides hintSlot,
@@ -767,7 +771,7 @@ internal fun HomePane(
                     // No keepTopInSight here: with one row it scrolled the page back to the top after `held` had
                     // put the row under the bar, so every Left or Right moved the page up and down (2026-12-21).
                     // The carousel comes back whole by scrollToItem(0) and FEATURED_KEY in `held`.
-                    modifier = Modifier.fillMaxSize().padding(bottom = footRoom).glideJumps(horizontal = false).then(
+                    modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).then(
                         if (touch) {
                             Modifier
                         } else {
@@ -797,7 +801,7 @@ internal fun HomePane(
                                 val page = listState.layoutInfo
                                 val foot = page.visibleItemsInfo.lastOrNull()
                                 if (foot != null && foot.index == page.totalItemsCount - 1 &&
-                                    foot.offset - page.viewportStartOffset + foot.size <= page.viewportSize.height
+                                    foot.offset - page.viewportStartOffset + foot.size <= page.viewportSize.height - safeFoot
                                 ) {
                                     return@onPreviewKeyEvent true
                                 }
@@ -827,8 +831,9 @@ internal fun HomePane(
                         // stands below it: the hint is one line, so the list keeps that room itself.
                         bottom = when {
                             touch -> if (headerOnArt) maxOf(bottom, endRoom) else bottom
-                            headerOnArt -> maxOf(Tv.FocusClearance, endRoom - footRoom)
-                            else -> Tv.FocusClearance
+                            // The list's end alone stays clear of the foot strip.
+                            headerOnArt -> maxOf(stripRoom, endRoom)
+                            else -> stripRoom
                         },
                     ),
                     verticalArrangement = Arrangement.spacedBy(if (touch) ROW_GAP_TOUCH else ROW_GAP_TV),
@@ -1359,7 +1364,8 @@ internal fun HomePane(
             TvFootStrip(
                 name = { tileStrip.name },
                 hint = { tileStrip.hint },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(start = Tv.SafeH, end = Tv.SafeH, bottom = Tv.SafeV),
+                modifier = Modifier.align(Alignment.BottomCenter),
+                ground = Tone.background,
             )
         }
         ScrollToTop(listState)

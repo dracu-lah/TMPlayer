@@ -155,10 +155,10 @@ class HomeEndTest {
     private fun focused(text: String): Boolean =
         rule.onAllNodes(isFocused() and hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
-    /** Where Home's list ends: over the strip's room at the screen's foot. */
+    /** The lowest line a button may stand on: Home's list runs to the screen's foot, less the safe area. */
     private fun listBottom(): Float = rule.onAllNodes(
         androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange),
-    ).fetchSemanticsNodes().first().boundsInRoot.bottom
+    ).fetchSemanticsNodes().first().boundsInRoot.bottom - with(rule.density) { com.tmplayer.ui.theme.Tv.SafeV.toPx() }
 
     private fun headingTop(): Float = (rule.onAllNodes(hasText("Last")).fetchSemanticsNodes().firstOrNull()?.positionInRoot?.y ?: Float.NaN)
 
@@ -175,7 +175,7 @@ class HomeEndTest {
         assertTrue("on Edit Home", focused(L.homeEdit))
         val window = rule.onRoot().fetchSemanticsNode().boundsInRoot
         val button = edit()
-        assertTrue("Edit Home is whole, got $button in $window", button.bottom <= window.bottom && button.height > 0f)
+        assertTrue("Edit Home is whole and in the safe area, got $button in $window", button.bottom <= listBottom() + 1 && button.height > 0f)
         val moved = onRow - headingTop()
         // Either nothing moved, or just far enough: the button then stands at the window's foot.
         assertTrue(
@@ -257,7 +257,7 @@ class HomeEndTest {
         )
         val window = rule.onRoot().fetchSemanticsNode().boundsInRoot
         val button = edit()
-        assertTrue("Edit Home is whole, got $button in $window", button.bottom <= window.bottom && button.height > 0f)
+        assertTrue("Edit Home is whole and in the safe area, got $button in $window", button.bottom <= listBottom() + 1 && button.height > 0f)
         assertTrue("Edit Home is at the foot, not thrown up: $button in $window", listBottom() - button.bottom <= 64f)
     }
 }
