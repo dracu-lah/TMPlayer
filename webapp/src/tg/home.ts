@@ -10,7 +10,7 @@ import { across, lookup, newestOf, goneAmong, tilesOf, unwatchedVideos } from '.
 import { chatItem, chatList, knownChats } from './dialogs'
 import { rememberHomeChats } from './recent'
 import { chatProtects, itemOf, rawOf } from './media'
-import { noteListed, sensitiveListed } from './releases'
+import { heldFromReleases, noteListed } from './releases'
 import type { ChatItem, HomePage, HomeRow, HomeView, Tile, VideoItem } from './types'
 
 /** Chats read at once: enough to fill a screen quickly, few enough to stay polite to Telegram (HomeViewModel.PARALLEL). */
@@ -179,7 +179,9 @@ export async function homePage(tg: TelegramClient, view: HomeView, signal: Abort
         // Read only while the row is on; a video deleted since it was listed is not offered.
         const unwatched = layout.added.split(',').includes('unwatched') ? unwatchedVideos(r, view, [...[...loaded.values()].flatMap((l) => l.videos), ...(recent ?? [])], items).filter((v) => !deleted.has(v.id)) : []
         offered = unwatched.flatMap((v) => items.get(v.id) ?? [])
-        const built = r.home(resumes ?? [], pickedChats, view.starred, [...loaded.values()], recent, plan.autoPick && !listEnough(), layout, plan.recentFrom ?? null, plan.noneChosen, view.watched, unwatched, view.days ?? [], (noteListed(items), sensitiveListed()), Math.floor(Date.now() / 86_400_000), releasesShown)
+        noteListed(items)
+        const held = heldFromReleases([...[...loaded.values()].flatMap((l) => l.videos), ...(recent ?? [])], items)
+        const built = r.home(resumes ?? [], pickedChats, view.starred, [...loaded.values()], recent, plan.autoPick && !listEnough(), layout, plan.recentFrom ?? null, plan.noneChosen, view.watched, unwatched, view.days ?? [], held, Math.floor(Date.now() / 86_400_000), releasesShown)
         releasesShown = built.some((row) => row.kind === 'releases')
         // The copies a row's cards choose among (HX38), looked up only when a card has more than one.
         const videoOf = lookup((function* () {
