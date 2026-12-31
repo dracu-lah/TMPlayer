@@ -91,6 +91,21 @@ lists to [tv-lists.md](tv-lists.md).
   placeholders (1.2 s, no gradient; `Motion.television`). Loaders use `IndeterminateSpinner`: on Android the
   platform ProgressBar, animated on the RenderThread, so it keeps turning when the main thread stalls. No hover or touch-only motion.
 
+## What was read for the one curve (2026-12-24)
+
+The rules it led to are in [motion.md](motion.md) and stand on their own. Google's pages:
+
+| Page | What it says | What we did |
+| --- | --- | --- |
+| [Android TV focus system](https://developer.android.com/design/ui/tv/guides/styles/focus-system) | Scale steps 1.025, 1.05, 1.1; outline, glow or colour | 1.04 and 1.08 lie between; no outline |
+| [Android TV tabs](https://developer.android.com/design/ui/tv/guides/components/tabs) | The content slides the way the tab moved | `Beside` |
+| [Predictive back](https://developer.android.com/design/ui/mobile/guides/patterns/predictive-back) | The page shrinks to 90 per cent under the gesture; letting go early returns it | Kept |
+| [Material motion for Views](https://github.com/material-components/material-components-android/blob/master/docs/theming/Motion.md) | Six springs by size: small fast, part default, whole screen slow | Size picks the length; not the six springs |
+| [Compose animation specs](https://developer.android.com/develop/ui/compose/animation/customize) | A spring keeps its speed when its target changes, a tween does not | Springs wherever a finger can be |
+
+Left open then: the system's own reduced motion counts as Off on every device. On an iPhone, a computer
+and in a browser that switch asks for less motion rather than none, so Subtle would also be an answer there.
+
 ## Television recipes (AN-1b, 2026-12-23)
 
 One each, in `Motion.kt`, `GlideScroll.kt` and `TabHighlight.kt`. Full: all. Subtle: short fades and
@@ -113,7 +128,7 @@ first frame, no key is consumed, draw and layer phase only, no frames at rest.
 
 ## Controls: press, state change, toggle (AN-1a, 2026-12-23)
 
-The pattern taken from Material 3, tvOS and Google TV: the press answers on the input frame, a control
+The pattern: the press answers on the input frame, a control
 gives way a little and comes back with no bounce, and a change of state is a short fade or a short
 travel, never both a wait and a flourish. The looks stay ours.
 
