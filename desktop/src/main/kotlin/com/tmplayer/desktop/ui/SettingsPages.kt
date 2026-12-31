@@ -75,7 +75,11 @@ import kotlinx.coroutines.Dispatchers
 import com.tmplayer.platform.Background
 import kotlinx.coroutines.launch
 import com.tmplayer.data.Effects
+import com.tmplayer.data.BlurChoice
 import com.tmplayer.data.FastChoice
+import com.tmplayer.ui.theme.automaticOnOffIcon
+import com.tmplayer.ui.theme.blurChoiceLabel
+import com.tmplayer.ui.theme.blurDetail
 import com.tmplayer.desktop.os.DesktopFastMode
 import com.tmplayer.ui.theme.fastChoiceLabel
 import com.tmplayer.ui.theme.fastModeDetail
@@ -97,7 +101,7 @@ private fun FastModeRow(settings: SettingsStore) {
     val machine by DesktopFastMode.shared.machine.collectAsState()
     val verdict by remember(settings, machine) { settings.fastMode(machine.facts) }.collectAsState(initial = null)
     Setting(s.settingsFastMode, s.fastModeDetail(choice, verdict), icon = TmIcons.Flash) {
-        Segments(FastChoice.entries, choice, { s.fastChoiceLabel(it) }) { picked -> scope.launch { settings.setFastChoice(picked) } }
+        Segments(FastChoice.entries, choice, { s.fastChoiceLabel(it) }, choiceIcon = { automaticOnOffIcon(it.ordinal) }) { picked -> scope.launch { settings.setFastChoice(picked) } }
     }
 }
 
@@ -111,6 +115,19 @@ private fun EffectsRow(settings: SettingsStore) {
     val still = com.tmplayer.ui.theme.rememberReducedMotion() || system.reduceMotion == true
     Toggle(s.settingsEffects, s.effectsDetail(level, still), level.reduced, icon = TmIcons.Frames) { on ->
         scope.launch { settings.setEffects(Effects.reducing(on)) }
+    }
+}
+
+/** "Reduce blur": glass and blurred backdrops, never an 18+ picture's blur. */
+@Composable
+private fun ReduceBlurRow(settings: SettingsStore) {
+    val s = LocalStrings.current
+    val scope = rememberCoroutineScope()
+    val choice by settings.blurChoice.collectAsState(initial = BlurChoice.Automatic)
+    Setting(s.settingsReduceBlur, s.blurDetail(choice), icon = TmIcons.Layers) {
+        Segments(BlurChoice.entries, choice, { s.blurChoiceLabel(it) }, choiceIcon = { automaticOnOffIcon(it.ordinal) }) { picked ->
+            scope.launch { settings.setBlurChoice(picked) }
+        }
     }
 }
 
@@ -182,6 +199,7 @@ internal fun AppearanceRows(state: ShellState) {
     }
     FastModeRow(settings)
     EffectsRow(settings)
+    ReduceBlurRow(settings)
     Action(s.settingsLanguage, s.languageRowDetail(language), TmIcons.Language) { pickingLanguage = true }
     // The big-screen mode for a computer on a television (plan 8.7). Desktop or TV, no Auto: a
     // computer cannot tell a television from a monitor, so the viewer, or `--tv`, says so.

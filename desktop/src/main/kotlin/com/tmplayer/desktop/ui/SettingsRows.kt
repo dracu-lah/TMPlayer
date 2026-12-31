@@ -386,7 +386,14 @@ internal fun Toggle(
 
 /** A few short choices side by side, as the theme row has them; each segment takes the ring. */
 @Composable
-internal fun <T> Segments(choices: List<T>, selected: T, label: @Composable (T) -> String, onPick: (T) -> Unit) {
+internal fun <T> Segments(
+    choices: List<T>,
+    selected: T,
+    label: @Composable (T) -> String,
+    /** Each choice's own icon, over its word, in place of the check mark. */
+    choiceIcon: ((T) -> ImageVector)? = null,
+    onPick: (T) -> Unit,
+) {
     val mark = remember { com.tmplayer.ui.components.GlideMark() }
     SingleChoiceSegmentedButtonRow(Modifier.glideSegments(mark)) {
         choices.forEachIndexed { index, choice ->
@@ -399,9 +406,17 @@ internal fun <T> Segments(choices: List<T>, selected: T, label: @Composable (T) 
                 interactionSource = interactions,
                 modifier = Modifier.glideSlot(mark, selected == choice).keyboardRing(interactions, shape),
                 colors = glideSegmentColors(),
+                icon = { if (choiceIcon == null) SegmentedButtonDefaults.Icon(selected == choice) },
             ) {
                 // Segments share the row equally: where a wider font leaves one too little, its words take a second line.
-                Text(label(choice), maxLines = 2, textAlign = TextAlign.Center)
+                if (choiceIcon == null) {
+                    Text(label(choice), maxLines = 2, textAlign = TextAlign.Center)
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 4.dp)) {
+                        Icon(choiceIcon(choice), contentDescription = null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize))
+                        Text(label(choice), maxLines = 2, textAlign = TextAlign.Center)
+                    }
+                }
             }
         }
     }

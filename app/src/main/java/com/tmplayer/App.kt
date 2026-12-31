@@ -282,6 +282,9 @@ class App : Application() {
                 kotlinx.coroutines.flow.combine(store.highContrast, com.tmplayer.ui.theme.systemHighContrast(this@App)) { app, system -> app || system }
                     .collect { com.tmplayer.ui.theme.Frost.highContrast = it }
             }
+            // "Reduce blur", and the system's own switch for it, which Automatic follows.
+            launch { store.blurChoice.collect { com.tmplayer.ui.theme.Frost.choice = it } }
+            launch { com.tmplayer.ui.theme.systemBlurOff(this@App).collect { com.tmplayer.ui.theme.Frost.deviceOff = it } }
             // "Vibrate on tap" covers the app's toggles as well as the player's.
             launch { store.touchPrefs.collect { com.tmplayer.ui.components.Micro.haptics = it.haptics } }
         }

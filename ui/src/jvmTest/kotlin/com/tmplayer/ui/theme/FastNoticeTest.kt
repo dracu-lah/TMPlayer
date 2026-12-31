@@ -100,4 +100,23 @@ class FastNoticeTest {
             }
         }
     }
+
+    @Test
+    fun `every locale has Reduce blur in its own words`() {
+        val en = Translator.english()
+        for (language in Languages.all) {
+            val s = Translator.load(language.tag)
+            val lines = listOf(
+                s.settingsReduceBlur, s.settingsReduceBlurDetail, s.settingsReduceBlurOnDevice,
+                s.settingsReduceBlurOnEffects, s.settingsReduceBlurOnFast, s.settingsReduceBlurOffNow,
+            )
+            assertTrue(language.tag, lines.all { it.isNotBlank() })
+            assertFalse(language.tag, lines.any { '\u2013' in it || '\u2014' in it })
+            assertTrue(language.tag, s.text("settings.keywords_reduce_blur").contains("blur"))
+            if (language.tag != Languages.ENGLISH) {
+                assertNotEquals(language.tag, en.settingsReduceBlurDetail, s.settingsReduceBlurDetail)
+                assertNotEquals(language.tag, en.settingsEffectsFullDetail, s.settingsEffectsFullDetail)
+            }
+        }
+    }
 }

@@ -21,7 +21,7 @@ import { SignOut } from './SignOut'
 import { VersionFooter } from '../../ui/VersionFooter'
 import { PinRows, ProfileMenuButton, RemoveAllButton } from '../../ui/Profiles'
 import { Install, StorageBlock } from './Storage'
-import { chosenDetail, FastChoices, LayoutChoices, LICENCES, ThemeChoices } from './shared'
+import { BlurChoices, chosenDetail, FastChoices, LayoutChoices, LICENCES, ThemeChoices } from './shared'
 import { Icon } from '../../ui/Icon'
 import { ChatsTabRow } from '../../ui/ChatsTabRow'
 
@@ -182,6 +182,9 @@ export function TvSettings() {
                         </Show>
                         <TvPanel title={t('settings.fast_mode')} id="fast-label" anchor={rowDomId('fast_mode')}>
                             <FastChoices />
+                        </TvPanel>
+                        <TvPanel title={t('settings.reduce_blur')} id="blur-label" anchor={rowDomId('reduce_blur')}>
+                            <BlurChoices />
                         </TvPanel>
                     </Match>
                     <Match when={page() === 'home'}>

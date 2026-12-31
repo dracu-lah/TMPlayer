@@ -325,6 +325,8 @@ object SettingsMap {
         row("fast_mode", a, "settings.fast_mode", PTD, listOf("settings.fast_mode_detail", "settings.fast_mode_on_device", "settings.fast_mode_on_slow", "settings.fast_mode_on_renderer", "settings.fast_mode_off_now"), keywords = true)
         // How much moves and is drawn ([Effects]): one switch for motion, effects and glass.
         row("effects", a, "settings.effects", PTD, listOf("settings.effects_full_detail", "settings.effects_subtle_detail", "settings.effects_off_detail"), keywords = true)
+        // Glass and blurred backdrops ([ReduceBlur]), never the blur over an 18+ picture.
+        row("reduce_blur", a, "settings.reduce_blur", PTD, listOf("settings.reduce_blur_detail", "settings.reduce_blur_on_device", "settings.reduce_blur_on_effects", "settings.reduce_blur_on_fast", "settings.reduce_blur_off_now"), keywords = true)
         row("high_contrast_focus", a, "settings.high_contrast_focus", T, listOf("settings.high_contrast_focus_detail"))
         row("start_fullscreen", a, "settings.start_fullscreen", D, onOff("settings.start_fullscreen"))
         row("compact_nav", a, "settings.compact_nav", D)

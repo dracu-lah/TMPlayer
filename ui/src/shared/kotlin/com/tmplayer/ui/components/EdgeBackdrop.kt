@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.Thumbnails
+import com.tmplayer.ui.theme.Frost
 import com.tmplayer.ui.theme.Motion
 
 /**
@@ -257,7 +258,7 @@ fun EdgeBackdropOf(
                 if (picture != null && upright) {
                     Box(place) {
                         // Not on a television: a blur that size is a full screen pass on a stick's GPU.
-                        if (!Motion.television) {
+                        if (!Motion.television && Frost.softPictures) {
                             BlurredPicture(
                                 picture,
                                 UPRIGHT_FIELD_BLUR,
@@ -275,7 +276,7 @@ fun EdgeBackdropOf(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                } else if (picture != null && lowRes && !Motion.television) {
+                } else if (picture != null && lowRes && !Motion.television && (Frost.softPictures || step.privacy)) {
                     BlurredPicture(
                         picture,
                         STAND_IN_BLUR,

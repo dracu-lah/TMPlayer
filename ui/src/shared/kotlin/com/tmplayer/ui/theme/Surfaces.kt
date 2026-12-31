@@ -1,5 +1,7 @@
 package com.tmplayer.ui.theme
 
+import com.tmplayer.data.BlurChoice
+import com.tmplayer.data.ReduceBlur
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -80,16 +82,26 @@ object Frost {
      */
     var highContrast: Boolean by mutableStateOf(false)
 
+    /** "Reduce blur" as chosen on this device, set by the app. */
+    var choice: BlurChoice by mutableStateOf(BlurChoice.Automatic)
+
+    /** The system has blur or transparency switched off, set by the app; unknown is false. */
+    var deviceOff: Boolean by mutableStateOf(false)
+
     /**
-     * Whether a blur is drawn at all: "Animations and effects" at Full, the platform can draw one
-     * (Android 12 and later, the desktop), high contrast is off, and it is neither a television nor a
-     * weak device ([Motion.lowEnd]), where a blur over a moving page costs frames they do not have.
+     * Whether a glass blur is drawn at all: "Reduce blur" does not take it away ([ReduceBlur.glass]),
+     * the platform can draw one (Android 12 and later, the desktop), high contrast is off, and it is
+     * neither a television nor a weak device ([Motion.lowEnd]), where a blur over a moving page costs
+     * frames they do not have.
      */
     val allowed: Boolean
         get() = on && supported && !highContrast && !Motion.television && !Motion.lowEnd
 
-    /** The setting asks for glass. */
-    val on: Boolean get() = Motion.level == com.tmplayer.data.Effects.Full
+    /** "Reduce blur" and the animations level ask for glass, whatever this device can draw. */
+    val on: Boolean get() = !ReduceBlur.glass(choice, deviceOff, Motion.level == com.tmplayer.data.Effects.Full)
+
+    /** Whether blurred backdrops are drawn; never asked about an 18+ picture. */
+    val softPictures: Boolean get() = !ReduceBlur.pictures(choice, deviceOff)
 
     /** Whether this platform can draw the blur at all: Android 12 and later, the desktop. */
     val supported: Boolean get() = blurSupported

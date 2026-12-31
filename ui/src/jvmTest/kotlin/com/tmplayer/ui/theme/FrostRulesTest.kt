@@ -1,8 +1,11 @@
 package com.tmplayer.ui.theme
 
+import com.tmplayer.data.BlurChoice
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.Effects
+import com.tmplayer.i18n.Translator
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -25,6 +28,39 @@ class FrostRulesTest {
         Frost.highContrast = false
         Motion.lowEnd = false
         Motion.television = false
+        Frost.choice = BlurChoice.Automatic
+        Frost.deviceOff = false
+    }
+
+    @Test
+    fun `Reduce blur by hand beats the device and reduced animations, never Fast mode`() {
+        Frost.deviceOff = true
+        assertFalse("device", Frost.allowed)
+        assertFalse(Frost.softPictures)
+        Frost.choice = BlurChoice.Off
+        assertTrue("hand beats the device", Frost.allowed)
+        assertTrue(Frost.softPictures)
+        Motion.level = Effects.Subtle
+        assertTrue("hand beats reduced animations", Frost.allowed)
+        Motion.lowEnd = true
+        assertFalse("Fast mode", Frost.allowed)
+        reset()
+        Frost.choice = BlurChoice.On
+        assertFalse(Frost.allowed)
+        assertFalse(Frost.softPictures)
+    }
+
+    @Test
+    fun `the line under Reduce blur says why`() {
+        val s = Translator.english()
+        fun say(choice: BlurChoice, fast: Boolean = false, off: Boolean = false, full: Boolean = true, glass: Boolean = true) =
+            s.blurDetail(choice, fast, off, full, glass)
+        assertEquals(s.settingsReduceBlurOnFast, say(BlurChoice.Off, fast = true))
+        assertEquals(s.settingsReduceBlurDetail, say(BlurChoice.On))
+        assertEquals(s.settingsReduceBlurOnDevice, say(BlurChoice.Automatic, off = true))
+        assertEquals(s.settingsReduceBlurOnEffects, say(BlurChoice.Automatic, full = false))
+        assertEquals(s.settingsReduceBlurOffNow, say(BlurChoice.Automatic, full = false, glass = false))
+        assertEquals(s.settingsReduceBlurOffNow, say(BlurChoice.Automatic))
     }
 
     @Test

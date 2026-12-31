@@ -295,6 +295,7 @@ fun main(args: Array<String>) {
         }
         // Animations and effects; the system's animations off wins (WP-50).
         com.tmplayer.desktop.ui.SystemDefaults.followEffects(Background.scope, settings)
+        com.tmplayer.desktop.ui.SystemDefaults.followBlur(Background.scope, settings)
         // `-Dtmplayer.lowend=true`: the low-end verdict, short of storage, for checking the card and the step.
         if (System.getProperty("tmplayer.lowend") == "true") {
             com.tmplayer.data.DeviceFitOverride.forced = com.tmplayer.data.DeviceFit(shortOfMemory = false, shortOfStorage = true)

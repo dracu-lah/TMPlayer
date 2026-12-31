@@ -462,7 +462,16 @@ fun MetaPicture(
     }
     Box(modifier.onScreen(screen).onSizeChanged { drawn = it.width }) {
         val small = tiny
-        if (small != null && !revealed) {
+        if (small != null && !revealed && !com.tmplayer.ui.theme.Frost.softPictures) {
+            // "Reduce blur": the same small copy as it is, until the sharp one is in.
+            Image(
+                small,
+                contentDescription = null,
+                modifier = Modifier.matchParentSize().graphicsLayer { alpha = tinyIn.value },
+                contentScale = ContentScale.Crop,
+                alignment = alignment,
+            )
+        } else if (small != null && !revealed) {
             // Always cropped: no caller asks a picture of a provider to be drawn any other way.
             BlurredPicture(
                 small,
