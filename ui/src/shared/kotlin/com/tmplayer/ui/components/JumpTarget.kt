@@ -42,6 +42,9 @@ class JumpTarget {
     internal val focus = FocusRequester()
     internal val bring = BringIntoViewRequester()
     internal var placed by mutableStateOf(false)
+
+    /** The copy of the row [placed] speaks for: one on its way out must not clear it for the next. */
+    internal var holder: Any? = null
     internal var flashes by mutableIntStateOf(0)
 
     /** The scroll that shows the row; a test stands in for one the viewer interrupts. */
@@ -76,7 +79,8 @@ fun Modifier.jumpTarget(target: JumpTarget?): Modifier = if (target == null) {
     this
 } else {
     composed {
-        DisposableEffect(target) { onDispose { target.placed = false } }
+        val self = remember { Any() }
+        DisposableEffect(target) { onDispose { if (target.holder === self) { target.holder = null; target.placed = false } } }
         val glow = remember { Animatable(0f) }
         LaunchedEffect(target.flashes) {
             if (target.flashes == 0) return@LaunchedEffect
@@ -103,7 +107,7 @@ fun Modifier.jumpTarget(target: JumpTarget?): Modifier = if (target == null) {
         }
         val color = Tone.accent
         this
-            .onPlaced { target.placed = true }
+            .onPlaced { target.holder = self; target.placed = true }
             .bringIntoViewRequester(target.bring)
             .focusRequester(target.focus)
             .drawWithContent {
