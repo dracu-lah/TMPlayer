@@ -6,8 +6,11 @@ import catalogUrl from '../../../core/src/commonMain/resources/i18n/en.json?url'
 
 // Kotlin marks its exported interfaces as not for implementing outside Kotlin, but the rules read
 // and return plain objects only (WebRulesTest checks that), so the marker is dropped here.
+// A function handed in (askPieceHeads) keeps its own type.
 type Plain<T> = T extends readonly (infer E)[]
     ? Plain<E>[]
+    : T extends (...args: never[]) => unknown
+      ? T
     : T extends object
       ? { [K in keyof T as K extends '__doNotUseOrImplementIt' | 'senderId' ? never : K]: Plain<T[K]> } & Sender<T>
       : T
