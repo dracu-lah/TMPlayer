@@ -653,7 +653,8 @@ class ShellState(
      */
     val notices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
 
-    private fun openPlayerNow(item: MediaItem, startFromBeginning: Boolean, here: Boolean) {
+    private fun openPlayerNow(asked: MediaItem, startFromBeginning: Boolean, here: Boolean) {
+        val item = com.tmplayer.data.SplitPieces.asPlayed(asked)
         if (item.versions.size <= 1) {
             if (!here && external.takes(item, chatTitleOf(item.chatId), startFromBeginning)) return
             external.playingHere(item)
@@ -668,7 +669,7 @@ class ShellState(
         // warming so the actual file Play will open is warmed.
         CopyHandoff.offer(item.versions, item.versions.associate { it.chatId to chatTitleOf(it.chatId) }.filterValues { it.isNotBlank() })
         Background.scope.launch {
-            val picked = runCatchingCancellable { settings.copyToPlay(item) }.getOrDefault(item)
+            val picked = com.tmplayer.data.SplitPieces.asPlayed(runCatchingCancellable { settings.copyToPlay(item) }.getOrDefault(item))
             if (here || !external.external) warmResolvedStream(picked, fromStart = startFromBeginning)
             withContext(Dispatchers.Main) {
                 if (!here && external.takes(picked, chatTitleOf(picked.chatId), startFromBeginning)) return@withContext

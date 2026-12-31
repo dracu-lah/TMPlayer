@@ -1,85 +1,147 @@
 package com.tmplayer.data
 
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Before
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /** "Name.part001.mkv" files that are each a whole video: played one after another, never joined as bytes. */
 class SplitWholeVideosTest {
 
-    private fun part(number: Int, size: Long, thumbnail: Int = 900 + number) = MediaItem(
+    private fun part(number: Int, size: Long, name: String = "Night.Train.2019") = MediaItem(
         chatId = 7,
         messageId = number.toLong(),
         fileId = 500 + number,
-        title = "Night.Train.2019.part%03d.mkv".format(number),
+        title = "$name.part%03d.mkv".format(number),
         sizeBytes = size,
         durationSec = 0,
         mimeType = "video/x-matroska",
-        thumbnailFileId = thumbnail,
+        thumbnailFileId = 900 + number,
         miniThumbnail = null,
         date = number,
-        fileName = "Night.Train.2019.part%03d.mkv".format(number),
+        fileName = "$name.part%03d.mkv".format(number),
     )
 
     private val first = part(1, 3_990 * MB)
     private val second = part(2, 1_420 * MB)
+    private val pair = listOf(second, first)
+
+    @Before
+    @After
+    fun forget() = PieceHeads.clear()
+
+    private fun read(items: List<MediaItem>, bytes: ByteArray? = EBML) = runBlocking { PieceHeads.ask(items) { bytes } }
+
+    private fun joinedPieces(items: List<MediaItem>) = SplitPieces.join(items).single().pieces.size
 
     @Test
-    fun `two files with pictures of their own stay two files of one video and the first steps to the second`() {
-        val listed = listOf(second, first)
-        assertTrue(SplitPieces.join(listed).none { it.isJoined })
-
-        val card = SameVideo.cards(listed).single()
-        assertEquals(listOf(first.id, second.id), card.parts.map { it.id })
-        assertEquals(second.id, EpisodeNeighbours.around(first, listed).next?.id)
-    }
-
-    @Test
-    fun `a start with a container header keeps a part apart without any picture`() = runBlocking {
+    fun `parts that open as videos stay two files of one video and the first steps to the second`() {
         for (start in listOf(EBML, MP4)) {
-            val listed = SplitPieces.withHeads(listOf(part(2, 1_420 * MB, thumbnail = 0), part(1, 3_990 * MB, thumbnail = 0))) { start }
-            assertTrue(SplitPieces.join(listed).none { it.isJoined })
-            assertEquals(2, SameVideo.cards(listed).single().parts.size)
+            PieceHeads.clear()
+            read(pair, start)
+            assertTrue(SplitPieces.join(pair).none { it.isJoined })
+            val card = SameVideo.cards(pair).single()
+            assertEquals(listOf(first.id, second.id), card.parts.map { it.id })
+            assertEquals(second.id, EpisodeNeighbours.around(first, pair).next?.id)
         }
     }
 
     @Test
-    fun `a part with no header is a byte piece even with a picture of its own`() = runBlocking {
-        val listed = SplitPieces.withHeads(listOf(second, first)) { ByteArray(64) { 7 } }
-        assertEquals(2, SplitPieces.join(listed).single().pieces.size)
+    fun `byte pieces stay joined unread and read, whatever pictures they carry`() {
+        assertEquals(2, joinedPieces(pair))
+        read(pair, ByteArray(64) { 7 })
+        assertEquals(false, PieceHeads.answer(second))
+        assertEquals(2, joinedPieces(pair))
+        assertTrue(PieceHeads.wholeParts.value.isEmpty())
     }
 
     @Test
-    fun `parts with no picture and no readable start join as before`() = runBlocking {
-        val bare = listOf(part(2, 1_420 * MB, thumbnail = 0), part(1, 3_990 * MB, thumbnail = 0))
-        val heads: List<suspend (MediaItem) -> ByteArray?> = listOf({ null }, { ByteArray(0) }, { ByteArray(3) }, { error("offline") })
+    fun `a failed read is no answer and is not asked again at once`() {
+        var asked = 0
+        val heads: List<suspend (MediaItem) -> ByteArray?> = listOf({ null }, { ByteArray(3) }, { error("offline") })
         for (head in heads) {
-            val listed = SplitPieces.withHeads(bare, head)
-            assertTrue(listed.all { it.opensAsVideo == null })
-            assertEquals(2, SplitPieces.join(listed).single().pieces.size)
+            PieceHeads.clear()
+            asked = 0
+            repeat(3) { runBlocking { PieceHeads.ask(pair) { asked++; head(it) } } }
+            assertEquals(1, asked)
+            assertNull(PieceHeads.answer(second))
+            assertEquals(2, joinedPieces(pair))
         }
+    }
+
+    @Test
+    fun `a slow read holds the page up once at most`() = runBlocking {
+        val slow: suspend (MediaItem) -> ByteArray? = { awaitCancellation() }
+        val started = System.nanoTime()
+        PieceHeads.ask(pair, waitMs = 50, head = slow)
+        PieceHeads.ask(pair, waitMs = 60_000, head = slow)
+        assertTrue(System.nanoTime() - started < 10_000_000_000L)
+    }
+
+    @Test
+    fun `every set on a page is read, one part each`() {
+        val items = (1..20).flatMap { set ->
+            (1..3).map { part(it, 900 * MB, name = "Set$set").copy(messageId = set * 10L + it) }
+        }
+        val asked = java.util.concurrent.ConcurrentLinkedQueue<Int>()
+        runBlocking { PieceHeads.ask(items) { asked.add(it.splitPiece?.number ?: 0); EBML } }
+        assertEquals(List(20) { 2 }, asked.toList())
+        assertTrue(SplitPieces.join(items).none { it.isJoined })
+    }
+
+    @Test
+    fun `answers survive the file they are kept in and garbage says nothing`() {
+        read(pair)
+        val file = File.createTempFile("piece-heads", null)
+        try {
+            PieceHeadsDisk.save(file)
+            PieceHeads.clear()
+            PieceHeadsDisk.load(file)
+            assertEquals(true, PieceHeads.answer(second))
+            assertEquals(1, PieceHeads.wholeParts.value.size)
+            var asked = 0
+            runBlocking { PieceHeads.ask(pair) { asked++; null } }
+            assertEquals(0, asked)
+
+            PieceHeads.clear()
+            for (bad in listOf("", "\u0000\u0001", "7:2 1", "7:2:3 9", "x".repeat(300_000))) {
+                file.writeText(bad)
+                PieceHeadsDisk.load(file)
+            }
+            assertTrue(PieceHeads.state.value.isEmpty())
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `a card joined before its parts were read is handed to a player as its first file`() {
+        val card = SplitPieces.join(pair).single()
+        assertSame(card, SplitPieces.asPlayed(card))
+        read(pair)
+        assertEquals(first.sizeBytes, SplitPieces.asPlayed(card).sizeBytes)
+        assertTrue(SplitPieces.asPlayed(card).pieces.isEmpty())
     }
 
     @Test
     fun `three whole parts step one after another`() {
         val listed = listOf(part(3, 800 * MB), part(2, 3_990 * MB), first)
+        read(listed)
         assertEquals(3, SameVideo.cards(listed).single().parts.size)
         assertEquals(part(3, 800 * MB).id, EpisodeNeighbours.around(part(2, 3_990 * MB), listed).next?.id)
     }
 
     @Test
-    fun `numbered pieces with no video name join whatever pictures they carry`() {
-        val cut = listOf(2, 1).map { part(it, if (it == 1) 3_990 * MB else 1_420 * MB).copy(fileName = "Night.Train.2019.mkv.00$it") }
-        assertEquals(2, SplitPieces.join(cut).single().pieces.size)
-    }
-
-    @Test
     fun `the size limits judge whole parts each on its own and keep both`() {
-        val listed = listOf(second, first)
-        val kept = SizeFilter.keep(listed, SizeFilter.DEFAULT_MIN, SizeFilter.CEILING)
-        assertEquals(listed, kept)
-        assertEquals(listOf(first), SizeFilter.keep(listed, 2_000 * MB, SizeFilter.CEILING))
+        read(pair)
+        assertEquals(pair, SizeFilter.keep(pair, SizeFilter.DEFAULT_MIN, SizeFilter.CEILING))
+        assertEquals(listOf(first), SizeFilter.keep(pair, 2_000 * MB, SizeFilter.CEILING))
     }
 
     private companion object {

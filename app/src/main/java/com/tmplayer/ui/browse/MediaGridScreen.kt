@@ -498,6 +498,8 @@ fun MediaGridScreen(
     val layout by recentStore.videoLayout.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.VideoLayout.DEFAULT)
     val rows = layout == com.tmplayer.data.VideoLayout.Details
     val corrections by com.tmplayer.data.VideoCorrections.state.collectAsStateWithLifecycle()
+    // A part read as a whole video regroups its card ([com.tmplayer.data.PieceHeads]).
+    val wholeParts by com.tmplayer.data.PieceHeads.wholeParts.collectAsStateWithLifecycle()
     var sorting by remember { mutableStateOf(false) }
     // Which of the chat's videos are listed (see VideoFilter), remembered per chat beside its order.
     val filter by remember(chatId) { recentStore.videoFilter(chatId) }.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.VideoFilter.DEFAULT)
@@ -893,7 +895,7 @@ fun MediaGridScreen(
             // two of skeleton while it is worked out again.
             val noPosterStamp = com.tmplayer.ui.browse.DebugGridTools.stamp
             val played = if (order == com.tmplayer.data.VideoSort.LastPlayed) touchTimes else emptyMap()
-            val inputs = shelfInputs(list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, played, noPosterStamp, chatGenres)
+            val inputs = shelfInputs(list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, played, noPosterStamp, chatGenres, wholeParts)
             val calm = remember(chatId) { CalmPage() }
             val arrangedShelf = rememberChatShelf(chatId, calm, tileReturn, inputs, list.items) {
                 // Each tile's online question read here, off the main thread, where the tiles
@@ -4098,7 +4100,8 @@ internal fun shelfInputs(
     played: Map<String, Long>,
     stamp: Any?,
     genres: Any? = null,
-): List<Any?> = listOf(items, watchProgress.keys, grouping, order, corrections, watched.keys, filter, facets, played, stamp, genres)
+    wholeParts: Set<String> = emptySet(),
+): List<Any?> = listOf(items, watchProgress.keys, grouping, order, corrections, watched.keys, filter, facets, played, stamp, genres, wholeParts)
 
 /**
  * What a chat's listing draws, in the chat's own order: shows folded into one entry each while

@@ -792,7 +792,8 @@ private fun RowPage(
             // Laid out once for the row and the viewer's corrections, not again as each card's art
             // or a new width arrives.
             val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
-            val moreEntries = remember(row, corrections) {
+            val wholeParts by com.tmplayer.data.PieceHeads.wholeParts.collectAsState()
+            val moreEntries = remember(row, corrections, wholeParts) {
                 if (row is HomeRow.Chat) SeriesShelf.arrange(row.more, corrections) else emptyList()
             }
             // Each kind of card in its own grid, a row of cells at a time, so the grid stays lazy.

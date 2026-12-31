@@ -1898,6 +1898,7 @@ class GarbageInputTest {
                 Archives.kindOf(text)
             }
         }
+        for (body in bytes) survive("PieceHeads", body.size) { PieceHeads.decode(body.decodeToString()) }
         for (body in bytes) survive("ArchiveSniff", body.decodeToString()) { ArchiveSniff.kind(body); ArchiveSniff.videoHead(body); ArchiveSniff.archiveOrRaw(true, body) }
         val rar5 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00)
         val rar4 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00)

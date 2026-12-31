@@ -14612,7 +14612,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // A Telegram copy (CP80) travels as the upload and a wish for that copy, so the
                 // player still knows the upload's file for the place, a download and its copies.
                 if (picked.playingQuality != 0) com.tmplayer.data.QualityWish.request(picked.chatId, picked.messageId, picked.playingQuality)
-                val item = com.tmplayer.data.TelegramQualities.upload(picked)
+                val item = com.tmplayer.data.SplitPieces.asPlayed(com.tmplayer.data.TelegramQualities.upload(picked))
                 // A film's other copies go with it, for the player's copy button.
                 if (item.versions.size > 1) CopyHandoff.offer(item.versions, mapOf(item.chatId to chatTitle).filterValues { it.isNotBlank() })
                 putExtra(EXTRA_FILE_ID, item.fileId)

@@ -237,6 +237,7 @@ fun main(args: Array<String>) {
         com.tmplayer.online.UserSkipMarks.open(com.tmplayer.online.FileSkipMarks(java.io.File(DesktopPaths.dataDir, "skip-marks.json")))
         // Home's thumbnails by Telegram's stable id, drawn sharp on a cold start's first frame (HomeThumbs, SP1).
         com.tmplayer.data.HomeThumbs.dir = DesktopPaths.cacheDir
+        com.tmplayer.data.PieceHeadsDisk.attach(java.io.File(DesktopPaths.dataDir, "piece-heads"))
         // The seek bar's own storyboard frames, kept while videos play (TP1).
         com.tmplayer.data.PreviewStore.dir = DesktopPaths.cacheDir
         // The lists from before a destructive sync answer, kept 30 days (HX96 review).

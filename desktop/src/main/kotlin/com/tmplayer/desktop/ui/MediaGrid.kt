@@ -398,6 +398,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
             // The viewer's corrections redraw the grid at once; the chat's own sort applies
             // except while searching, when the listing keeps the search's ranking.
             val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
+            val wholeParts by com.tmplayer.data.PieceHeads.wholeParts.collectAsState()
             val progress by state.settings.watchProgress.collectAsState(initial = emptyMap())
             val watchedList by state.watched.watched.collectAsState(initial = emptyMap())
             val shownSort = if (grouping) sort else com.tmplayer.data.VideoSort.DEFAULT
@@ -426,7 +427,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
             }
             val shelf = rememberLateShelf<DesktopShelf>(
                 page = calm,
-                inputs = listOf(content.items, grouping, corrections, shownSort, startedKeys, watchedKeys, playedTimes),
+                inputs = listOf(content.items, grouping, corrections, shownSort, startedKeys, watchedKeys, playedTimes, wholeParts),
                 items = content.items,
                 cards = { postersFirst(it.entries) },
                 keyOf = ::cardKey,
