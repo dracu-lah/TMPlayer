@@ -160,6 +160,7 @@ drawn), `session` (the worker answered who is signed in), `connected` (the line 
 (10 seconds after `painted`; anything else is a start that did not finish). "TV screen parts" are
 `code` (the TV screen's script and style), `bar`, `keys` (the remote's handling) and `focus`. So ask
 for the app to be opened first, until it fails, and for this page after it.
+An app closed by hand within 10 seconds of `painted` also reads as unfinished: ask whether it crashed.
 
 - Give people the `/libav/check` address. It holds a copy (the deploy job makes it) that every
   service worker the site has ever installed leaves to the network, so it opens on the first try.
