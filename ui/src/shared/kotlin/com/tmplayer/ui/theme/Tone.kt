@@ -38,6 +38,29 @@ object Tone {
         @Composable @ReadOnlyComposable get() =
             M3.colorScheme.surfaceContainerHigh
 
+    /** A grouped card of rows: one step stronger than [surface], so its gaps read without a line. */
+    val groupCard: Color
+        @Composable @ReadOnlyComposable get() =
+            groupCardOf(M3.colorScheme, LocalDarkTheme.current)
+
+    /** A choice at rest, on a [groupCard]; the chosen one is [accent]. */
+    val choiceRest: Color
+        @Composable @ReadOnlyComposable get() =
+            choiceRestOf(M3.colorScheme, LocalDarkTheme.current)
+
+    fun groupCardOf(scheme: ColorScheme, dark: Boolean): Color =
+        if (dark) scheme.surfaceContainer else scheme.surfaceContainerHigh
+
+    /**
+     * White in daylight. In the dark the strongest step that still leaves the accent 3:1 against it,
+     * since a chosen answer has to stand out from its neighbour: a deep accent (Red) takes a step down.
+     */
+    fun choiceRestOf(scheme: ColorScheme, dark: Boolean): Color {
+        if (!dark) return scheme.surfaceContainerLowest
+        return listOf(scheme.surfaceContainerHighest, scheme.surfaceContainerHigh)
+            .firstOrNull { contrastRatio(it, scheme.primary) >= 3f } ?: scheme.surfaceContainer
+    }
+
     /** Text and icons that carry the meaning. */
     val text: Color
         @Composable @ReadOnlyComposable get() =

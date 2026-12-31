@@ -36,7 +36,8 @@ class PhoneRowsAlignTest {
         }
         rule.waitForIdle()
         val inList = hasAnyAncestor(hasScrollToIndexAction())
-        val rows = rule.onAllNodes(inList and hasClickAction()).fetchSemanticsNodes()
+        // A row just past the fold can be in the list (its gap shows) with nothing of itself in sight.
+        val rows = rule.onAllNodes(inList and hasClickAction()).fetchSemanticsNodes().filter { it.boundsInRoot.height > 0f }
         assertTrue("rows on screen", rows.size >= 3)
         for (row in rows) {
             assertEquals("one left edge", rows[0].boundsInRoot.left, row.boundsInRoot.left, 1f)

@@ -1,6 +1,8 @@
 package com.tmplayer.ui.theme
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import com.tmplayer.data.Accent
 import org.junit.Assert.assertEquals
@@ -95,6 +97,25 @@ class AccentContrastTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `a chosen answer stands 3 to 1 off its neighbour at rest, in every accent, seed and wallpaper`() {
+        fun check(name: String, s: ColorScheme, dark: Boolean) =
+            atLeast("$name chosen on rest", 3f, s.primary, Tone.choiceRestOf(s, dark))
+        for (high in listOf(false, true)) {
+            each { name, s, dark -> check("$name high=$high", s.highContrast(high), dark) }
+            for (seed in seeds) {
+                for (mode in modes) {
+                    val s = TmSchemes.of(mode.dark, mode.black, Accent.Custom).withCustomAccent(Accent.Custom, seed, mode.dark)
+                    check("custom ${Integer.toHexString(seed)} ${mode.name} high=$high", s.highContrast(high), mode.dark)
+                }
+            }
+        }
+        // The shape of a wallpaper's scheme: Material's own tones, which Android 12's follow.
+        check("material light", lightColorScheme(), false)
+        check("material dark", darkColorScheme(), true)
+        check("material black", darkColorScheme().pureBlack(), true)
     }
 
     @Test

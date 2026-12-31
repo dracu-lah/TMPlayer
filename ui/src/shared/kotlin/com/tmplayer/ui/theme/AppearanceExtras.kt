@@ -2,6 +2,7 @@ package com.tmplayer.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
@@ -100,6 +101,12 @@ fun ColorScheme.withCustomAccent(accent: Accent, custom: Int?, dark: Boolean): C
         tertiaryContainer = r.tertiaryContainer, onTertiaryContainer = r.onTertiaryContainer,
     )
 }
+
+/**
+ * Whether High contrast is on, for the parts that keep a line only then (grouped cards, choices).
+ * The colours themselves come from [highContrast].
+ */
+val LocalHighContrast = staticCompositionLocalOf { false }
 
 /**
  * High contrast (REELBOX-PARITY): second lines, hints and edges brought most of the way to the

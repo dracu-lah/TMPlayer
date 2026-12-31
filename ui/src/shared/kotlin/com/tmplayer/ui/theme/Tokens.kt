@@ -38,6 +38,62 @@ object Space {
     fun of(steps: Int): Dp = Grid * steps.coerceAtLeast(0)
 }
 
+/**
+ * A grouped card (`Modifier.groupedCard`): rows apart by a gap, no lines between them; the group's
+ * outside corners large and the ones between small. A television's settings rows keep their own
+ * cards and gap; [Tv] and [InnerTv] are for its two lists (Add chats and Storage use).
+ */
+object GroupGap {
+    /** Between the rows of a group on touch and the desktop. */
+    val Between = 2.dp
+
+    /** Between the rows of a television's list. */
+    val Tv = 4.dp
+
+    /** The group's outside corners. */
+    val Outer = Corner.Large
+
+    /** The corners between two rows. */
+    val Inner = Corner.ExtraSmall
+
+    /** The same in a television's list. */
+    val InnerTv = Corner.Small
+
+    /** The corners of a row under a finger, and under a resting pointer: shape only. */
+    val Pressed = Corner.Large
+    val Hovered = Corner.Medium
+}
+
+/** `ChoiceGroup`'s figures, and the ones a television's tabs take. */
+object ChoiceTokens {
+    val Gap = 2.dp
+    val GapTv = 4.dp
+
+    /** Least heights: a finger, a pointer, a remote, and with the icon over the word. */
+    val Height = 48.dp
+    val HeightDesktop = 40.dp
+    val HeightTv = 48.dp
+    val HeightIconOver = 56.dp
+
+    /** The group's outside corners are half the height, up to this on touch. */
+    val OuterMax = 24.dp
+    val OuterTv = 12.dp
+
+    /** The corners between two cells at rest and under a finger. */
+    val Inner = Corner.Small
+    val InnerPressed = Corner.ExtraSmall
+
+    val PaddingSide = 12.dp
+    val PaddingEnd = 8.dp
+    val Icon = 18.dp
+
+    /** Between an icon or a check mark and the word beside it. */
+    val IconGap = 6.dp
+
+    /** A cell this wide or wider has its icon beside the word, a narrower one over it. */
+    val IconBesideFrom = 120.dp
+}
+
 /** Material 3's window width classes, by the window's width in dp. */
 enum class WidthClass {
     /** Under 600 dp: a phone held upright. */
