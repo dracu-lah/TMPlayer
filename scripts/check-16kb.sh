@@ -125,8 +125,8 @@ check_input() {
     scan_tree "$in" ""
   else
     case "$in" in
-      *.apk | *.aab | *.jar | *.zip)
-        if [[ "$in" == *.apk ]]; then
+      *.apk | *.apkabi | *.aab | *.jar | *.zip)
+        if [[ "$in" == *.apk || "$in" == *.apkabi ]]; then
           zip="$(find_zipalign)"
           if [ -z "$zip" ]; then
             bad=$((bad + 1))

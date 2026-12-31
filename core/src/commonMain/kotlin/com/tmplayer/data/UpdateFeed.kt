@@ -283,10 +283,10 @@ object UpdateFeed {
     fun keyFor(fileName: String): String? {
         val name = fileName.lowercase()
         return when {
-            name.endsWith(".apk") -> when {
-                "universal" in name -> "android-universal"
-                else -> ANDROID_ABIS.firstOrNull { name.endsWith("-$it.apk") }?.let { "android-$it" }
-            }
+            name.endsWith(".apk") && "universal" in name -> "android-universal"
+            // ".apk" per architecture is what releases up to 1.21.0 carried.
+            name.endsWith(".apk") || name.endsWith(ABI_SUFFIX) ->
+                ANDROID_ABIS.firstOrNull { name.substringBeforeLast('.').endsWith("-$it") }?.let { "android-$it" }
             name.endsWith("-windows-x64.msi") -> "windows-x64-msi-v2"
             name.endsWith("-windows-x64-portable.zip") -> "windows-x64-portable"
             name.endsWith(".appimage") -> "linux-x64-appimage"
@@ -297,6 +297,12 @@ object UpdateFeed {
             else -> null
         }
     }
+
+    /**
+     * How the per-architecture APKs end on a release. Not ".apk", so that Obtainium does not take
+     * them for one and its users stay on the universal file; the download is saved as ".apk".
+     */
+    private const val ABI_SUFFIX = ".apkabi"
 
     /** x86_64 before x86, so the longer name is matched first. */
     private val ANDROID_ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")

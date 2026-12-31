@@ -34,8 +34,8 @@ gh api "repos/$REPO/releases?per_page=100" --paginate --jq '
     | { tag: .tag_name,
         date: (.published_at // .created_at | split("T")[0]),
         prerelease: .prerelease,
-        assets: [ .assets[] | select(.name | endswith(".apk")) ],
-        total: ([ .assets[] | select(.name | endswith(".apk")) | .download_count ] | add // 0) }
+        assets: [ .assets[] | select(.name | test("\\.apk(abi)?$")) ],
+        total: ([ .assets[] | select(.name | test("\\.apk(abi)?$")) | .download_count ] | add // 0) }
   ] as $releases
   | ($releases | map(.total) | add // 0) as $grand
   | ( $releases[]

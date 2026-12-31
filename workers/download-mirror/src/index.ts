@@ -45,7 +45,7 @@ function counter(env: Env): DurableObjectStub {
 
 const REPO = 'dracu-lah/TMPlayer'
 export const PATH =
-  /^\/download\/((?:apple-)?v\d+\.\d+(?:\.\d+)?(?:-\d+|-beta\.\d+)?)\/(TMPlayer-[A-Za-z0-9._-]+\.(?:apk|msi|dmg|ipa|AppImage|tar\.xz|ipk|wgt))$/
+  /^\/download\/((?:apple-)?v\d+\.\d+(?:\.\d+)?(?:-\d+|-beta\.\d+)?)\/(TMPlayer-[A-Za-z0-9._-]+\.(?:apk|apkabi|msi|dmg|ipa|AppImage|tar\.xz|ipk|wgt))$/
 const COUNTER_KEY = 'hits'
 // Part of the cache key of the subrequest to github.com. Bump it to abandon everything cached so
 // far (a cached bad answer cannot be purged from here). 2 on 2026-11-08: the 1.28.4 AppImage had
@@ -71,7 +71,7 @@ async function stats(env: Env): Promise<Response> {
 // calls an hour are not used up. The address is shared, so GitHub refuses it at times: its last good
 // count is kept in the counter object and used then, for FALLBACK_TTL. With none kept yet the answer
 // is a 503 and the page keeps what it has.
-const APP_FILE = /^tmplayer(?!.*-(?:source|dsyms)\.)(?:[-_.].*)?\.(apk|msi|dmg|ipa|appimage|deb|rpm|flatpak|zip|tar\.xz|tar\.gz)$/i
+const APP_FILE = /^tmplayer(?!.*-(?:source|dsyms)\.)(?:[-_.].*)?\.(apk|apkabi|msi|dmg|ipa|appimage|deb|rpm|flatpak|zip|tar\.xz|tar\.gz)$/i
 const TOTAL_TTL = 900
 const FALLBACK_TTL = 300
 const PER_PAGE = 100

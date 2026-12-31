@@ -41,8 +41,8 @@ You land on your chat list. Open any chat to see only its playable videos, and p
 
 `tmplayer.org/apk` always points at the newest release's universal APK. It carries the native code
 for every supported architecture, so the same file works on older 32-bit sticks, newer 64-bit boxes
-and the Android TV emulator. A release also lists `arm64-v8a` and `armeabi-v7a` APKs: the app's
-own updater fetches the one for your device, and you can ignore them.
+and the Android TV emulator. A release also lists `arm64-v8a.apkabi` and `armeabi-v7a.apkabi`
+files: they are for the app's own updater, and you can ignore them.
 
 ### Other ways onto a TV
 
@@ -85,9 +85,7 @@ to; a truncated transfer otherwise looks like a broken app.
    another phone, scan the QR code from that phone instead.
 
 Or add it to [Obtainium](https://github.com/ImranR98/Obtainium), which installs it from GitHub and
-keeps it up to date. A release lists three APKs. Leave Obtainium's option to filter APKs by
-architecture on. With it off, Obtainium may preselect the `arm64-v8a` file, which a 32-bit TV stick
-refuses to install: pick the `universal` one then, or turn the option on.
+keeps it up to date.
 
 ## Using the remote
 

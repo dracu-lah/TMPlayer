@@ -46,8 +46,8 @@ ASSETS = {
 # Named when the release carries them: the updater's smaller download for one architecture. A
 # release built from a prebuilt draft without them is still whole, on the universal APK.
 OPTIONAL = {
-    "android-arm64-v8a": "TMPlayer-{v}-arm64-v8a.apk",
-    "android-armeabi-v7a": "TMPlayer-{v}-armeabi-v7a.apk",
+    "android-arm64-v8a": "TMPlayer-{v}-arm64-v8a.apkabi",
+    "android-armeabi-v7a": "TMPlayer-{v}-armeabi-v7a.apkabi",
 }
 
 DEFAULT_NOTES = "Fixes and improvements. The release page lists everything that changed."

@@ -13,7 +13,7 @@
 #
 # The draft holds SHA256SUMS, BUILD-INFO.txt, and for each platform it covers:
 #   android  TMPlayer-<v>-universal.apk, mapping-<v>.txt, and when built (not required)
-#            TMPlayer-<v>-arm64-v8a.apk, TMPlayer-<v>-armeabi-v7a.apk
+#            TMPlayer-<v>-arm64-v8a.apkabi, TMPlayer-<v>-armeabi-v7a.apkabi
 #   linux    TMPlayer-<v>-x86_64.AppImage, TMPlayer-<v>-x86_64.AppImage.zsync,
 #            TMPlayer-<v>-linux-x64.tar.xz
 #
@@ -78,7 +78,7 @@ asset_id() { awk -v n="$1" '$2 == n { print $1 }' <<<"$assets"; }
 # The per-ABI APKs are taken when the draft has them; the universal one alone is a whole release.
 if [ "$platform" = android ]; then
   for abi in arm64-v8a armeabi-v7a; do
-    f="TMPlayer-$v-$abi.apk"
+    f="TMPlayer-$v-$abi.apkabi"
     if [ -n "$(asset_id "$f")" ]; then files+=("$f"); fi
   done
 fi
@@ -120,7 +120,7 @@ fi
 echo "Built from $expect_commit on $(info built), unit tests $(info tests)"
 
 if [ "$platform" = android ]; then
-  for apk in "$work"/TMPlayer-"$v"-*.apk; do
+  for apk in "$work"/TMPlayer-"$v"-*.apk*; do
     "$root/scripts/verify-apk-signer.sh" "$apk" "$v" "$code"
     "$root/scripts/check-16kb.sh" "$apk"
   done
@@ -128,7 +128,7 @@ if [ "$platform" = android ]; then
   python3 -I "$root/scripts/perf/check-method-size.py" "$work/TMPlayer-$v-universal.apk" "$work/mapping-$v.txt"
   python3 -I "$root/scripts/perf/check-profile.py" "$work/TMPlayer-$v-universal.apk" "$work/mapping-$v.txt" "$root/app/src/main/baseline-prof.txt"
   mkdir -p "$dir/dist" "$dir/mapping"
-  mv "$work"/TMPlayer-"$v"-*.apk "$dir/dist/"
+  mv "$work"/TMPlayer-"$v"-*.apk* "$dir/dist/"
   mv "$work/mapping-$v.txt" "$dir/mapping/"
 else
   mkdir -p "$dir/dist"

@@ -16,7 +16,8 @@ apk="${1:-}"
 [ -s "$apk" ] || { echo "usage: $0 <apk>" >&2; exit 2; }
 props="${KEYSTORE_PROPERTIES:-$root/keystore.properties}"
 [ -s "$props" ] || { echo "$props is missing, so the APK could not be signed again" >&2; exit 1; }
-prop() { sed -n "s/^$1=//p" "$props" | head -n1; }
+# Read as Gradle read it when the build signed: spaces around "=", backslash escapes.
+prop() { python3 -I "$root/scripts/read-property.py" "$props" "$1"; }
 
 # find_tool <name>: the newest build-tools copy of an Android SDK tool, or nothing.
 find_tool() {
@@ -43,8 +44,14 @@ trap 'rm -rf "$work"' EXIT
 TM_STORE_PASSWORD="$(prop storePassword)" TM_KEY_PASSWORD="$(prop keyPassword)" \
   "$apksigner" sign --ks "$store" --ks-key-alias "$(prop keyAlias)" \
   --ks-pass env:TM_STORE_PASSWORD --key-pass env:TM_KEY_PASSWORD \
+  --v1-signer-name CERT \
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false \
   --out "$work/signed.apk" "$work/aligned.apk"
+# The v1 signature's file names, which apksigner would otherwise take from the key alias.
+entries="$(unzip -Z1 "$work/signed.apk")"
+for f in META-INF/CERT.SF META-INF/CERT.RSA; do
+  grep -qx "$f" <<<"$entries" || { echo "the signed APK has no $f" >&2; exit 1; }
+done
 before="$(wc -c < "$apk")"
 mv "$work/signed.apk" "$apk"
 echo "Recompressed $apk: $before to $(wc -c < "$apk") bytes"
