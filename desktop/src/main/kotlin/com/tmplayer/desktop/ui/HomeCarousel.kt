@@ -696,7 +696,7 @@ internal fun rememberFeatured(recent: HomeRow.Recent?, resume: HomeRow.Continue?
     val enabled = online?.settings?.collectAsState()?.value?.enabled == true
     // More than a carousel's worth, so pages without a match or a picture can be passed over.
     val fresh = remember(recent) {
-        recent?.takeIf { it.loaded }?.let { HomeFeatured.pick(it.entries, HomeFeatured.CANDIDATES - HomeFeatured.LIMIT) }
+        recent?.takeIf { it.loaded }?.let(HomeFeatured::candidates)
     }
     val going = remember(resume, art) {
         resume?.records.orEmpty().mapNotNull { art[com.tmplayer.data.SettingsStore.progressKey(it.chatId, it.messageId)] }
@@ -730,8 +730,23 @@ internal fun rememberFeatured(recent: HomeRow.Recent?, resume: HomeRow.Continue?
         }
         decided = com.tmplayer.ui.online.mixedFeatured(fresh.orEmpty(), resumable, resumeFirst = false, scope = this)
     }
-    return if (!enabled && !hasOwnPosters) emptyList() else decided
+    return heldWhileLed(recent, resume, if (!enabled && !hasOwnPosters) emptyList() else decided)
 }
+
+/** The pages last handed to the carousel, over visits to Home. */
+private var pagesUp: List<FeaturedPick>? = null
+
+/**
+ * [decided], and while New releases leads the fill, with the pages already up kept at their places
+ * ([HomeFeatured.hold]): the row answering a few seconds in must not take the page on screen away.
+ */
+@Composable
+private fun heldWhileLed(recent: HomeRow.Recent?, resume: HomeRow.Continue?, decided: List<FeaturedPick>?): List<FeaturedPick>? =
+    remember(decided, recent, resume) {
+        val pages = if (recent?.lead.isNullOrEmpty()) decided else HomeFeatured.hold(pagesUp, decided, listOfNotNull(recent, resume))
+        if (!pages.isNullOrEmpty()) pagesUp = pages
+        pages
+    }
 
 /**
  * How tall the carousel is in a page [width] by [height]: [FEATURED_HEIGHT_SHARE] of the window's

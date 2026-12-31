@@ -2808,7 +2808,7 @@ private fun rememberFeatured(
     val online = com.tmplayer.online.OnlineMetadata.current
     val enabled = online?.settings?.collectAsState()?.value?.enabled == true
     val candidates = remember(recent) {
-        recent?.takeIf { it.loaded }?.let { com.tmplayer.data.HomeFeatured.pick(it.entries, com.tmplayer.data.HomeFeatured.CANDIDATES - com.tmplayer.data.HomeFeatured.LIMIT) }
+        recent?.takeIf { it.loaded }?.let(com.tmplayer.data.HomeFeatured::candidates)
     }
     // The videos being watched, newest first. A record's picture arriving refills only when it adds
     // a film or a show, not for every card.

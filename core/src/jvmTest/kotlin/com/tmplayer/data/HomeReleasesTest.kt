@@ -182,6 +182,15 @@ class HomeReleasesTest {
     }
 
     @Test
+    fun `the carousel is led by the row's cards only while the row stands`() {
+        assertEquals(listOf(20L, 19L, 18L, 17L), ids(build().recent().lead))
+        assertEquals(emptyList<ShelfEntry>(), build(layout = HomeLayout(releases = false)).recent().lead)
+        assertEquals(emptyList<ShelfEntry>(), build(releases = cards(20, 19, 18)).recent().lead)
+        PlayPolicy.storeBuild = true
+        assertEquals(emptyList<ShelfEntry>(), build().recent().lead)
+    }
+
+    @Test
     fun `fewer than four cards is no row, and once shown it stays down to two`() {
         val few = build(releases = cards(20, 19, 18))
         assertEquals(listOf("recent"), few.map { it.key })

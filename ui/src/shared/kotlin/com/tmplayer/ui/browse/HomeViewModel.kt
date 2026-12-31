@@ -2465,6 +2465,24 @@ internal object HomeLiveMerge {
         addedChats: Set<Long>?,
         minBytes: Long?,
         maxBytes: Long?,
+    ): List<HomeRow> = withLead(gatedRows(rows, allowedChats, addedChats, minBytes, maxBytes))
+
+    /**
+     * [HomeRow.Recent.lead] is not saved: it is New releases' own cards, so a Home drawn from the
+     * cache takes it from that row and its first fill of the carousel reads as a live one does.
+     */
+    private fun withLead(rows: List<HomeRow>): List<HomeRow> {
+        val lead = rows.firstNotNullOfOrNull { it as? HomeRow.Releases }?.entries.orEmpty()
+        if (rows.none { it is HomeRow.Recent && !it.noneChosen && it.lead != lead }) return rows
+        return rows.map { if (it is HomeRow.Recent && !it.noneChosen) it.copy(lead = lead) else it }
+    }
+
+    private fun gatedRows(
+        rows: List<HomeRow>,
+        allowedChats: Set<Long>?,
+        addedChats: Set<Long>?,
+        minBytes: Long?,
+        maxBytes: Long?,
     ): List<HomeRow> {
         if (rows.isEmpty()) return rows
         if (allowedChats == null && addedChats == null && minBytes == null && maxBytes == null) return rows
@@ -2735,7 +2753,13 @@ internal object HomeLiveMerge {
                         // What the row draws beside New releases is the carousel's business no more
                         // than that row is: it follows the build even while the pages are held.
                         val heldBeside = prevRow.beside?.let { keptEntries(it, recentItemAllowed, hidden) }?.ifEmpty { null }
-                        val held = if (heldBeside === prevRow.beside) prevRow else prevRow.copy(beside = heldBeside)
+                        // New releases' cards are that row's: they follow the build as it does.
+                        val lead = if (nextRow.loaded) nextRow.lead else keptEntries(prevRow.lead, recentItemAllowed, hidden)
+                        val held = if (heldBeside === prevRow.beside && lead == prevRow.lead) {
+                            prevRow
+                        } else {
+                            prevRow.copy(beside = heldBeside, lead = lead)
+                        }
                         if (!nextRow.loaded && nextRow.entries.isEmpty() && validPrevEntries.isNotEmpty()) {
                             if (validPrevEntries === prevRow.entries && prevRow.asRow == nextRow.asRow) {
                                 held
@@ -2750,7 +2774,11 @@ internal object HomeLiveMerge {
                         ) {
                             val stabilized = stabilizeEntries(nextRow.entries, prevRow.entries)
                             val candidate = if (stabilized === nextRow.entries) nextRow else nextRow.copy(entries = stabilized)
-                            val follow = if (nextRow.beside == prevRow.beside) prevRow else prevRow.copy(beside = nextRow.beside)
+                            val follow = if (nextRow.beside == prevRow.beside && nextRow.lead == prevRow.lead) {
+                                prevRow
+                            } else {
+                                prevRow.copy(beside = nextRow.beside, lead = nextRow.lead)
+                            }
                             if (candidate != follow) heroDeferred = true
                             follow
                         } else if (nextRow.loaded) {

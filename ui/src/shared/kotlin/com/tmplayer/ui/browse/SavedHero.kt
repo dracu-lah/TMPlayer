@@ -44,6 +44,7 @@ fun rememberSavedPages(savedHero: List<String>?, rows: List<HomeRow>, art: Map<S
         HomeFeatured.saved(
             keys = savedHero,
             entries = rows.firstNotNullOfOrNull { it as? HomeRow.Recent }?.entries.orEmpty(),
+            lead = rows.firstNotNullOfOrNull { it as? HomeRow.Recent }?.lead.orEmpty(),
             watching = rows.firstNotNullOfOrNull { it as? HomeRow.Continue }?.records.orEmpty()
                 .mapNotNull { art[SettingsStore.progressKey(it.chatId, it.messageId)] },
         )

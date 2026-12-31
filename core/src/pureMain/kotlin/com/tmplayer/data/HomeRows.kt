@@ -195,6 +195,11 @@ sealed interface HomeRow {
          * else read [entries].
          */
         val beside: List<ShelfEntry>? = null,
+        /**
+         * New releases' cards while that row stands on Home: the carousel takes them first
+         * ([HomeFeatured.candidates]). Empty with the row off, and then nothing is as it was not.
+         */
+        val lead: List<ShelfEntry> = emptyList(),
     ) : HomeRow {
         override val key: String get() = "recent"
 
@@ -684,7 +689,7 @@ object HomeRows {
                 if (entries.isNotEmpty()) {
                     // Nothing left beside New releases: the row draws them all rather than standing blank.
                     val beside = if (above.isEmpty() || !asRow) null else recentOf(above).takeIf { it.isNotEmpty() && it != entries }
-                    add(HomeRow.Recent(entries, loaded = true, starredOnly = starredOnly, chatIds = homeOrder, asRow = asRow, beside = beside))
+                    add(HomeRow.Recent(entries, loaded = true, starredOnly = starredOnly, chatIds = homeOrder, asRow = asRow, beside = beside, lead = above))
                 } else if (recent == null || chatsPending || (if (recentFrom == null) starredIds.any { it !in loaded } else homeOrder.take(CHOSEN_WAIT).any { it !in loaded })) {
                     // Nothing yet, but the search or a starred chat's own videos are still on their
                     // way: the row stays as loading, so the carousel holds its place rather than
