@@ -135,6 +135,8 @@ private val EFFECTS = stringPreferencesKey("effects")
 private val DEVICE_LIGHT = booleanPreferencesKey("device_light")
 /** Fast mode as the viewer chose it ([FastChoice]), and that this device was measured slow. */
 private val FAST_MODE = stringPreferencesKey("fast_mode")
+/** "Reduce blur" as the viewer chose it ([BlurChoice]). */
+private val REDUCE_BLUR = stringPreferencesKey("reduce_blur")
 private val FAST_SLOW = booleanPreferencesKey("fast_mode_slow")
 /** The stored "full" of "Animations and effects" came with a backup: nobody pressed it on this device. */
 /** The frame watch's figures, as [FrameVerdict.encode] writes them. */
@@ -1399,6 +1401,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val effects = prefs[EFFECTS]
             val fastMode = prefs[FAST_MODE]
             val frames = prefs[FAST_FRAMES]
+            val reduceBlur = prefs[REDUCE_BLUR]
             val keptMobileData = prefs[MOBILE_DATA]
             val closedCards = prefs[DISMISSED_CARDS]
             val customAccent = prefs[ACCENT_CUSTOM]
@@ -1438,6 +1441,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             effects?.let { prefs[EFFECTS] = it }
             fastMode?.let { prefs[FAST_MODE] = it }
             frames?.let { prefs[FAST_FRAMES] = it }
+            reduceBlur?.let { prefs[REDUCE_BLUR] = it }
             keptMobileData?.let { prefs[MOBILE_DATA] = it }
             closedCards?.let { prefs[DISMISSED_CARDS] = it }
             for ((key, value) in support) prefs[key] = value
@@ -1925,6 +1929,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         return prefs[LIGHTER_PICTURES]?.takeUnless { setup }
             ?: (prefs[FAST_MODE] != FastChoice.Off.stored && effectsByHand(prefs) != Effects.Full.stored &&
                 (short || prefs[DEVICE_LIGHT] == true))
+    }
+
+    /** "Reduce blur": this device's own, like Fast mode. */
+    val blurChoice: Flow<BlurChoice> = read { BlurChoice.of(it[REDUCE_BLUR]) }
+
+    suspend fun setBlurChoice(value: BlurChoice) {
+        prefs.edit { it[REDUCE_BLUR] = value.stored }
     }
 
     /** Fast mode as the viewer chose it: the device's own, never synced or backed up. */
@@ -4825,11 +4836,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 theme = p[THEME_CHOICE], pureBlack = p[PURE_BLACK], accent = p[ACCENT], customAccent = p[ACCENT_CUSTOM]?.toInt(),
                 dynamic = p[DYNAMIC_COLOUR], uiScale = p[UI_SCALE], typeface = p[APP_TYPEFACE], highContrast = p[HIGH_CONTRAST],
                 blur = p[BLUR], heavyEffects = p[HEAVY_EFFECTS], effects = p[EFFECTS], reduceMotion = p[REDUCE_MOTION], lighterPictures = p[LIGHTER_PICTURES],
+                reduceBlur = p[REDUCE_BLUR],
             )
             listOf(ACCENT, UI_SCALE, UI_SCALE_TENTATIVE, APP_TYPEFACE).forEach { p.remove(it) }
             p[THEME_CHOICE] = ThemeChoice.Default.name
             listOf(PURE_BLACK, DYNAMIC_COLOUR, HIGH_CONTRAST, BLUR, HEAVY_EFFECTS, REDUCE_MOTION, LIGHTER_PICTURES).forEach { p.remove(it) }
             p.remove(EFFECTS)
+            p.remove(REDUCE_BLUR)
             p.remove(ACCENT_CUSTOM)
         }
         return before!!
@@ -4851,6 +4864,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             put(HEAVY_EFFECTS, snapshot.heavyEffects)
             put(REDUCE_MOTION, snapshot.reduceMotion)
             put(EFFECTS, snapshot.effects)
+            put(REDUCE_BLUR, snapshot.reduceBlur)
             put(LIGHTER_PICTURES, snapshot.lighterPictures)
         }
     }
