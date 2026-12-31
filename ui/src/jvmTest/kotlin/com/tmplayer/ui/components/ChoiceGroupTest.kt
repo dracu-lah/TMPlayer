@@ -146,15 +146,19 @@ class ChoiceGroupTest {
     }
 
     @Test
-    fun `short answers stand on one line at 320 dp, or two from five on`() {
+    fun `short answers stand on one line at 320 dp up to three, on two from five on`() {
         width = 320.dp
         show()
         for (n in 2..6) {
             words = listOf("On", "Off", "Low", "Mid", "Max", "Own").take(n)
             picked = "On"
             compose.waitForIdle()
-            // The check mark's room counts for every cell, so five and six do not fit one line.
-            assertEquals("$n answers", if (n <= 4) 1 else 2, lines())
+            // The check mark's room counts for every cell, so five and six do not fit one line. Four
+            // fit or not by the width of the machine's own font, and either is right.
+            when (n) {
+                4 -> assertTrue("$n answers on ${lines()} lines", lines() in 1..2)
+                else -> assertEquals("$n answers", if (n < 4) 1 else 2, lines())
+            }
             assertNoCutWords("$n answers")
         }
     }
