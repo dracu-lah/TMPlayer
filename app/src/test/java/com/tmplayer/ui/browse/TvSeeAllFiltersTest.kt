@@ -114,6 +114,8 @@ class TvSeeAllFiltersTest {
         key(Key.DirectionCenter)
         assertEquals(1, count("see-all-line"))
         key(Key.DirectionUp)
+        focused("see-all-fresh")
+        key(Key.DirectionRight)
         focused("see-all-unwatched")
         key(Key.DirectionRight)
         focused("see-all-type")
@@ -124,7 +126,7 @@ class TvSeeAllFiltersTest {
         back()
         assertEquals(0, count("see-all-clear"))
         assertEquals(1, count("see-all-line"))
-        focused("see-all-unwatched")
+        focused("see-all-fresh")
         back()
         assertEquals(0, count("see-all-line"))
     }

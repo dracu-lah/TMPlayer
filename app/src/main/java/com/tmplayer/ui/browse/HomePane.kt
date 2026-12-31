@@ -1759,7 +1759,32 @@ private fun RowSeeAll(
     // Recently added's filters: kept while a video is opened from the page, gone when it is left.
     val filterable = row is HomeRow.Recent
     var saved by rememberSaveable { mutableStateOf(SeeAllPicks().encode()) }
-    val picks = SeeAllPicks.decode(saved)
+    // A kept New releases pick does nothing where releases are not offered.
+    val offered = SeeAllFilters.releasesOffered
+    val picks = SeeAllPicks.decode(saved).let { if (offered) it else it.copy(fresh = false) }
+    val settings = androidx.compose.ui.platform.LocalContext.current.let { context -> remember(context) { SettingsStore(context) } }
+    // The one thing remembered. Null until read, so the remote does not land on a list about to turn.
+    val stored by remember(settings) { settings.recentSort }.collectAsState(initial = null)
+    val order = if (filterable && offered) stored ?: com.tmplayer.data.VideoSort.Newest else com.tmplayer.data.VideoSort.Newest
+    val byRelease = order == com.tmplayer.data.VideoSort.Released
+    val asksIndex = filterable && (byRelease || picks.fresh)
+    // With the chats it was asked about: an answer from before a lock or a hidden chat is not used.
+    var releases by remember { mutableStateOf<Pair<List<Long>, SeeAllReleases>?>(null) }
+    val chatsNow = (row as? HomeRow.Recent)?.chatIds
+    LaunchedEffect(asksIndex, entries, chatsNow) {
+        if (!asksIndex) return@LaunchedEffect
+        val chats = chatsNow.orEmpty()
+        val fresh = com.tmplayer.data.LibraryIndex.releases(chats.toSet(), limit = Int.MAX_VALUE)
+        releases = chats.toList() to SeeAllReleases(
+            entries,
+            com.tmplayer.data.LibraryIndex.releaseDates(),
+            fresh.flatMapTo(HashSet()) { SeeAllReleases.ids(it.entry) },
+        )
+    }
+    // The list the index answered about, so a page that lands moves in once its dates are known.
+    val known = releases?.takeIf { asksIndex && it.first == chatsNow.orEmpty() }?.second
+    val listed = known?.entries ?: entries
+    val waitingDates = asksIndex && known == null
     val chatIds by rememberUpdatedState((row as? HomeRow.Recent)?.chatIds.orEmpty())
     val progressOf: (MediaItem) -> com.tmplayer.data.VideoSorting.Progress = { item ->
         when {
@@ -1770,14 +1795,16 @@ private fun RowSeeAll(
     }
     // Reads the picks when called, so a read already running counts under the ones in force.
     val screened: (List<ShelfEntry>) -> List<ShelfEntry> = {
-        SeeAllFilters.screen(it, SeeAllPicks.decode(saved), chatIds, progressOf, System.currentTimeMillis() / 1000)
+        val now = SeeAllPicks.decode(saved).let { kept -> if (offered) kept else kept.copy(fresh = false) }
+        SeeAllFilters.screen(SeeAllFilters.ordered(it, order, known), now, chatIds, progressOf, System.currentTimeMillis() / 1000, known?.fresh)
     }
-    val shown = remember(entries, saved, chatIds, watch) { screened(entries) }
+    // By release date nothing is drawn before the dates are in, so no tile is seen to move.
+    val shown = remember(listed, saved, chatIds, watch, order, known) { if (byRelease && known == null) emptyList() else screened(listed) }
     var sorting by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
     val sortAnchor = com.tmplayer.ui.components.rememberPopoverAnchor()
     val typeAnchor = com.tmplayer.ui.components.rememberPopoverAnchor()
-    val unwatchedPill = remember { FocusRequester() }
+    val firstPill = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     val setPicks: (SeeAllPicks) -> Unit = { next ->
         saved = next.encode()
@@ -1795,7 +1822,10 @@ private fun RowSeeAll(
     val grid = com.tmplayer.ui.components.rememberAheadGridState()
     val more: () -> Unit = {
         if (feed != null) {
-            if (!picks.on) {
+            if (byRelease && !picks.on) {
+                // One go of pages, then Keep looking: the order moves only when asked.
+                feed.loadMore({ 0 }, want = 1)
+            } else if (!picks.on) {
                 feed.loadMore()
             } else {
                 val count = { list: List<ShelfEntry> -> screened(list).size }
@@ -1810,7 +1840,7 @@ private fun RowSeeAll(
             scope.launch {
                 grid.scrollToItem(0)
                 withFrameNanos {}
-                val _ = runCatching { unwatchedPill.requestFocus() }
+                val _ = runCatching { firstPill.requestFocus() }
             }
         }
     }
@@ -1822,19 +1852,40 @@ private fun RowSeeAll(
     if (feed != null) {
         com.tmplayer.ui.components.LoadMoreAhead(
             grid,
-            enabled = fed == null || fed.wants(scrolling = false) || (fed.wants(scrolling = true) && grid.isScrollInProgress),
+            // By release date nothing joins while scrolling, so no tile moves under a finger.
+            enabled = !byRelease && (fed == null || fed.wants(scrolling = false) || (fed.wants(scrolling = true) && grid.isScrollInProgress)),
         ) { more() }
+    }
+    // Choosing Release date reads a go of pages, once: coming back from a video does not read again.
+    var readForOrder by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(feed, byRelease) {
+        if (stored == null || feed == null) return@LaunchedEffect
+        if (!byRelease) {
+            readForOrder = false
+        } else if (!readForOrder) {
+            readForOrder = true
+            feed.loadMore({ 0 }, want = 1)
+        }
+    }
+    // Another order starts from the top: the grid would else follow the tile that stood first.
+    var scrolledFor by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(order, waitingDates, stored) {
+        if (stored == null || waitingDates) return@LaunchedEffect
+        if (scrolledFor != null && scrolledFor != order.name) grid.scrollToItem(0)
+        scrolledFor = order.name
     }
     // The remote lands on the first tile as the page opens.
     val firstTile = remember { FocusRequester() }
-    if (!touch) LaunchedEffect(Unit) {
+    val ready = !filterable || stored != null && !waitingDates
+    if (!touch) LaunchedEffect(ready) {
+        if (!ready) return@LaunchedEffect
         withFrameNanos {}
         val _ = runCatching { firstTile.requestFocus() }
     }
     val lastTile = remember { FocusRequester() }
     val keepLooking: () -> Unit = {
         if (!touch) {
-            val _ = runCatching { if (shown.isEmpty()) unwatchedPill.requestFocus() else lastTile.requestFocus() }
+            val _ = runCatching { if (shown.isEmpty()) firstPill.requestFocus() else lastTile.requestFocus() }
         }
         more()
     }
@@ -1898,7 +1949,7 @@ private fun RowSeeAll(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     M3Text(
-                        SeeAllFilters.line(picks, shown.size, fed?.done != false, s, chatTitle),
+                        SeeAllFilters.line(picks, shown.size, fed?.done != false, s, chatTitle, order),
                         style = M3MaterialTheme.typography.bodySmall,
                         color = Tone.muted,
                         modifier = Modifier.weight(1f).padding(vertical = 4.dp).testTag("see-all-line"),
@@ -1917,7 +1968,7 @@ private fun RowSeeAll(
                     typeAnchor = typeAnchor,
                     onSort = { sorting = true },
                     onClear = clearPicks,
-                    unwatched = unwatchedPill,
+                    first = firstPill,
                     below = if (shown.isEmpty()) null else firstTile,
                     contentPadding = padding,
                 )
@@ -1984,7 +2035,7 @@ private fun RowSeeAll(
                         ShelfTile(entry, poster, watch, touch, chatTitle, inOrder(shown, onPlay), onHold, onOpenSeries, Modifier.fillMaxWidth().then(focus))
                     }
                     // A filtered page with nothing to show yet waits in the shape of what is coming.
-                    val waiting = picks.on && shown.isEmpty() && fed != null && !fed.done && !fed.resting
+                    val waiting = shown.isEmpty() && (waitingDates || picks.on && fed != null && !fed.done && !fed.resting)
                     if (fed != null && (fed.loading || fed.failure != null || waiting)) {
                         item(key = "more-foot", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "more-foot") {
                             com.tmplayer.ui.components.PageFoot(fed.loading || waiting, fed.failure, onRetry = more) {
@@ -2009,10 +2060,10 @@ private fun RowSeeAll(
                             }
                         }
                     }
-                    if (picks.on && fed?.loading != true && fed?.failure == null) {
+                    if ((picks.on || byRelease) && !waitingDates && fed?.loading != true && fed?.failure == null) {
                         val done = fed?.done != false
-                        val stopped = !done && fed?.resting == true
-                        if (shown.isEmpty() && (done || stopped)) {
+                        val stopped = !done && (byRelease || fed?.resting == true)
+                        if (picks.on && shown.isEmpty() && (done || stopped)) {
                             item(key = "see-all-none", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "see-all-none") {
                                 FilterHidesAll(
                                     if (done) s.homeSeeAllNone else s.homeSeeAllNoneFits(entries.size),
@@ -2032,15 +2083,20 @@ private fun RowSeeAll(
         }
         if (filterable) {
             val menu = VideoMenuState(
-                sort = com.tmplayer.data.VideoSort.Newest,
+                sort = order,
                 filter = com.tmplayer.data.VideoFilter.All,
-                onSort = {},
+                onSort = { next ->
+                    scope.launch { settings.setRecentSort(next) }
+                    // As every order: the card and the panel close on it.
+                    sorting = false
+                    feed?.rearm()
+                },
                 onFilter = {},
                 facets = picks.facets,
                 languages = remember(entries, saved) { com.tmplayer.data.VideoFaceting.languagesIn(entries, picks.facets.language) },
                 years = remember(entries, saved) { com.tmplayer.data.VideoFaceting.yearsIn(entries, picks.facets.year) },
                 onFacets = { setPicks(SeeAllPicks.decode(saved).copy(facets = it)) },
-                orders = emptyList(),
+                orders = SeeAllFilters.orders,
                 groups = SeeAllFilters.GROUPS,
                 type = picks.type,
                 onType = { setPicks(SeeAllPicks.decode(saved).copy(type = it)) },

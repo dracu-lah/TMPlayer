@@ -216,7 +216,11 @@ fun videoMenuGroups(state: VideoMenuState, s: Messages): List<ChoiceGroup> {
     state.onReadAll?.let { read -> add(VideoMenuGroup.Library, ChoiceGroup(s.libraryHeading, listOf(GroupedChoice(s.libraryReadAll, TmIcons.Download, false, read)))) }
     val facets = state.facets
     val pick: (VideoFacets) -> Unit = state.onFacets
-    if (state.orders.isNotEmpty()) add(VideoMenuGroup.Sort, ChoiceGroup(s.gridSortLabel, state.orders.map { sort -> GroupedChoice(videoSortLabel(sort, s), videoSortIcon(sort), sort == state.sort) { state.onSort(sort) } }))
+    if (state.orders.isNotEmpty()) add(VideoMenuGroup.Sort, ChoiceGroup(s.gridSortLabel, state.orders.map { sort -> GroupedChoice(
+        // A See all page says which newest: the other order there is Release date.
+        if (sort == VideoSort.Newest && state.onType != null) s.homeSeeAllNewestAdded else videoSortLabel(sort, s),
+        videoSortIcon(sort), sort == state.sort,
+    ) { state.onSort(sort) } }))
     state.onLayout?.let { pickLayout ->
         add(VideoMenuGroup.Layout, ChoiceGroup(s.gridLayoutLabel, com.tmplayer.data.VideoLayout.entries.map { layout ->
             GroupedChoice(videoLayoutLabel(layout, s), if (layout == com.tmplayer.data.VideoLayout.Posters) TmIcons.Grid else TmIcons.List, layout == state.layout) { pickLayout(layout) }

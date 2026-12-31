@@ -43,8 +43,8 @@ internal fun SeeAllChipLine(
     typeAnchor: PopoverAnchor,
     onSort: () -> Unit,
     onClear: () -> Unit,
-    /** The pill the remote comes to the first time, and after Clear. */
-    unwatched: FocusRequester,
+    /** The pill the remote comes to the first time, and after Clear: the first one. */
+    first: FocusRequester,
     /** Where Down goes from every pill; null while no tile stands under them. */
     below: FocusRequester?,
     contentPadding: PaddingValues,
@@ -55,7 +55,7 @@ internal fun SeeAllChipLine(
     Row(
         modifier
             .fillMaxWidth()
-            .then(if (touch) Modifier else Modifier.focusRestorer(unwatched).focusGroup())
+            .then(if (touch) Modifier else Modifier.focusRestorer(first).focusGroup())
             .horizontalScroll(rememberScrollState())
             .padding(contentPadding),
         horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 12.dp),
@@ -65,7 +65,14 @@ internal fun SeeAllChipLine(
         val typeLabel = if (picks.type == SeeAllType.Any) s.homeSeeAllType else seeAllTypeLabel(picks.type, s)
         val typeIcon = if (picks.type == SeeAllType.Any) TmIcons.Episodes else seeAllTypeIcon(picks.type)
         val flip = { onPicks(picks.copy(unwatched = !picks.unwatched)) }
+        val releases = SeeAllFilters.releasesOffered
+        val flipFresh = { onPicks(picks.copy(fresh = !picks.fresh)) }
         if (touch) {
+            if (releases) {
+                Box(Modifier.testTag("see-all-fresh")) {
+                    TouchFilterChip(s.homeNewReleases, TmIcons.Flash, picks.fresh, onClick = flipFresh)
+                }
+            }
             Box(Modifier.testTag("see-all-unwatched")) {
                 TouchFilterChip(s.gridFilterUnwatched, videoFilterIcon(VideoFilter.Unwatched), picks.unwatched, onClick = flip)
             }
@@ -81,9 +88,12 @@ internal fun SeeAllChipLine(
             if (picks.on) {
                 TvPill(s.commonClear, TmIcons.Close, modifier = down.testTag("see-all-clear"), onClick = onClear)
             }
+            if (releases) {
+                TvPill(s.homeNewReleases, TmIcons.Flash, chosen = picks.fresh, modifier = down.focusRequester(first).testTag("see-all-fresh"), onClick = flipFresh)
+            }
             TvPill(
                 s.gridFilterUnwatched, videoFilterIcon(VideoFilter.Unwatched), chosen = picks.unwatched,
-                modifier = down.focusRequester(unwatched).testTag("see-all-unwatched"), onClick = flip,
+                modifier = down.then(if (releases) Modifier else Modifier.focusRequester(first)).testTag("see-all-unwatched"), onClick = flip,
             )
             TvPill(typeLabel, typeIcon, chosen = picks.type != SeeAllType.Any, modifier = down.testTag("see-all-type"), onClick = onType)
             val behind = picks.behind
