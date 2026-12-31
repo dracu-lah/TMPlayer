@@ -9,11 +9,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -95,7 +95,8 @@ class SettingsFoldsTest {
         show()
         rule.waitUntil(10_000) { count(L.settingsFoldChanged(L.settingsKeepRepeat)) == 1 }
         assertTrue(count(L.settingsKeepRepeat) == 0)
-        rule.onAllNodesWithText(L.settingsAdvanced).onFirst().performClick()
+        // The row, not the heading of the same word over it.
+        rule.onNode(hasText(L.settingsAdvanced) and hasClickAction()).performClick()
         rule.waitForIdle()
         assertTrue(count(L.settingsKeepRepeat) == 1)
     }
@@ -103,7 +104,8 @@ class SettingsFoldsTest {
     private fun render(name: String, tv: Boolean) {
         runBlocking { settings.updateTouchPrefs { it.copy(haptics = false) }; settings.setKeepRepeat(true) }
         show(tv)
-        rule.onNode(hasScrollAction() and androidx.compose.ui.test.hasAnyDescendant(hasText(L.settingsAutoplay)))
+        // The page's own list, the last one that scrolls (a television's rail comes before it).
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onLast()
             .performScrollToNode(hasText(L.settingsAdvanced) and hasClickAction())
         rule.waitForIdle()
         shot(name)

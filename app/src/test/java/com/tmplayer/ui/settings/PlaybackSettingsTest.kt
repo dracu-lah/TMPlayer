@@ -92,6 +92,7 @@ class PlaybackSettingsTest {
             TmMaterialTheme(dark = true) {
                 var open by remember { mutableStateOf(false) }
                 LazyColumn {
+                    item { DefaultPlayerRow(settings) }
                     playerRows(
                         settings = settings,
                         touch = touch,

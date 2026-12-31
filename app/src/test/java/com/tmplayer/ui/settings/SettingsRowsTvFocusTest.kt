@@ -417,12 +417,10 @@ class SettingsRowsTvFocusTest {
     fun `Right on Theme moves no row, and Pure black stays under Light, faded and skipped`() {
         runBlocking { settings.setThemeChoice(ThemeChoice.Dark) }
         show(SettingsPage.Appearance)
-        // Typeface first: the remote walks down to it, so Pure black above it is composed as well.
-        reveal(row("Typeface"))
-        reveal(row("Pure black"))
-        val tops = listOf("Pure black", "Typeface", "Interface size").filter { rule.onAllNodes(hasText(it)).fetchSemanticsNodes().isNotEmpty() }.associateWith { top(it) }
-        assertTrue("the rows under Theme are in view: $tops", tops.size >= 2)
+        // The remote on Theme first: the list settles under it, and only then are the rows measured.
         focus("Theme")
+        val tops = listOf("Pure black", "Accent colour", "High contrast").filter { rule.onAllNodes(hasText(it)).fetchSemanticsNodes().isNotEmpty() }.associateWith { top(it) }
+        assertTrue("the rows under Theme are in view: $tops", tops.size >= 2)
         // Dark to Light is the move that used to fold Pure black away.
         val before = runBlocking { settings.themeChoice.first() }
         assertEquals(ThemeChoice.Dark, before)

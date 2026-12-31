@@ -445,7 +445,7 @@ internal const val SETTINGS_TITLE_TAG = "settings-title"
 internal const val SETTINGS_ICON_TAG = "settings-title-icon"
 
 /** What [SettingsScreen] has open over its pages. */
-private class SettingsSheets {
+internal class SettingsSheets {
     var pickingVideosOpen by mutableStateOf(false)
     var pickingKidsChats by mutableStateOf(false)
     var showUpdate by mutableStateOf(false)
@@ -591,27 +591,10 @@ fun SettingsScreen(
     val themeChoice by settings.themeChoice.collectAsStateWithLifecycle(
         initialValue = ThemeChoice.Default,
     )
-    val dynamicColour by settings.dynamicColour.collectAsStateWithLifecycle(initialValue = false)
-    val pureBlack by settings.pureBlack.collectAsStateWithLifecycle(initialValue = false)
-    val accent by settings.accent.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.Accent.Default)
-    val customAccent by settings.customAccent.collectAsStateWithLifecycle(initialValue = null)
-    val typeface by settings.typeface.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.AppTypeface.Default)
-    val highContrast by settings.highContrast.collectAsStateWithLifecycle(initialValue = false)
-    // What Back to the defaults took away, while its Undo is offered.
-    var appearanceUndo by remember { mutableStateOf<com.tmplayer.data.AppearanceSnapshot?>(null) }
-    LaunchedEffect(appearanceUndo) {
-        if (appearanceUndo != null) {
-            kotlinx.coroutines.delay(APPEARANCE_UNDO_MS)
-            appearanceUndo = null
-        }
-    }
-    val uiScale by rememberUiScale(settings)
-    val coverSize by settings.coverSize.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.CoverSize.DEFAULT)
+    val appearance = rememberAppearanceValues(settings)
     // An interface size being tried (WP-10): when the question was asked (0: none), kept over a rotation.
     val sizeTrialState = rememberSaveable { mutableStateOf(0L) }
     var sizeTrialStart by sizeTrialState
-    val effects by settings.effects.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.Effects.Full)
-    val highContrastFocus by settings.highContrastFocus.collectAsStateWithLifecycle(initialValue = false)
     val crashReports by settings.crashReports.collectAsStateWithLifecycle(initialValue = false)
     // "Keep detailed logs" (L4): the viewer's own choice, else the build's (on in a beta, off in a stable).
     val detailedChoice by settings.detailedLogs.collectAsStateWithLifecycle(initialValue = null)
@@ -1455,331 +1438,16 @@ fun SettingsScreen(
                 }
 
                 SettingsPage.Appearance -> {
-                    // The language first (WP-08): the page is called Appearance and language, and a person who
-                    // cannot read the app looks for it before anything else. It takes the remote's first focus.
-                    item(key = "language") {
-                        ActionRow(
-                            title = s.settingsLanguage,
-                            subtitle = s.languageRowDetail(language),
-                            icon = TmIcons.Language,
-                            modifier = Modifier.focusRequester(landing),
-                            onClick = { sheets.pickingLanguage = true },
-                        )
-                    }
-                    // The choices below, live: a card drawn in the theme, colour, typeface and contrast as they stand.
-                    item(key = "appearance_preview") {
-                        com.tmplayer.ui.components.AppearancePreview(
-                            Modifier.padding(horizontal = if (touch) 16.dp else 4.dp, vertical = 8.dp),
-                        )
-                    }
-                    // First, on both devices: a stick often lives on a screen in a bright room, so the theme
-                    // is worth offering there too.
-                    item(key = "theme") {
-                        if (touch) {
-                            ThemePicker(
-                                current = themeChoice,
-                                onPick = { scope.launch { settings.setThemeChoice(it) } },
-                            )
-                        } else {
-                            // Segments are a thumb control and cannot be reached with a D-pad. The stepper is
-                            // the same one the size limits use, so Left and Right already mean "change this".
-                            StepperRow(
-                                title = s.settingsTheme,
-                                subtitle = themeChoice.tvDescription,
-                                value = themeChoice.label,
-                                icon = TmIcons.Theme,
-                                canDecrease = themeChoice.ordinal > 0,
-                                canIncrease = themeChoice.ordinal < ThemeChoice.entries.lastIndex,
-                                onStep = { direction ->
-                                    val next = ThemeChoice.entries.getOrNull(themeChoice.ordinal + direction)
-                                    if (next != null) scope.launch { settings.setThemeChoice(next) }
-                                },
-                                onWrap = { scope.launch { settings.setThemeChoice(ThemeChoice.entries.first()) } },
-                            )
-                        }
-                    }
-
-                    // Pure black, the usual switch under the theme: wherever the app can be dark, so
-                    // System and Dark, and folded away under Light. Right under Theme on a TV too, one
-                    // press of Down away.
-                    item(key = "pure_black") {
-                        if (touch) {
-                            com.tmplayer.ui.components.RevealUnder(themeChoice.offersPureBlack) {
-                                ToggleRow(
-                                    title = s.settingsPureBlack,
-                                    subtitle = s.themeBlackDetail,
-                                    icon = TmIcons.PureBlack,
-                                    checked = pureBlack,
-                                    onToggle = { scope.launch { settings.setPureBlack(!pureBlack) } },
-                                )
-                            }
-                        } else {
-                            // A television never folds this row away: with the remote on Theme, Right
-                            // to Light would pull every row under it up (U-TV-57). Under Light it stays,
-                            // faded, saying why, and the remote skips it.
-                            ToggleRow(
-                                title = s.settingsPureBlack,
-                                subtitle = if (themeChoice.offersPureBlack) s.themeBlackDetail else s.settingsOnlyWithDarkTheme,
-                                icon = TmIcons.PureBlack,
-                                checked = pureBlack,
-                                enabled = themeChoice.offersPureBlack,
-                                onToggle = { scope.launch { settings.setPureBlack(!pureBlack) } },
-                            )
-                        }
-                    }
-
-                    // The accent colour, under the theme it is drawn in. The phone's wallpaper colours win
-                    // when they are on, so there the swatches are faded and the line says why.
-                    item(key = "accent") {
-                        AccentRow(
-                            selected = accent,
-                            wallpaper = touch && dynamicColour && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                            onPick = { scope.launch { settings.setAccent(it) } },
-                            custom = customAccent,
-                            onCustom = { argb -> scope.launch { settings.setCustomAccent(argb) } },
-                        )
-                    }
-
-                    // The letters, the same stepper on both devices: three faces the system already has.
-                    item(key = "typeface") {
-                        StepperRow(
-                            title = s.settingsTypeface,
-                            subtitle = s.settingsTypefaceDetail,
-                            value = typeface.label,
-                            icon = TmIcons.TextSize,
-                            canDecrease = typeface.ordinal > 0,
-                            canIncrease = typeface.ordinal < com.tmplayer.data.AppTypeface.entries.lastIndex,
-                            onStep = { direction ->
-                                com.tmplayer.data.AppTypeface.entries.getOrNull(typeface.ordinal + direction)?.let { next ->
-                                    scope.launch { settings.setTypeface(next) }
-                                }
-                            },
-                            onWrap = { scope.launch { settings.setTypeface(com.tmplayer.data.AppTypeface.entries.first()) } },
-                        )
-                    }
-                    switchItem(key = "high_contrast") {
-                        ToggleRow(
-                            title = s.settingsHighContrast,
-                            subtitle = s.settingsHighContrastDetail,
-                            // An eye, not the moon Pure black wears one row above.
-                            icon = TmIcons.Visibility,
-                            checked = highContrast,
-                            onToggle = { scope.launch { settings.setHighContrast(!highContrast) } },
-                        )
-                    }
-
-                    // The layout (HX78): Automatic, TV or Phone and tablet. A generic TV box reports no
-                    // television, so the way to the TV layout has to be here, reachable by the remote
-                    // on the touch layout as much as by touch on the TV one.
-                    item(key = "layout") {
-                        ActionRow(
-                            title = s.interfaceLayout,
-                            subtitle = s.layoutRowDetail(
-                                remember { com.tmplayer.data.FormFactor.choice(context) },
-                                remember { com.tmplayer.data.FormFactor.autoIsTv(context) },
-                            ),
-                            icon = if (touch) TmIcons.Phone else TmIcons.Tv,
-                            onClick = { sheets.pickingLayout = true },
-                        )
-                    }
-
-                    // The interface size (CP59), the same stepper on both devices: four sizes are too
-                    // many words for segments across a phone, and Left and Right already mean "change
-                    // this" on a TV. The whole screen, this row included, grows or shrinks as it moves.
-                    item(key = "interface_size") {
-                        if (touch) ChoiceSliderRow(
-                            title = s.interfaceSize,
-                            detail = s.interfaceSizeDetail,
-                            icon = TmIcons.TextSize,
-                            count = UiScale.entries.size,
-                            position = uiScale.ordinal,
-                            labelAt = { UiScale.entries[it].label },
-                            // Applied when the thumb lifts, not while it is dragged, or the screen would resize under
-                            // the finger; then "Keep this size?" follows, as with the arrows (WP-10).
-                            onCommit = { at ->
-                                val next = UiScale.entries[at]
-                                if (next != uiScale) {
-                                    scope.launch {
-                                        settings.tryUiScale(next, uiScale)
-                                        sizeTrialStart = android.os.SystemClock.elapsedRealtime()
-                                    }
-                                }
-                            },
-                            modifier = Modifier.seekable(s.interfaceSize),
-                        ) else StepperRow(
-                            title = s.interfaceSize,
-                            subtitle = s.interfaceSizeDetail,
-                            value = uiScale.label,
-                            icon = TmIcons.TextSize,
-                            canDecrease = uiScale.ordinal > 0,
-                            canIncrease = uiScale.ordinal < UiScale.entries.lastIndex,
-                            // The size applies at once and the question "Keep this size?" follows (WP-10): a stray
-                            // press can never leave a screen nobody can read.
-                            onStep = { direction ->
-                                val next = uiScale.step(direction)
-                                if (next != uiScale) {
-                                    scope.launch {
-                                        settings.tryUiScale(next, uiScale)
-                                        sizeTrialStart = android.os.SystemClock.elapsedRealtime()
-                                    }
-                                }
-                            },
-                            // OK takes the next size, from the largest back to the smallest: it can be taken back now.
-                            onWrap = {
-                                scope.launch {
-                                    settings.tryUiScale(UiScale.entries.first(), uiScale)
-                                    sizeTrialStart = android.os.SystemClock.elapsedRealtime()
-                                }
-                            },
-                            // A held Right steps once in 600 ms, so the answer is asked at most that often.
-                            repeatStepMs = SIZE_REPEAT_MS,
-                        )
-                    }
-
-                    // The television's cover size (user, 2026-12-06): how large posters are in Home, a chat and a
-                    // video's page. The same stepper as the interface size, Left and Right; OK takes the next one.
-                    if (!touch) {
-                        item(key = "cover_size") {
-                            StepperRow(
-                                title = s.interfaceCoverSize,
-                                subtitle = s.interfaceCoverSizeDetail,
-                                value = coverSize.label,
-                                icon = TmIcons.Grid,
-                                canDecrease = coverSize.ordinal > 0,
-                                canIncrease = coverSize.ordinal < com.tmplayer.data.CoverSize.entries.lastIndex,
-                                onStep = { direction -> scope.launch { settings.setCoverSize(coverSize.step(direction)) } },
-                                onWrap = { scope.launch { settings.setCoverSize(com.tmplayer.data.CoverSize.entries.first()) } },
-                            )
-                        }
-                    }
-
-                    // What the app costs to draw on this device; taste is the switch under it.
-                    item(key = "fast_mode") {
-                        val facts = remember { com.tmplayer.data.LowEndProbe.facts(context) }
-                        val choice by settings.fastChoice.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.FastChoice.Automatic)
-                        val verdict by remember(settings, facts) { settings.fastMode(facts) }.collectAsStateWithLifecycle(initialValue = null)
-                        val choices = com.tmplayer.data.FastChoice.entries
-                        // A thumb sees all three at once; the remote keeps the stepper.
-                        if (touch) SegmentedChoiceRow(
-                            title = s.settingsFastMode,
-                            icon = TmIcons.Flash,
-                            choices = choices,
-                            selected = choice,
-                            label = { s.fastChoiceLabel(it) },
-                            detail = s.fastModeDetail(choice, verdict),
-                            tag = { "fast_mode_${it.stored}" },
-                            switchTag = "fast_mode_choices",
-                            onPick = { scope.launch { settings.setFastChoice(it) } },
-                            choiceIcon = { com.tmplayer.ui.theme.automaticOnOffIcon(it.ordinal) },
-                        ) else StepperRow(
-                            title = s.settingsFastMode,
-                            subtitle = s.fastModeDetail(choice, verdict),
-                            value = s.fastChoiceLabel(choice),
-                            icon = TmIcons.Flash,
-                            canDecrease = choice != choices.first(),
-                            canIncrease = choice != choices.last(),
-                            onStep = { direction ->
-                                val next = choices[(choices.indexOf(choice) + direction).coerceIn(0, choices.lastIndex)]
-                                scope.launch { settings.setFastChoice(next) }
-                            },
-                            onWrap = { scope.launch { settings.setFastChoice(choices.first()) } },
-                        )
-                    }
-                    // How much moves and is drawn: one switch for motion, effects and glass.
-                    switchItem(key = "effects") {
-                        val still = com.tmplayer.ui.theme.rememberReducedMotion()
-                        ToggleRow(
-                            title = s.settingsEffects,
-                            subtitle = s.effectsDetail(effects, still),
-                            icon = TmIcons.Frames,
-                            checked = effects.reduced,
-                            onToggle = { scope.launch { settings.setEffects(com.tmplayer.data.Effects.reducing(!effects.reduced)) } },
-                        )
-                    }
-                    // Glass and blurred backdrops; never the blur over an 18+ picture ([ReduceBlur]).
-                    if (reduceBlurShown()) {
-                        item(key = "reduce_blur") {
-                            val choice by settings.blurChoice.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.BlurChoice.Automatic)
-                            val choices = com.tmplayer.data.BlurChoice.entries
-                            if (touch) SegmentedChoiceRow(
-                                title = s.settingsReduceBlur,
-                                icon = TmIcons.Layers,
-                                choices = choices,
-                                selected = choice,
-                                label = { s.blurChoiceLabel(it) },
-                                detail = s.blurDetail(choice),
-                                tag = { "reduce_blur_${it.stored}" },
-                                switchTag = "reduce_blur_choices",
-                                onPick = { scope.launch { settings.setBlurChoice(it) } },
-                                choiceIcon = { com.tmplayer.ui.theme.automaticOnOffIcon(it.ordinal) },
-                            ) else StepperRow(
-                                title = s.settingsReduceBlur,
-                                subtitle = s.blurDetail(choice),
-                                value = s.blurChoiceLabel(choice),
-                                icon = TmIcons.Layers,
-                                canDecrease = choice != choices.first(),
-                                canIncrease = choice != choices.last(),
-                                onStep = { direction ->
-                                    val next = choices[(choices.indexOf(choice) + direction).coerceIn(0, choices.lastIndex)]
-                                    scope.launch { settings.setBlurChoice(next) }
-                                },
-                                onWrap = { scope.launch { settings.setBlurChoice(choices.first()) } },
-                            )
-                        }
-                    }
-                    // T8, television only: the focus ring thicker still, with a line round it (FocusStyle).
-                    if (!touch) {
-                        switchItem(key = "high_contrast_focus") {
-                            ToggleRow(
-                                title = s.settingsHighContrastFocus,
-                                subtitle = s.settingsHighContrastFocusDetail,
-                                icon = TmIcons.Visibility,
-                                checked = highContrastFocus,
-                                onToggle = { scope.launch { settings.setHighContrastFocus(!highContrastFocus) } },
-                            )
-                        }
-                    }
-                    // Back to the defaults, with Undo in its place for a few seconds after.
-                    item(key = "appearance_defaults") {
-                        // One row whose words change, so the remote stays on it through both presses.
-                        val taken = appearanceUndo
-                        ActionRow(
-                            title = if (taken == null) s.settingsAppearanceDefaults else s.settingsAppearanceUndo,
-                            subtitle = if (taken == null) s.settingsAppearanceDefaultsDetail else s.settingsAppearanceDefaultsDone,
-                            icon = TmIcons.Refresh,
-                            onClick = {
-                                if (taken == null) {
-                                    scope.launch { appearanceUndo = settings.resetAppearance() }
-                                } else {
-                                    appearanceUndo = null
-                                    scope.launch { settings.restoreAppearance(taken) }
-                                }
-                            },
-                        )
-                    }
-
-                    if (touch) {
-                        // Android 11 and earlier has no wallpaper palette to read, so the row would be a
-                        // switch that changes nothing.
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            switchItem(key = "wallpaper_colours") {
-                                ToggleRow(
-                                    title = s.settingsWallpaperColours,
-                                    subtitle = if (dynamicColour) {
-                                        s.settingsWallpaperColoursOn
-                                    } else {
-                                        s.settingsWallpaperColoursOff
-                                    },
-                                    icon = TmIcons.Palette,
-                                    checked = dynamicColour,
-                                    onToggle = { scope.launch { settings.setDynamicColour(!dynamicColour) } },
-                                )
-                            }
-                        }
-                    }
+                    appearanceRows(
+                        values = appearance, settings = settings, scope = scope, s = s, touch = touch, landing = landing,
+                        sheets = sheets, context = context, language = language, themeChoice = themeChoice,
+                        onSizeTried = { sizeTrialStart = it },
+                    )
                 }
 
+
                 SettingsPage.Playback -> {
+                    sectionTitle { s.settingsSectionPlaysNext }
                     switchItem {
                         ToggleRow(
                             title = s.settingsAutoplay,
@@ -1794,9 +1462,191 @@ fun SettingsScreen(
                             onToggle = { scope.launch { settings.setAutoplayNext(!autoplayNext) } },
                         )
                     }
+                    // The four kinds of skip, one row (WP-08). Only where the build has the online lists.
+                    if (com.tmplayer.online.OnlineMetadata.current != null) item(key = "skip_buttons") { SkipButtonsRow() }
+                    // Off, 3, 5 or 10 seconds, stepped like Hide controls so the remote needs no sheet.
+                    item {
+                        val choices = ResumeRewind.CHOICES_MS
+                        val stops = ChoiceScale.including(choices, resumeRewindMs, compareBy { it })
+                        if (touch) ChoiceSliderRow(
+                            title = s.settingsResumeRewind,
+                            detail = s.settingsResumeRewindDetail,
+                            icon = TmIcons.History,
+                            count = stops.size,
+                            position = ChoiceScale.positionOf(stops, resumeRewindMs),
+                            labelAt = { ResumeRewind.label(stops[it]) },
+                            onCommit = { at -> scope.launch { settings.setResumeRewindMs(stops[at]) } },
+                            modifier = Modifier.seekable(s.settingsResumeRewind),
+                        ) else StepperRow(
+                            title = s.settingsResumeRewind,
+                            subtitle = s.settingsResumeRewindDetail,
+                            value = ResumeRewind.label(resumeRewindMs),
+                            icon = TmIcons.History,
+                            canDecrease = resumeRewindMs != choices.first(),
+                            canIncrease = resumeRewindMs != choices.last(),
+                            onStep = { direction ->
+                                scope.launch {
+                                    settings.setResumeRewindMs(TouchPrefs.step(choices, resumeRewindMs, direction))
+                                }
+                            },
+                            onWrap = { scope.launch { settings.setResumeRewindMs(choices.first()) } },
+                        )
+                    }
+                    sectionTitle { s.settingsSectionOpeningVideo }
+                    switchItem {
+                        ToggleRow(
+                            title = s.settingsDetailFirst,
+                            subtitle = if (detailFirst) s.settingsDetailFirstOn(device) else s.settingsDetailFirstOff(device),
+                            icon = TmIcons.Info,
+                            checked = detailFirst,
+                            onToggle = { scope.launch { settings.setDetailFirst(!detailFirst) } },
+                        )
+                    }
                     if (rotationHonoured) item { VideosOpenRow(videosOpen) { sheets.pickingVideosOpen = true } }
-                    // The default player (which absorbs "Open videos in another app"), the engine and
-                    // its two switches, and the collapsed Advanced group (PR4, PR5).
+                    // The default player, which absorbs "Open videos in another app" (one home per job).
+                    item { DefaultPlayerRow(settings) }
+                    // A TV that discovery never finds: a phone casts (a television does not), so only here (and not on iOS, which does not cast).
+                    if (touch && com.tmplayer.cast.ADD_TV_ENTRY_AVAILABLE) {
+                        item {
+                            ActionRow(
+                                title = s.castAddEntry,
+                                subtitle = s.settingsAddTvDetail,
+                                icon = TmIcons.Tv,
+                                onClick = addTv,
+                            )
+                        }
+                    }
+                    sectionTitle { s.settingsSectionPlayerControls }
+                    // The one player timing that means the same with a remote as with a thumb.
+                    item {
+                        val choices = TouchPrefs.TIMEOUT_CHOICES_MS
+                        // A television shows (and steps from) its own 5 s default until a choice is made.
+                        val tv = remember { com.tmplayer.data.FormFactor.isTv(context) }
+                        val shown = touchPrefs.timeoutFor(tv)
+                        // "Never" (0) is the last stop, as the stepper had it; a value kept from before is added in its place.
+                        val stops = ChoiceScale.including(choices, shown, compareBy { if (it <= 0L) Long.MAX_VALUE else it })
+                        if (touch) ChoiceSliderRow(
+                            title = s.settingsControlsTimeout,
+                            detail = s.settingsControlsTimeoutDetail,
+                            icon = TmIcons.VisibilityOff,
+                            count = stops.size,
+                            position = ChoiceScale.positionOf(stops, shown),
+                            labelAt = { TouchPrefs.timeoutLabel(stops[it]) },
+                            onCommit = { at ->
+                                scope.launch {
+                                    settings.updateTouchPrefs { it.copy(controlsTimeoutMs = stops[at], controlsTimeoutStored = true) }
+                                }
+                            },
+                            modifier = Modifier.seekable(s.settingsControlsTimeout),
+                        ) else StepperRow(
+                            title = s.settingsControlsTimeout,
+                            subtitle = s.settingsControlsTimeoutDetail,
+                            value = TouchPrefs.timeoutLabel(shown),
+                            icon = TmIcons.VisibilityOff,
+                            canDecrease = shown != choices.first(),
+                            canIncrease = shown != choices.last(),
+                            onStep = { direction ->
+                                scope.launch {
+                                    settings.updateTouchPrefs {
+                                        it.copy(
+                                            controlsTimeoutMs = TouchPrefs.step(choices, it.timeoutFor(tv), direction),
+                                            controlsTimeoutStored = true,
+                                        )
+                                    }
+                                }
+                            },
+                            onWrap = {
+                                scope.launch {
+                                    settings.updateTouchPrefs { it.copy(controlsTimeoutMs = choices.first(), controlsTimeoutStored = true) }
+                                }
+                            },
+                        )
+                    }
+                    // Preview pictures (TP1): real frames over the seek bar. On by default everywhere; a
+                    // television and a device short of memory read no frames of their own, so theirs come
+                    // from Telegram's storyboard only, and the row says so. Left out while the pictures
+                    // are hidden everywhere (Trickplay.PICTURES_SHOWN).
+                    if (com.tmplayer.data.Trickplay.ANDROID_PICTURES_SHOWN) item {
+                        val decodes = com.tmplayer.data.PreviewFrames.decodes(on = true, tv = remember { com.tmplayer.data.FormFactor.isTv(context) }, memoryAllows = trickplayMemory)
+                        ToggleRow(
+                            title = s.settingsTrickplay,
+                            subtitle = when {
+                                !trickplayOn -> s.settingsTrickplayOff
+                                !decodes -> s.settingsTrickplayLowMemory
+                                else -> s.settingsTrickplayOn
+                            },
+                            icon = TmIcons.Frames,
+                            checked = trickplayOn,
+                            onToggle = { scope.launch { settings.setTrickplay(!trickplayOn) } },
+                        )
+                    }
+                    // A television's: a held arrow scans and seeks once when let go (WP-79). Off, the live ramp stays.
+                    if (!touch) {
+                        switchItem(key = "scan_then_jump") {
+                            ToggleRow(
+                                title = s.settingsScanThenJump,
+                                subtitle = s.settingsScanThenJumpDetail,
+                                icon = TmIcons.Frames,
+                                checked = scanThenJumpOn,
+                                onToggle = { scope.launch { settings.setScanThenJump(!scanThenJumpOn) } },
+                            )
+                        }
+                        switchItem(key = "tv_episode_buttons") {
+                            ToggleRow(
+                                title = s.settingsTvEpisodeButtons,
+                                subtitle = s.settingsTvEpisodeButtonsDetail,
+                                icon = TmIcons.SkipNext,
+                                checked = tvEpisodeButtonsOn,
+                                onToggle = { scope.launch { settings.setTvEpisodeButtons(!tvEpisodeButtonsOn) } },
+                            )
+                        }
+                    }
+                    // Low storage mode and Download the whole video first are on Storage and downloads,
+                    // with the rest of what decides the room TMPlayer takes (user, 2026-10-22; U20). The
+                    // sound and the audio language are on Subtitles and audio.
+                    // The phone only: a television has no screen to turn off and nothing else to switch to.
+                    // Off by default, so leaving the player pauses it as it always has; read as the
+                    // player is left, so it applies to the video playing now.
+                    if (touch) {
+                        switchItem {
+                            ToggleRow(
+                                title = s.settingsBackgroundAudio,
+                                subtitle = if (backgroundAudio) s.settingsBackgroundAudioOn else s.settingsBackgroundAudioOff,
+                                icon = TmIcons.Audio,
+                                checked = backgroundAudio,
+                                onToggle = { scope.launch { settings.setBackgroundAudio(!backgroundAudio) } },
+                            )
+                        }
+                    }
+                    // Phone only (a television never enters by itself), and only where Android has the
+                    // feature. Followed by the player, so it applies to the video open now (HX9).
+                    if (touch && pipAvailable) {
+                        switchItem {
+                            ToggleRow(
+                                title = s.settingsPictureInPictureLeave,
+                                subtitle = if (pipOnLeave) s.settingsPictureInPictureLeaveOn else s.settingsPictureInPictureLeaveOff,
+                                icon = ImageVector.vectorResource(R.drawable.ic_pip),
+                                checked = pipOnLeave,
+                                onToggle = { scope.launch { settings.setPictureInPictureOnLeave(!pipOnLeave) } },
+                            )
+                        }
+                    }
+                    // The player's own gestures, on the same page as the rest of what plays (Raju pass 2, 11.1):
+                    // touch only, a remote has a button for every one of them.
+                    if (touch) {
+                        item {
+                            val changed = changedGestures(touchPrefs, s)
+                            ActionRow(
+                                title = s.settingsPageGestures,
+                                subtitle = if (gesturesOpen || changed.isEmpty()) s.settingsPageGesturesSummary else s.settingsFoldChanged(changed.joinToString(", ")),
+                                icon = if (gesturesOpen) TmIcons.ChevronUp else TmIcons.ChevronDown,
+                                onClick = { gesturesOpen = !gesturesOpen },
+                            )
+                        }
+                        if (gesturesOpen) gestureRows()
+                    }
+                    sectionTitle { s.settingsAdvanced }
+                    // The engine and its two switches, the decoder, and the collapsed Advanced group (PR4, PR5).
                     playerRows(
                         settings = settings,
                         touch = touch,
@@ -1853,184 +1703,6 @@ fun SettingsScreen(
                             }
                         },
                     )
-                    switchItem {
-                        ToggleRow(
-                            title = s.settingsDetailFirst,
-                            subtitle = if (detailFirst) s.settingsDetailFirstOn(device) else s.settingsDetailFirstOff(device),
-                            icon = TmIcons.Info,
-                            checked = detailFirst,
-                            onToggle = { scope.launch { settings.setDetailFirst(!detailFirst) } },
-                        )
-                    }
-                    // Low storage mode and Download the whole video first are on Storage and downloads,
-                    // with the rest of what decides the room TMPlayer takes (user, 2026-10-22; U20). The
-                    // sound and the audio language are on Subtitles and audio.
-                    // The phone only: a television has no screen to turn off and nothing else to switch to.
-                    // Off by default, so leaving the player pauses it as it always has; read as the
-                    // player is left, so it applies to the video playing now.
-                    if (touch) {
-                        switchItem {
-                            ToggleRow(
-                                title = s.settingsBackgroundAudio,
-                                subtitle = if (backgroundAudio) s.settingsBackgroundAudioOn else s.settingsBackgroundAudioOff,
-                                icon = TmIcons.Audio,
-                                checked = backgroundAudio,
-                                onToggle = { scope.launch { settings.setBackgroundAudio(!backgroundAudio) } },
-                            )
-                        }
-                    }
-                    // Phone only (a television never enters by itself), and only where Android has the
-                    // feature. Followed by the player, so it applies to the video open now (HX9).
-                    if (touch && pipAvailable) {
-                        switchItem {
-                            ToggleRow(
-                                title = s.settingsPictureInPictureLeave,
-                                subtitle = if (pipOnLeave) s.settingsPictureInPictureLeaveOn else s.settingsPictureInPictureLeaveOff,
-                                icon = ImageVector.vectorResource(R.drawable.ic_pip),
-                                checked = pipOnLeave,
-                                onToggle = { scope.launch { settings.setPictureInPictureOnLeave(!pipOnLeave) } },
-                            )
-                        }
-                    }
-                    // Preview pictures (TP1): real frames over the seek bar. On by default everywhere; a
-                    // television and a device short of memory read no frames of their own, so theirs come
-                    // from Telegram's storyboard only, and the row says so. Left out while the pictures
-                    // are hidden everywhere (Trickplay.PICTURES_SHOWN).
-                    if (com.tmplayer.data.Trickplay.ANDROID_PICTURES_SHOWN) item {
-                        val decodes = com.tmplayer.data.PreviewFrames.decodes(on = true, tv = remember { com.tmplayer.data.FormFactor.isTv(context) }, memoryAllows = trickplayMemory)
-                        ToggleRow(
-                            title = s.settingsTrickplay,
-                            subtitle = when {
-                                !trickplayOn -> s.settingsTrickplayOff
-                                !decodes -> s.settingsTrickplayLowMemory
-                                else -> s.settingsTrickplayOn
-                            },
-                            icon = TmIcons.Frames,
-                            checked = trickplayOn,
-                            onToggle = { scope.launch { settings.setTrickplay(!trickplayOn) } },
-                        )
-                    }
-                    // The one player timing that means the same with a remote as with a thumb.
-                    item {
-                        val choices = TouchPrefs.TIMEOUT_CHOICES_MS
-                        // A television shows (and steps from) its own 5 s default until a choice is made.
-                        val tv = remember { com.tmplayer.data.FormFactor.isTv(context) }
-                        val shown = touchPrefs.timeoutFor(tv)
-                        // "Never" (0) is the last stop, as the stepper had it; a value kept from before is added in its place.
-                        val stops = ChoiceScale.including(choices, shown, compareBy { if (it <= 0L) Long.MAX_VALUE else it })
-                        if (touch) ChoiceSliderRow(
-                            title = s.settingsControlsTimeout,
-                            detail = s.settingsControlsTimeoutDetail,
-                            icon = TmIcons.VisibilityOff,
-                            count = stops.size,
-                            position = ChoiceScale.positionOf(stops, shown),
-                            labelAt = { TouchPrefs.timeoutLabel(stops[it]) },
-                            onCommit = { at ->
-                                scope.launch {
-                                    settings.updateTouchPrefs { it.copy(controlsTimeoutMs = stops[at], controlsTimeoutStored = true) }
-                                }
-                            },
-                            modifier = Modifier.seekable(s.settingsControlsTimeout),
-                        ) else StepperRow(
-                            title = s.settingsControlsTimeout,
-                            subtitle = s.settingsControlsTimeoutDetail,
-                            value = TouchPrefs.timeoutLabel(shown),
-                            icon = TmIcons.VisibilityOff,
-                            canDecrease = shown != choices.first(),
-                            canIncrease = shown != choices.last(),
-                            onStep = { direction ->
-                                scope.launch {
-                                    settings.updateTouchPrefs {
-                                        it.copy(
-                                            controlsTimeoutMs = TouchPrefs.step(choices, it.timeoutFor(tv), direction),
-                                            controlsTimeoutStored = true,
-                                        )
-                                    }
-                                }
-                            },
-                            onWrap = {
-                                scope.launch {
-                                    settings.updateTouchPrefs { it.copy(controlsTimeoutMs = choices.first(), controlsTimeoutStored = true) }
-                                }
-                            },
-                        )
-                    }
-                    // Off, 3, 5 or 10 seconds, stepped like the timeout above so the remote needs no sheet.
-                    item {
-                        val choices = ResumeRewind.CHOICES_MS
-                        val stops = ChoiceScale.including(choices, resumeRewindMs, compareBy { it })
-                        if (touch) ChoiceSliderRow(
-                            title = s.settingsResumeRewind,
-                            detail = s.settingsResumeRewindDetail,
-                            icon = TmIcons.History,
-                            count = stops.size,
-                            position = ChoiceScale.positionOf(stops, resumeRewindMs),
-                            labelAt = { ResumeRewind.label(stops[it]) },
-                            onCommit = { at -> scope.launch { settings.setResumeRewindMs(stops[at]) } },
-                            modifier = Modifier.seekable(s.settingsResumeRewind),
-                        ) else StepperRow(
-                            title = s.settingsResumeRewind,
-                            subtitle = s.settingsResumeRewindDetail,
-                            value = ResumeRewind.label(resumeRewindMs),
-                            icon = TmIcons.History,
-                            canDecrease = resumeRewindMs != choices.first(),
-                            canIncrease = resumeRewindMs != choices.last(),
-                            onStep = { direction ->
-                                scope.launch {
-                                    settings.setResumeRewindMs(TouchPrefs.step(choices, resumeRewindMs, direction))
-                                }
-                            },
-                            onWrap = { scope.launch { settings.setResumeRewindMs(choices.first()) } },
-                        )
-                    }
-                    // A television's: a held arrow scans and seeks once when let go (WP-79). Off, the live ramp stays.
-                    if (!touch) {
-                        switchItem(key = "scan_then_jump") {
-                            ToggleRow(
-                                title = s.settingsScanThenJump,
-                                subtitle = s.settingsScanThenJumpDetail,
-                                icon = TmIcons.Frames,
-                                checked = scanThenJumpOn,
-                                onToggle = { scope.launch { settings.setScanThenJump(!scanThenJumpOn) } },
-                            )
-                        }
-                        switchItem(key = "tv_episode_buttons") {
-                            ToggleRow(
-                                title = s.settingsTvEpisodeButtons,
-                                subtitle = s.settingsTvEpisodeButtonsDetail,
-                                icon = TmIcons.SkipNext,
-                                checked = tvEpisodeButtonsOn,
-                                onToggle = { scope.launch { settings.setTvEpisodeButtons(!tvEpisodeButtonsOn) } },
-                            )
-                        }
-                    }
-                    // The four kinds of skip, one row (WP-08). Only where the build has the online lists.
-                    if (com.tmplayer.online.OnlineMetadata.current != null) item(key = "skip_buttons") { SkipButtonsRow() }
-                    // A TV that discovery never finds: a phone casts (a television does not), so only here (and not on iOS, which does not cast).
-                    if (touch && com.tmplayer.cast.ADD_TV_ENTRY_AVAILABLE) {
-                        item {
-                            ActionRow(
-                                title = s.castAddEntry,
-                                subtitle = s.settingsAddTvDetail,
-                                icon = TmIcons.Tv,
-                                onClick = addTv,
-                            )
-                        }
-                    }
-                    // The player's own gestures, on the same page as the rest of what plays (Raju pass 2, 11.1):
-                    // touch only, a remote has a button for every one of them.
-                    if (touch) {
-                        item {
-                            val changed = changedGestures(touchPrefs, s)
-                            ActionRow(
-                                title = s.settingsPageGestures,
-                                subtitle = if (gesturesOpen || changed.isEmpty()) s.settingsPageGesturesSummary else s.settingsFoldChanged(changed.joinToString(", ")),
-                                icon = if (gesturesOpen) TmIcons.ChevronUp else TmIcons.ChevronDown,
-                                onClick = { gesturesOpen = !gesturesOpen },
-                            )
-                        }
-                        if (gesturesOpen) gestureRows()
-                    }
                 }
 
                 SettingsPage.Subtitles -> {
@@ -2561,28 +2233,7 @@ fun SettingsScreen(
                             },
                         )
                     }
-                    // What looks after itself, then the one switch that acts on the downloads (here
-                    // rather than among them: it is a setting, and the Downloads page is the list).
-                    // Turning it on is asked first; off deletes nothing.
-                    sectionTitle { s.storageTidyTitle }
-                    item { FactRow(s.storageTidyRecent, if (keepsSeveral) s.storageTidyRecentRoomValue else s.storageTidyRecentValue, TmIcons.Play) }
-                    item { FactRow(s.storageTidyPictures, s.storageTidyPicturesValue, TmIcons.Image) }
-                    switchItem {
-                        ToggleRow(
-                            title = s.downloadsRemoveAfterWatching,
-                            subtitle = s.downloadsRemoveAfterWatchingBody,
-                            icon = TmIcons.Delete,
-                            modifier = Modifier.focusRequester(afterUsage),
-                            checked = removeAfterWatching,
-                            onToggle = {
-                                if (removeAfterWatching) {
-                                    scope.launch { settings.setRemoveAfterWatching(false) }
-                                } else {
-                                    prompt = Prompt.RemoveAfterWatching
-                                }
-                            },
-                        )
-                    }
+                    sectionTitle { s.navDownloads }
                     // Where downloads go (HX26): internal storage, or an SD card or USB drive the
                     // device has mounted, from a plain list rather than a folder picker, which a
                     // television's remote can reach too. Left out entirely when there is nothing but
@@ -2590,7 +2241,26 @@ fun SettingsScreen(
                     item {
                         DownloadLocationRow(
                             onMoved = { scope.launch { refresh() } },
-                            modifier = if (landOnClear || landOnRow) Modifier else Modifier.focusRequester(landing),
+                            // Down from the donut comes here, the first row under it.
+                            modifier = (if (landOnClear || landOnRow) Modifier else Modifier.focusRequester(landing))
+                                .focusRequester(afterUsage),
+                        )
+                    }
+                    // Download the whole video first (moved from Playback by U20): with the other rows that
+                    // decide whether a video streams or comes down first.
+                    switchItem {
+                        ToggleRow(
+                            title = s.settingsDownloadFirst,
+                            subtitle = if (downloadFirst) {
+                                s.settingsDownloadFirstOn
+                            } else {
+                                s.settingsDownloadFirstOff
+                            },
+                            icon = TmIcons.Download,
+                            checked = downloadFirst,
+                            onToggle = {
+                                scope.launch { settings.setDownloadBeforePlaying(!downloadFirst) }
+                            },
                         )
                     }
                     // "On mobile data": Ask first, Never or Allow, in place of the twin switches Wi-Fi only and
@@ -2615,20 +2285,24 @@ fun SettingsScreen(
                             modifier = Modifier.jumpTarget(jumps.getValue(SetupStep.Storage)),
                         )
                     }
-                    // Download the whole video first (moved from Playback by U20): with the other rows that
-                    // decide whether a video streams or comes down first.
+                    // What looks after itself, then the one switch that acts on the downloads (here
+                    // rather than on the Downloads page: it is a setting, and that page is the list).
+                    // Turning it on is asked first; off deletes nothing.
+                    sectionTitle { s.storageTidyTitle }
+                    item { FactRow(s.storageTidyRecent, if (keepsSeveral) s.storageTidyRecentRoomValue else s.storageTidyRecentValue, TmIcons.Play) }
+                    item { FactRow(s.storageTidyPictures, s.storageTidyPicturesValue, TmIcons.Image) }
                     switchItem {
                         ToggleRow(
-                            title = s.settingsDownloadFirst,
-                            subtitle = if (downloadFirst) {
-                                s.settingsDownloadFirstOn
-                            } else {
-                                s.settingsDownloadFirstOff
-                            },
-                            icon = TmIcons.Download,
-                            checked = downloadFirst,
+                            title = s.downloadsRemoveAfterWatching,
+                            subtitle = s.downloadsRemoveAfterWatchingBody,
+                            icon = TmIcons.Delete,
+                            checked = removeAfterWatching,
                             onToggle = {
-                                scope.launch { settings.setDownloadBeforePlaying(!downloadFirst) }
+                                if (removeAfterWatching) {
+                                    scope.launch { settings.setRemoveAfterWatching(false) }
+                                } else {
+                                    prompt = Prompt.RemoveAfterWatching
+                                }
                             },
                         )
                     }
@@ -2744,51 +2418,30 @@ fun SettingsScreen(
                                     scope.launch { settings.setChatsTab(tab) }
                                 }
                             }
-                            // A phone shows the segments its other choices use, while all three names stand whole in them.
-                            androidx.compose.foundation.layout.BoxWithConstraints {
-                                if (touch && segmentsFit(com.tmplayer.data.ChatsTab.entries.map(com.tmplayer.ui.lock.ChatsTabWords::name), maxWidth)) {
-                                    SegmentedChoiceRow(
-                                        title = com.tmplayer.ui.lock.ChatsTabWords.title,
-                                        icon = TmIcons.Chats,
-                                        choices = com.tmplayer.data.ChatsTab.entries,
-                                        selected = appLock.chatsTab,
-                                        label = com.tmplayer.ui.lock.ChatsTabWords::name,
-                                        detail = com.tmplayer.ui.lock.ChatsTabWords.detail(appLock.chatsTab),
-                                        tag = { "chats-tab-${it.name}" },
-                                        switchTag = "chats-tab-switch",
-                                        onPick = pickTab,
+                            if (touch) {
+                                SegmentedChoiceRow(
+                                    title = com.tmplayer.ui.lock.ChatsTabWords.title,
+                                    icon = TmIcons.Chats,
+                                    choices = com.tmplayer.data.ChatsTab.entries,
+                                    selected = appLock.chatsTab,
+                                    label = com.tmplayer.ui.lock.ChatsTabWords::name,
+                                    detail = com.tmplayer.ui.lock.ChatsTabWords.detail(appLock.chatsTab),
+                                    tag = { "chats-tab-${it.name}" },
+                                    switchTag = "chats-tab-switch",
+                                    onPick = pickTab,
+                                )
+                            } else {
+                                // A remote walks the three: tabs would pick, and ask for a PIN, as the arrows pass.
+                                Column(Modifier.seekable(com.tmplayer.ui.lock.ChatsTabWords.title)) {
+                                    Text(
+                                        com.tmplayer.ui.lock.ChatsTabWords.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Tone.text,
+                                        modifier = Modifier.padding(top = 12.dp, start = 4.dp),
                                     )
-                                } else {
-                                    // A remote walks the three: tabs would pick, and ask for a PIN, as the arrows pass.
-                                    Column(Modifier.seekable(com.tmplayer.ui.lock.ChatsTabWords.title)) {
-                                        Text(
-                                            com.tmplayer.ui.lock.ChatsTabWords.title,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = Tone.text,
-                                            modifier = Modifier.padding(top = 12.dp, start = if (touch) 16.dp else 4.dp),
-                                        )
-                                        com.tmplayer.ui.lock.ChatsTabRow(
-                                            chosen = appLock.chatsTab,
-                                            onPick = pickTab,
-                                            modifier = if (touch) Modifier.testTag("chats-tab-list") else Modifier,
-                                        )
-                                    }
+                                    com.tmplayer.ui.lock.ChatsTabRow(chosen = appLock.chatsTab, onPick = pickTab)
                                 }
                             }
-                        }
-                        // 18+ videos stay blurred unless this is on AND Telegram's own account allows it (LG7); the
-                        // row keeps its place, disabled with the reason, when the account decides.
-                        item(key = "show_sensitive") {
-                            val showSensitive by settings.showSensitive.collectAsStateWithLifecycle(initialValue = false)
-                            val locked = com.tmplayer.ui.components.SensitiveGate.accountLocked
-                            ToggleRow(
-                                title = s.settingsShowSensitive,
-                                subtitle = if (locked) s.settingsShowSensitiveAccount else s.settingsShowSensitiveDetail,
-                                icon = TmIcons.VisibilityOff,
-                                checked = showSensitive && !locked,
-                                enabled = !locked,
-                                onToggle = { scope.launch { settings.setShowSensitive(!showSensitive) } },
-                            )
                         }
                     }
                     if (appLock.pinSet) {
@@ -2818,6 +2471,22 @@ fun SettingsScreen(
                     // What leaves this device and what the privacy page says about it (moved from About
                     // and help by U20): the one switch that sends anything, beside the page explaining it.
                     sectionTitle { s.settingsPrivacy }
+                    if (demo == null) {
+                        // 18+ videos stay blurred unless this is on AND Telegram's own account allows it (LG7); the
+                        // row keeps its place, disabled with the reason, when the account decides.
+                        switchItem(key = "show_sensitive") {
+                            val showSensitive by settings.showSensitive.collectAsStateWithLifecycle(initialValue = false)
+                            val locked = com.tmplayer.ui.components.SensitiveGate.accountLocked
+                            ToggleRow(
+                                title = s.settingsShowSensitive,
+                                subtitle = if (locked) s.settingsShowSensitiveAccount else s.settingsShowSensitiveDetail,
+                                icon = TmIcons.VisibilityOff,
+                                checked = showSensitive && !locked,
+                                enabled = !locked,
+                                onToggle = { scope.launch { settings.setShowSensitive(!showSensitive) } },
+                            )
+                        }
+                    }
                     item(key = "privacy") {
                         ActionRow(
                             title = s.aboutPrivacy,
@@ -2891,6 +2560,7 @@ fun SettingsScreen(
                     // the sync file in the viewer's own Saved Messages, with the privacy line as its words.
                     // Turning it on is the answer to the question, so it asks nothing more; off keeps the
                     // file, which "Turn off and delete the sync file" takes away.
+                    sectionTitle { s.settingsSectionSync }
                     switchItem(key = "resume_sync") {
                         ToggleRow(
                             title = s.syncplaceSwitch,
@@ -2991,6 +2661,8 @@ fun SettingsScreen(
                     // The profiles (HX88): Switch profile and Remove all accounts once there are two,
                     // Add account while there is room.
                     profileList?.let { list ->
+                        val canAdd = com.tmplayer.data.Accounts.book?.listUnread != true && com.tmplayer.data.AccountRules.canAdd(list)
+                        if (severalProfiles || canAdd) sectionTitle { s.settingsSectionProfiles }
                         if (severalProfiles) {
                             item(key = "switch_profile") {
                                 ActionRow(
@@ -3001,7 +2673,7 @@ fun SettingsScreen(
                                 )
                             }
                         }
-                        if (com.tmplayer.data.Accounts.book?.listUnread != true && com.tmplayer.data.AccountRules.canAdd(list)) {
+                        if (canAdd) {
                             item(key = "add_profile") {
                                 ActionRow(
                                     title = s.profilesAdd,
@@ -3702,9 +3374,10 @@ fun SettingsScreen(
                         Modifier
                             .settingsListWidth()
                             .fillMaxHeight()
-                            // The open page's fill glides from category to category.
+                            // The open page's fill glides from category to category, over the rows: their
+                            // cards are solid and would hide it from behind.
                             .clipToBounds()
-                            .glideMark(railMark, followScroll = true) { rect, alpha ->
+                            .glideMark(railMark, over = true, followScroll = true) { rect, alpha ->
                                 drawRoundRect(paneFill, rect.topLeft, rect.size, CornerRadius(Corner.Large.toPx()), alpha = alpha)
                             }
                             .testTag(SETTINGS_TWO_PANE_LIST_TAG)
@@ -4339,123 +4012,6 @@ internal fun SectionTitle(text: String) {
 }
 
 /**
- * Light, dark or whatever the phone is set to, as three segments rather than three rows.
- *
- * A chosen segment carries a check mark as well as its word, and a third of a phone's width is not
- * much room, so the segments say only "System", "Light" and "Dark". The sentence explaining the
- * chosen one sits under the row, where it has the whole width to itself.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ThemePicker(current: ThemeChoice, onPick: (ThemeChoice) -> Unit) {
-    val options = ThemeChoice.entries
-    // No title on a phone (the segments say it), but the search still finds it as Theme.
-    Column(Modifier.seekable(LocalStrings.current.settingsTheme).fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-        val mark = remember { com.tmplayer.ui.components.GlideMark() }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).glideSegments(mark)) {
-            options.forEachIndexed { index, choice ->
-                SegmentedButton(
-                    selected = choice == current,
-                    onClick = { onPick(choice) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                    // The word alone is ambiguous read aloud, so the spoken label is the sentence.
-                    modifier = Modifier.fillMaxHeight().glideSlot(mark, choice == current).semantics { contentDescription = choice.description },
-                    colors = glideSegmentColors(),
-                    label = { SegmentLabel(choice.label) },
-                    icon = { if (segmentCheckFits()) SegmentedButtonDefaults.Icon(active = choice == current) },
-                )
-            }
-        }
-        M3Text(
-            current.description,
-            style = M3Theme.typography.bodyMedium,
-            color = M3Theme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-    }
-}
-
-/**
- * The accent colour: the row's chip, title and line, and under them the swatches, which are the
- * whole control (no words, each named for a screen reader). On a television the row itself takes
- * no focus: Down from Theme lands on the chosen swatch's row, and Left and Right walk the colours.
- * With the wallpaper's colours in use ([wallpaper]) the swatches are faded and take nothing.
- */
-@Composable
-private fun AccentRow(
-    selected: com.tmplayer.data.Accent,
-    wallpaper: Boolean,
-    onPick: (com.tmplayer.data.Accent) -> Unit,
-    custom: Int? = null,
-    onCustom: ((Int) -> Unit)? = null,
-) {
-    val s = LocalStrings.current
-    val touch = isTouch()
-    // A television: the remote is on one swatch, so the whole card takes the row look (a step up in
-    // fill and the ring, not the accent fill, which would swallow the swatch of the same colour).
-    var childFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(Corner.Large)
-    val shown = com.tmplayer.data.Accent.entries.filter { it != com.tmplayer.data.Accent.Custom || onCustom != null }
-    val at = shown.indexOf(selected)
-    Column(
-        Modifier
-            .seekable(s.settingsAccent)
-            .fillMaxWidth()
-            .then(
-                if (touch) {
-                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                } else {
-                    Modifier
-                        // The card is one group for a screen reader (and for the focus tests, which
-                        // read its whole look as the swatch's neighbour).
-                        .semantics { isTraversalGroup = true }
-                        .onFocusChanged { childFocused = it.hasFocus }
-                        .clip(shape)
-                        .background(if (childFocused) Tone.surfaceHigh else Tone.surface)
-                        .focusRingOnTv(childFocused, shape)
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                },
-            ),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SettingIconChip(TmIcons.Accent)
-            Spacer(Modifier.size(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    s.settingsAccent,
-                    style = if (touch) M3Theme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
-                    color = Tone.text,
-                )
-                Text(
-                    if (wallpaper) s.settingsAccentWallpaper else s.settingsAccentDetail,
-                    style = if (touch) M3Theme.typography.bodyMedium else MaterialTheme.typography.bodyMedium,
-                    color = Tone.muted,
-                )
-            }
-            if (!touch && at >= 0) {
-                Spacer(Modifier.size(12.dp))
-                com.tmplayer.ui.components.ValueChevrons(
-                    value = selected.label,
-                    canDecrease = at > 0,
-                    canIncrease = at < shown.lastIndex,
-                    focused = childFocused,
-                    ink = Tone.text,
-                )
-            }
-        }
-        com.tmplayer.ui.components.AccentSwatches(
-            selected = selected,
-            onPick = onPick,
-            enabled = !wallpaper,
-            size = if (touch) 30.dp else 34.dp,
-            modifier = Modifier.padding(start = 46.dp, top = 8.dp),
-            custom = custom,
-            onCustom = onCustom,
-        )
-    }
-}
-
-/**
  * The parts Storage use lists, as the page can count them: whole groups with no items, since the
  * rows each is made of are the Downloads page's to measure. The same figures as [StorageSplit.chart].
  */
@@ -4891,6 +4447,9 @@ internal fun ToggleRow(
     val s = LocalStrings.current
     val onWord = s.commonOn
     val offWord = s.commonOff
+    // Switch rows are plain, without a chip, except in a card that also holds rows with one: there it
+    // shows its own, so every row's words start on one edge. A service row keeps its badge.
+    val chip = service != null || LocalMixedGroup.current
     FocusRow(
         // The phone's real switch says its own state; the television's drawn pill is silent to a
         // screen reader or a switch device, so the row says "On" or "Off" for it.
@@ -4908,9 +4467,7 @@ internal fun ToggleRow(
         enabled = enabled,
         headline = { M3Text(title, maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis) },
         supporting = { M3Text(subtitle, maxLines = SUPPORTING_LINES, overflow = TextOverflow.Ellipsis) },
-        // Switch rows stay plain (UI refresh): no chip, the words start at the card's edge. A service
-        // row keeps its badge.
-        leading = if (service != null) ({ SettingIconChip(icon, service = service) }) else null,
+        leading = if (chip) ({ SettingIconChip(icon, service = service) }) else null,
         // A real switch on a phone, not the drawn pill below: it can be dragged as well as
         // tapped, and TalkBack announces it as "switch, on" without being told.
         trailing = {
@@ -4922,7 +4479,7 @@ internal fun ToggleRow(
             }
         },
     ) { focused ->
-        if (service != null) {
+        if (chip) {
             SettingIconChip(icon, inverted = focused, service = service)
             Spacer(Modifier.size(16.dp))
         }
@@ -5530,10 +5087,7 @@ internal fun soundLine(line: String, bypassed: Boolean, note: String): String = 
 private const val SEEK_GLOW_MS = 1_600L
 
 /** A held Right on Interface size steps once per this many ms (WP-10). */
-private const val SIZE_REPEAT_MS = 600L
-
-/** How long Undo stands in for Back to the defaults. */
-private const val APPEARANCE_UNDO_MS = 10_000L
+internal const val SIZE_REPEAT_MS = 600L
 
 /** Clear can be pressed: the storage is measured and something is ticked. The remote lands on it then. */
 private fun storageClearOn(splitRead: Boolean, sections: List<FreeUpReview.Section>, picks: FreeUpReview.Picks): Boolean =
