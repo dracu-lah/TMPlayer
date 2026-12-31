@@ -4986,6 +4986,8 @@
     "appimage_not_writable": "{folder} không ghi được, nên không thể thay thế AppImage",
     "asking_github": "Đang hỏi GitHub…",
     "bad_zip": "Tệp zip không chứa thư mục TMPlayer",
+    "blocked_device": "Thiết bị này đã chặn bản cập nhật. Hãy kiểm tra cài đặt bảo mật rồi thử lại.",
+    "blocked_device_samsung": "Thiết bị này đã chặn bản cập nhật. Tắt Auto Blocker trong Cài đặt, Bảo mật và quyền riêng tư, rồi thử lại.",
     "blocked_phone": "Điện thoại này chặn việc cài đặt từ TMPlayer. Hãy cho phép trong phần cài đặt sắp mở, rồi quay lại đây.",
     "blocked_tv": "TV này chặn việc cài đặt từ TMPlayer. Hãy cho phép trong Cài đặt, Ứng dụng, Bảo mật và hạn chế, rồi quay lại.",
     "check_again": "Kiểm tra lại",

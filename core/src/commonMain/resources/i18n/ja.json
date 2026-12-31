@@ -4986,6 +4986,8 @@
     "appimage_not_writable": "{folder}に書き込めないため、AppImageを置き換えられません",
     "asking_github": "GitHubに問い合わせ中…",
     "bad_zip": "zipにTMPlayerのフォルダが含まれていませんでした",
+    "blocked_device": "このデバイスがアップデートをブロックしました。セキュリティ設定を確認してから、もう一度お試しください。",
+    "blocked_device_samsung": "このデバイスがアップデートをブロックしました。設定の「セキュリティおよびプライバシー」でAuto Blockerをオフにしてから、もう一度お試しください。",
     "blocked_phone": "このスマートフォンは、TMPlayerからのインストールをブロックしています。開く設定で許可してから、ここに戻ってください。",
     "blocked_tv": "このテレビは、TMPlayerからのインストールをブロックしています。設定のアプリ、セキュリティと制限で許可してから、戻ってください。",
     "check_again": "もう一度確認",

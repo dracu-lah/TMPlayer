@@ -4986,6 +4986,8 @@
     "appimage_not_writable": "{folder} 無法寫入，所以無法取代 AppImage",
     "asking_github": "正在詢問 GitHub…",
     "bad_zip": "這個 zip 裡沒有 TMPlayer 資料夾",
+    "blocked_device": "此裝置封鎖了更新。請檢查安全性設定，然後再試一次。",
+    "blocked_device_samsung": "此裝置封鎖了更新。請在「設定」的「安全性和隱私」中關閉 Auto Blocker，然後再試一次。",
     "blocked_phone": "這支手機封鎖了來自 TMPlayer 的安裝。請在開啟的設定中允許，然後再回到這裡。",
     "blocked_tv": "這台電視封鎖了 TMPlayer 的安裝。請在「設定」、「應用程式」、「安全性與限制」中允許，然後再回來。",
     "check_again": "再檢查一次",

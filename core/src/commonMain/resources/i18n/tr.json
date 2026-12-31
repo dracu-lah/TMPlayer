@@ -4986,6 +4986,8 @@
     "appimage_not_writable": "{folder} yazılabilir değil, bu yüzden AppImage değiştirilemiyor",
     "asking_github": "GitHub'a soruluyor…",
     "bad_zip": "Zip içinde bir TMPlayer klasörü yoktu",
+    "blocked_device": "Bu cihaz güncellemeyi engelledi. Güvenlik ayarlarını kontrol edip tekrar deneyin.",
+    "blocked_device_samsung": "Bu cihaz güncellemeyi engelledi. Ayarlar, Güvenlik ve gizlilik bölümünden Auto Blocker'ı kapatıp tekrar deneyin.",
     "blocked_phone": "Bu telefon TMPlayer'dan kurulumları engelliyor. Açılan ayardan izin ver, sonra buraya dön.",
     "blocked_tv": "Bu TV, TMPlayer'dan yüklemeleri engelliyor. Ayarlar, Uygulamalar, Güvenlik ve kısıtlamalar'dan izin ver, sonra dön.",
     "check_again": "Tekrar denetle",

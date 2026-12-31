@@ -4986,6 +4986,8 @@
     "appimage_not_writable": "{folder} 不可写，所以无法替换 AppImage",
     "asking_github": "正在询问 GitHub…",
     "bad_zip": "该 zip 中没有 TMPlayer 文件夹",
+    "blocked_device": "此设备阻止了更新。请检查安全设置，然后重试。",
+    "blocked_device_samsung": "此设备阻止了更新。请在“设置”的“安全和隐私”中关闭 Auto Blocker，然后重试。",
     "blocked_phone": "这部手机禁止从 TMPlayer 安装应用。请在打开的设置中允许，然后回到这里。",
     "blocked_tv": "这台电视阻止了从 TMPlayer 安装。请在“设置”的“应用”“安全和限制”中允许，然后返回。",
     "check_again": "再次检查",

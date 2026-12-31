@@ -4986,6 +4986,8 @@
     "appimage_not_writable": "{folder} não permite gravação, então o AppImage não pode ser substituído",
     "asking_github": "Consultando o GitHub…",
     "bad_zip": "O zip não continha uma pasta do TMPlayer",
+    "blocked_device": "Este dispositivo bloqueou a atualização. Verifique as configurações de segurança e tente de novo.",
+    "blocked_device_samsung": "Este dispositivo bloqueou a atualização. Desative o Auto Blocker em Configurações, Segurança e privacidade, e tente de novo.",
     "blocked_phone": "Este celular bloqueia instalações pelo TMPlayer. Permita-as na configuração que isto abre e volte aqui.",
     "blocked_tv": "Esta TV bloqueia instalações pelo TMPlayer. Permita-as em Configurações, Apps, Segurança e restrições, e depois volte.",
     "check_again": "Verificar de novo",
