@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onFirst
@@ -91,11 +92,12 @@ class PhoneSeeAllReleaseTest {
         Motion.reduced = false
     }
 
-    private fun open(shelf: List<MediaItem> = listOf(old, new), feed: RowFeed? = null) {
+    private fun open(shelf: List<MediaItem> = listOf(old, new), feed: RowFeed? = null, chrome: androidx.compose.ui.unit.Dp = 0.dp) {
         Motion.reduced = true
         rule.setContent {
             TMPlayerTheme {
                 Box(Modifier.fillMaxSize()) {
+                    androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.components.LocalBottomChrome provides chrome) {
                     HomePane(
                         rows = listOf(HomeRow.Recent(shelf.map { ShelfEntry.File(it) }, loaded = true, chatIds = listOf(-1L), asRow = true)),
                         feedOf = { feed },
@@ -107,6 +109,7 @@ class PhoneSeeAllReleaseTest {
                         onHoldMedia = { _, _ -> }, onSeeContinue = {}, onOpenChat = {},
                         carouselOn = false,
                     )
+                    }
                 }
             }
         }
@@ -185,6 +188,41 @@ class PhoneSeeAllReleaseTest {
         assertEquals(1, count(hasText("Keep looking")))
         assertEquals(6, reads)
     }
+
+    private fun releases(count: Int) = (1..count).map { video(20 + it, "Harbour day ${'a' + it / 26}${'a' + it % 26} $year.mp4") }
+
+    /** Cards that go in above what stood first leave an unscrolled page at its top. */
+    @Test
+    fun theReleaseDateOrderStaysAtTheTopAsItsPagesArrive() {
+        runBlocking { settings.setRecentSort(VideoSort.Released) }
+        var reads = 0
+        val shelf = (1..8).map { SeeAllFixture.plain(-1, it) }
+        val older = releases(60)
+        val feed = SeeAllFixture.feed(SeeAllFixture.row(shelf, listOf(-1L)), older, page = 10, before = { LibraryIndex.note(older.drop(10 * reads++).take(10)) })
+        open(shelf, feed)
+        rule.waitUntil(5_000) { feed.state.value.entries.size > 60 && !feed.state.value.loading }
+        settle()
+        // The dated videos lead this order, and the page was never scrolled.
+        // The dates are read off the test's clock.
+        rule.waitUntil(5_000) { rule.onNode(hasText("Harbour day ab", substring = true), useUnmergedTree = true).isDisplayed() }
+    }
+
+    /** The app's bar covers the foot of Home: the Sort and filter card ends above it, Done in reach. */
+    private fun sortCardEndsAboveTheBar() {
+        open(chrome = 100.dp)
+        press(hasTestTag("see-all-sort"))
+        val done = rule.onNode(hasText("Done")).fetchSemanticsNode().boundsInRoot.bottom
+        val root = rule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot.bottom
+        val bar = with(rule.density) { 100.dp.toPx() }
+        assertTrue("Done ends at $done, under the bar at ${root - bar}", done <= root - bar)
+    }
+
+    @Test
+    fun theSortCardEndsAboveTheBottomBar() = sortCardEndsAboveTheBar()
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land-night-xhdpi", fontScale = 2f)
+    fun theSortCardEndsAboveTheBottomBarOnASmallScreenSidewaysWithLargeText() = sortCardEndsAboveTheBar()
 
     @Test
     fun thePlayBuildOffersNoChipAndReadsTheKeptOrderAsNewestAdded() {

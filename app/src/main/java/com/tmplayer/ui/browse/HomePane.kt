@@ -1936,13 +1936,16 @@ private fun RowSeeAll(
             feed.loadMore({ 0 }, want = 1)
         }
     }
-    // Another order starts from the top: the grid would else follow the tile that stood first.
+    // Another order or other filters start from the top: the grid would else follow the tile that stood first.
     var scrolledFor by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(order, waitingDates, stored) {
+    LaunchedEffect(order, saved, waitingDates, stored) {
         if (stored == null || waitingDates) return@LaunchedEffect
-        if (scrolledFor != null && scrolledFor != order.name) grid.scrollToItem(0)
-        scrolledFor = order.name
+        val listing = "${order.name}|$saved"
+        if (scrolledFor != null && scrolledFor != listing) grid.scrollToItem(0)
+        scrolledFor = listing
     }
+    // And cards that arrive later leave an unscrolled page at its top.
+    com.tmplayer.ui.components.HoldTop(grid, shown)
     // The remote lands on the first tile as the page opens, and only then: a pick that waits for
     // the index turns [ready] off and on again, and the remote stays on the pill that was pressed.
     val firstTile = remember { FocusRequester() }
