@@ -74,6 +74,16 @@
       },
       "versions": [
         {
+          "version": "1.29.18",
+          "buildVersion": "1",
+          "date": "2027-01-01T14:56:27Z",
+          "localizedDescription": "- Episodes named with the number first and a year now form one show\n- A decade such as 1970s stays in the title instead of being read as the year",
+          "downloadURL": "https://github.com/dracu-lah/TMPlayer/releases/download/apple-v1.29.18/TMPlayer-ios-1.29.18.ipa",
+          "size": 60274805,
+          "sha256": "f981b3a0a9835966374098bebdbf8f4fb035b08f281cabd8e079aebd1e9e2c52",
+          "minOSVersion": "26.4"
+        },
+        {
           "version": "1.29.17",
           "buildVersion": "1",
           "date": "2027-01-01T06:57:12Z",
@@ -121,14 +131,24 @@
         }
       },
       "iconURL": "https://raw.githubusercontent.com/dracu-lah/TMPlayer/main/iosApp/TMPlayer/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
-      "version": "1.29.17",
-      "versionDate": "2027-01-01T06:57:12Z",
-      "versionDescription": "- Home can show new releases from your own chats first, in a row of their own. Hide it or move it in Edit Home\n- Recently added has filters: New releases, Unwatched, shows or single videos, chat and more, and can be sorted by release date\n- Two whole videos named as parts now play one after the other\n- Subtitles stay clear of the player's controls\n- Settings have a clearer look: filled buttons for the chosen option, and related settings grouped together\n- Reduce blur is now a setting of its own, and Fast mode shows its choices in words\n- Menus, sheets and downloaded episodes are grouped into cards, and running times no longer shift sideways\n- Titles and posters from Spain when the app is in Spanish and your device is set to Spain, or by choice in Settings\n- Choosing which lists to keep on a device takes fewer words, with clear buttons\n- What the labels mean is now behind an info button\n- A saved place past the end of a video starts it from the beginning\n- Many smaller fixes",
-      "downloadURL": "https://github.com/dracu-lah/TMPlayer/releases/download/apple-v1.29.17/TMPlayer-ios-1.29.17.ipa",
-      "size": 60262790
+      "version": "1.29.18",
+      "versionDate": "2027-01-01T14:56:27Z",
+      "versionDescription": "- Episodes named with the number first and a year now form one show\n- A decade such as 1970s stays in the title instead of being read as the year",
+      "downloadURL": "https://github.com/dracu-lah/TMPlayer/releases/download/apple-v1.29.18/TMPlayer-ios-1.29.18.ipa",
+      "size": 60274805
     }
   ],
   "news": [
+    {
+      "identifier": "release-1-29-18-1",
+      "title": "TMPlayer 1.29.18",
+      "caption": "Episodes named with the number first and a year now form one show",
+      "date": "2027-01-01T14:56:27Z",
+      "tintColor": "#2AABEE",
+      "notify": true,
+      "appID": "org.tmplayer.ios",
+      "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/apple-v1.29.18"
+    },
     {
       "identifier": "release-1-29-17-1",
       "title": "TMPlayer 1.29.17",
