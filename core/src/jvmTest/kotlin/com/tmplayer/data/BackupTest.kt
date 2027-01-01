@@ -113,6 +113,20 @@ class BackupTest {
     }
 
     @Test
+    fun `a restore leaves the player volume of this device alone`() = runBlocking {
+        val old = Device("quiet")
+        old.settings.setPlayerVolume(50)
+        assertFalse(old.service().export().contains("player_volume"))
+
+        // A file written by an earlier version still carries it.
+        val earlier = backup(settings = mapOf("player_volume" to 50L, "night_mode" to true))
+        val fresh = Device("quiet-fresh")
+        fresh.service().restore((fresh.service().read(Backups.encode(earlier)) as BackupRead.Ok).backup)
+        assertEquals(100, fresh.settings.playerVolumeNow())
+        assertTrue(fresh.settings.nightModeNow())
+    }
+
+    @Test
     fun `save mobile data travels in a backup and outlives a sign out`() = runBlocking {
         val old = Device("save-data")
         old.settings.setSaveMobileData(true)
