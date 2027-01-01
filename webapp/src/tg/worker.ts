@@ -81,7 +81,7 @@ const headsStore = () => (headsDb ??= createStore('tmplayer-heads', 'kv'))
 const rulesStarted = performance.now()
 rules().then(
     async (r) => {
-        await keepHeads(r, { read: async () => get(self.name, headsStore()), write: async (text) => set(self.name, text, headsStore()) })
+        keepHeads(r, { read: async () => get(self.name, headsStore()), write: async (text) => set(self.name, text, headsStore()) })
         if (import.meta.env.DEV) {
             const ms = Math.round(performance.now() - rulesStarted)
             console.info(`[rules] ready in ${ms} ms`, JSON.stringify(r.parse('Harbour.Notes.S01E02.1080p.mkv', null)))
