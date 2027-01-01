@@ -2165,6 +2165,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * level, under the device's volume. Full until turned down, then kept for every video. A
      * stored value out of range reads as full, never as silence.
      */
+    val playerVolume: Flow<Int> = read { com.tmplayer.player.PlayerVolume.sanitise(it[PLAYER_VOLUME]) }
+
     suspend fun playerVolumeNow(): Int = playerLaunchPrefs().playerVolume
 
     /**

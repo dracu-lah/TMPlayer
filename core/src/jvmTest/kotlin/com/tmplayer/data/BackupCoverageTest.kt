@@ -61,6 +61,8 @@ class BackupCoverageTest {
         "tv_episode_buttons",
         // The one sound delay for every video: this device's speakers or sound bar, never carried.
         "device_audio_delay_ms",
+        // Player volume: how loud this device's speakers or sound bar need it, and a low one carried unseen reads as quiet videos.
+        "player_volume",
         // An interface size being tried (WP-10): the size before it, until Keep. A change in progress on this device.
         "ui_scale_tentative",
         // The search page's filter chips (SRCH): how this screen is used on this device, never carried.

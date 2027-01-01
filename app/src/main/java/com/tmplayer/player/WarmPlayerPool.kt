@@ -154,7 +154,11 @@ object WarmPlayerPool {
         val loadGate: AheadFirstLoadControl,
         val decoderGate: DecoderGate,
         val mediaSourceFactory: MediaSource.Factory,
-        val renderersFactory: RenderersFactory,
+        /**
+         * What the next episode's preload builds to ask what can be played. Not the player's own
+         * factory: building renderers writes their sound processors into the factory's [Binding].
+         */
+        val preloadRenderersFactory: RenderersFactory,
         val looperToken: LooperToken,
         var accountStamp: AccountStamp = Accounts.stamp,
     ) {
@@ -507,7 +511,7 @@ object WarmPlayerPool {
             val manager = try {
                 DefaultPreloadManager.Builder(context.applicationContext, statusControl)
                     .setMediaSourceFactory(entry.mediaSourceFactory)
-                    .setRenderersFactory(entry.renderersFactory)
+                    .setRenderersFactory(entry.preloadRenderersFactory)
                     .setLoadControl(entry.loadGate)
                     .setPreloadLooper(looper)
                     .build()

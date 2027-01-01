@@ -271,6 +271,8 @@ object SettingsMap {
         row("night_mode", sub, "player.quiet_loud_scenes", PT, onOff("settings.night_mode") + "settings.sound_untouched")
         // Drawn only once a delay was set for every video, from the player's sound panel.
         row("sound_delay", sub, "settings.sound_delay", PTD, listOf("settings.sound_delay_detail"), SettingsNeed.State)
+        // Drawn only while the player's own volume is under 100 per cent, set from the player's menu.
+        row("player_volume", sub, "player.volume_level", PT, need = SettingsNeed.State)
         row("online_account", sub, "online.sign_in", PTD, need = SettingsNeed.OnlineSubtitles, drawnAs = listOf("online.sign_out", "online.title"))
         row("find_subtitles", sub, "online.suggest_toggle", PT, onOff("online.suggest"), SettingsNeed.OnlineSubtitles)
         row("machine_subtitles", sub, "online.machine_toggle", PTD, onOff("online.machine"), SettingsNeed.OnlineSubtitles)
