@@ -459,6 +459,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** How far a phone's centre buttons stand raised for the lines, and the screen height it was measured on. */
     private var centreRaised = 0
     private var centreRaisedIn = 0
+    private val subtitleFall = SubtitleLift.Fall()
 
     /** The lines on screen as the track gave them, fitted again when the look changes. */
     private var trackCues: List<Cue> = emptyList()
@@ -12620,11 +12621,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             centre.riseTo(-centreRaised.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = centreRaised > 0)
             // A line at the top stays put through every frame of the climb.
             subtitleView.animate().setUpdateListener { drawCues() }
+            val up = -place.lift.toFloat()
+            // The second eye's copy stands where the first does, so one wait serves both.
+            val wait = subtitleFall.delay(
+                SystemClock.uptimeMillis(), controlsUp, tv, subtitleView.translationY, up, subtitleView.shownMotion(),
+            )
             for (view in listOfNotNull(subtitleView, subtitleTwin)) {
-                val up = -place.lift.toFloat()
                 // A phone's lines go up at once, clear of the bar from the first frame of the row's
                 // fade: a climb as long as the fade crossed it. They come down gently, once it has gone.
-                val wait = SubtitleLift.comeDownDelay(tv, view.translationY, up, view.shownMotion())
                 // A climb or a wait still pending must not move them after this.
                 if (!tv) view.animate().cancel()
                 if (!tv && up < view.translationY) {

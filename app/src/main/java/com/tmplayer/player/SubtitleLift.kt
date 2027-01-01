@@ -49,6 +49,28 @@ internal object SubtitleLift {
         if (tv || to <= from) 0L else Motion.length(Motion.Role.Part, shown, entering = false, tv = false).toLong()
 
     /**
+     * The one wait of a fall, kept while the row is away: lines laid out or refitted part way
+     * through the fade wait out what is left of it, not a whole fade again.
+     */
+    class Fall {
+        private var target = 0f
+        private var due: Long? = null
+
+        /** [comeDownDelay] less what has passed at [now] since this fall to [to] was first asked. */
+        fun delay(now: Long, controlsUp: Boolean, tv: Boolean, from: Float, to: Float, shown: Effects): Long {
+            val whole = if (controlsUp) 0L else comeDownDelay(tv, from, to, shown)
+            if (whole == 0L) {
+                due = null
+                return 0L
+            }
+            val at = due?.takeIf { target == to } ?: (now + whole)
+            target = to
+            due = at
+            return (at - now).coerceAtLeast(0L)
+        }
+    }
+
+    /**
      * [textBottom] is where the lowest line draws at rest, [rowTop] the row's top line (null
      * when none of it is showing), [room] the climb the centre buttons allow (null when they are
      * not showing), [gap] the space kept between the lines and the row. Both climb only as far as

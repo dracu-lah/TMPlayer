@@ -83,6 +83,22 @@ class SubtitleLiftTest {
         assertEquals(0L, SubtitleLift.comeDownDelay(false, from = -136f, to = 0f, Effects.Off))
     }
 
+    @Test
+    fun `asking again during the fade keeps the first deadline`() {
+        val shown = Effects.Full
+        val fade = SubtitleLift.comeDownDelay(false, from = -136f, to = 0f, shown)
+        val fall = SubtitleLift.Fall()
+        fun ask(now: Long, up: Boolean = false, to: Float = 0f) = fall.delay(now, up, false, -136f, to, shown)
+        assertEquals(fade, ask(1000))
+        assertEquals(fade - 40, ask(1040))
+        assertEquals(0L, ask(1000 + fade + 5))
+        // Another place to fall to waits anew.
+        assertEquals(fade, ask(2000, to = -20f))
+        // The row shown again ends the wait, and its next fade is waited for whole.
+        assertEquals(0L, ask(2010, up = true, to = -20f))
+        assertEquals(fade, ask(2020, to = -20f))
+    }
+
     private fun centreLift(linesHeight: Int, tv: Boolean = false) = SubtitleLift.place(
         true, false, textBottom = 1000, rowTop = 880, room = null, gap = 8, tv = tv,
         linesHeight = linesHeight, centreFoot = 700, maxCentreLift = 56,
