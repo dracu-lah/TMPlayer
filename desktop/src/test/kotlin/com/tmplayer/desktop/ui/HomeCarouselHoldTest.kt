@@ -94,6 +94,12 @@ class HomeCarouselHoldTest {
     }
 
     @Test
+    fun `nothing to feature passes through, as with Posters and details turned off`() = visits { visit, change ->
+        visit(Shown(row(open), picks(open)), mine)
+        assertEquals(emptyList<Long>(), ids(change(Shown(row(open), emptyList()))))
+    }
+
+    @Test
     fun `the next visit takes the new fill, and a visit keeps its pages in place`() = visits { visit, change ->
         visit(Shown(row(open), picks(open)), mine)
         assertEquals(listOf(1L, 4L), ids(change(Shown(row(newer, open), picks(newer, open)))))

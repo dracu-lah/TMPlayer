@@ -750,7 +750,8 @@ internal fun heldWhileLed(
     val up = remember(profile) { arrayOfNulls<List<FeaturedPick>>(1) }
     return remember(decided, recent, resume, profile) {
         val rows = listOfNotNull(recent, resume)
-        val pages = if (recent?.lead.isNullOrEmpty()) decided else HomeFeatured.hold(up[0], decided, rows)
+        // Nothing to feature passes through: held pages would stand for good with the lookups off.
+        val pages = if (recent?.lead.isNullOrEmpty() || decided?.isEmpty() == true) decided else HomeFeatured.hold(up[0], decided, rows)
         HomeFeatured.present(pages, rows).also { up[0] = it }
     }
 }
