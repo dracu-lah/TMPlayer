@@ -144,6 +144,23 @@ class PhoneSeeAllReleaseTest {
         assertEquals(1, listed("Harbour walk"))
     }
 
+    /** A page read after the chip went on is asked of the index, so its new releases count. */
+    @Test
+    fun newReleasesOfThePagesJustReadCountTowardsTheScreenful() {
+        var reads = 0
+        val shelf = (1..8).map { SeeAllFixture.plain(-1, it) }
+        val older = (1..200).map { video(20 + it, "Harbour day ${'a' + it / 26}${'a' + it % 26} $year.mp4") }
+        // As the app: a page's videos are in the index once it has been read.
+        val feed = SeeAllFixture.feed(SeeAllFixture.row(shelf, listOf(-1L)), older, before = { LibraryIndex.note(older.drop(2 * reads++).take(2)) })
+        open(shelf, feed)
+        press(androidx.compose.ui.test.hasAnyAncestor(hasTestTag("see-all-fresh")) and hasText("New releases"))
+        // Past the first go of pages: either more are still coming, or the page has given up.
+        rule.waitUntil(5_000) {
+            feed.state.value.resting || feed.state.value.entries.count { (it as ShelfEntry.File).item.title.startsWith("Harbour day") } >= 20
+        }
+        org.junit.Assert.assertFalse("rests at Keep looking though matches arrived", feed.state.value.resting)
+    }
+
     @Test
     fun theReleaseDateOrderIsThereWhenThePageOpensAgain() {
         runBlocking { settings.setRecentSort(VideoSort.Released) }

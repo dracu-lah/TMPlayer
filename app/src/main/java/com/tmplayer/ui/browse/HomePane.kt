@@ -1843,12 +1843,7 @@ private fun RowSeeAll(
     LaunchedEffect(asksIndex, entries, chatsNow) {
         if (!asksIndex) return@LaunchedEffect
         val chats = chatsNow.orEmpty()
-        val fresh = com.tmplayer.data.LibraryIndex.releases(chats.toSet(), limit = Int.MAX_VALUE)
-        releases = chats.toList() to SeeAllReleases(
-            entries,
-            com.tmplayer.data.LibraryIndex.releaseDates(),
-            fresh.flatMapTo(HashSet()) { SeeAllReleases.ids(it.entry) },
-        )
+        releases = chats.toList() to SeeAllReleases(entries, com.tmplayer.data.LibraryIndex.releaseDates(), freshIds(chats))
     }
     // The list the index answered about, so a page that lands moves in once its dates are known.
     val known = releases?.takeIf { asksIndex && it.first == chatsNow.orEmpty() }?.second
@@ -1863,10 +1858,9 @@ private fun RowSeeAll(
         }
     }
     // Reads the picks when called, so a read already running counts under the ones in force.
-    val screened: (List<ShelfEntry>) -> List<ShelfEntry> = {
-        val now = SeeAllPicks.decode(saved).let { kept -> if (offered) kept else kept.copy(fresh = false) }
-        SeeAllFilters.screen(SeeAllFilters.ordered(it, order, known), now, chatIds, progressOf, System.currentTimeMillis() / 1000, known?.fresh)
-    }
+    val inForce = { SeeAllPicks.decode(saved).let { kept -> if (offered) kept else kept.copy(fresh = false) } }
+    fun screened(list: List<ShelfEntry>, fresh: Set<String>? = known?.fresh) =
+        SeeAllFilters.screen(SeeAllFilters.ordered(list, order, known), inForce(), chatIds, progressOf, System.currentTimeMillis() / 1000, fresh)
     // By release date nothing is drawn before the dates are in, so no tile is seen to move.
     val shown = remember(listed, saved, chatIds, watch, order, known) { if (byRelease && known == null) emptyList() else screened(listed) }
     var sorting by remember { mutableStateOf(false) }
@@ -1897,9 +1891,12 @@ private fun RowSeeAll(
             } else if (!picks.on) {
                 feed.loadMore()
             } else {
-                val count = { list: List<ShelfEntry> -> screened(list).size }
-                // Short of three lines: one go of pages towards a screenful, then Keep looking.
-                feed.loadMore(count, want = maxOf(shown.size + 1, grid.layoutInfo.maxSpan * 3))
+                // Short of three lines: one go of pages towards a screenful, then Keep looking. The pages
+                // just read are asked of the index again: `known` was answered before them.
+                feed.loadMore(
+                    { screened(it, if (inForce().fresh) freshIds(chatIds) else null).size },
+                    want = maxOf(shown.size + 1, grid.layoutInfo.maxSpan * 3),
+                )
             }
         }
     }
@@ -2215,6 +2212,10 @@ private fun RowSeeAll(
         }
     }
 }
+
+/** The videos of [chatIds] that are new releases, as [SeeAllReleases] names them. */
+private suspend fun freshIds(chatIds: List<Long>): Set<String> =
+    com.tmplayer.data.LibraryIndex.releases(chatIds.toSet(), limit = Int.MAX_VALUE).flatMapTo(HashSet()) { SeeAllReleases.ids(it.entry) }
 
 /** One of a shelf's tiles: a video's card, or a show's that opens its page. */
 @Composable
