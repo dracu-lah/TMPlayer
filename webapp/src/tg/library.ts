@@ -160,10 +160,8 @@ export function forgetAll() {
     forgetChatTitles()
 }
 
-/** The added chats changed: every group counted across chats is dropped, and the answers made with one. */
-export function forgetGroups() {
-    groups.clear()
-    clearShows()
+/** The added chats changed: the watch answers are made again. The groups stay, as each ask takes only added chats from them ([mayJoin]). */
+export function forgetWatched() {
     watchKept.clear()
 }
 

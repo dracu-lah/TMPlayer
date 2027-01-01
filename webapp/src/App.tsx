@@ -204,7 +204,7 @@ function Shell(props: ParentProps) {
         // A group upgraded to a supergroup: what was chosen for it follows to the new id.
         if (user) onUpgrades((links) => void followUpgrades(links, user.id))
     })
-    // The added chats changed: nothing the worker grouped across chats is kept (an open page asks again by itself).
+    // The added chats changed: the worker keeps no watch answer made with the old ones (an open page asks again by itself).
     createEffect(on(() => JSON.stringify(addedView()), () => void api.addedChanged().catch((e) => console.warn('[added]', e)), { defer: true }))
     // A visit to Chats ends on any other page: the next one asks for the PIN again.
     createEffect(() => {

@@ -505,8 +505,8 @@ test('on a TV the season arrives with the focus left on the actions', async ({ p
     expect(await page.evaluate(() => !!document.activeElement?.closest('.detail-actions'))).toBe(true)
 })
 
-/** Adds `ids` as the chats listed, searches the show and opens its one card. */
-async function openShowCard(page: Page, ids: number[]) {
+/** Writes `ids` as the chats listed, before the app starts. */
+async function addChats(page: Page, ids: number[]) {
     await page.evaluate(
         (ids) =>
             new Promise<void>((resolve, reject) => {
@@ -522,6 +522,11 @@ async function openShowCard(page: Page, ids: number[]) {
             }),
         ids,
     )
+}
+
+/** Adds `ids` as the chats listed, searches the show and opens its one card. */
+async function openShowCard(page: Page, ids: number[]) {
+    await addChats(page, ids)
     await page.goto('/search')
     const field = page.getByRole('searchbox')
     await expect(field).toBeVisible()
@@ -548,7 +553,21 @@ test('a show in two chats is one card in Search, its page lists both chats and n
     await expect(episodes).toHaveCount(4)
 })
 
-test('a chat that was on a show\'s page leaves it once it is no longer added', async ({ page, context }) => {
+/** Takes `name` out of the added chats and opens `back` again, inside the app: a fresh load would forget the card by itself and prove nothing. */
+async function removeChat(page: Page, name: string, back: string) {
+    const move = (path: string) =>
+        page.evaluate((path) => {
+            history.pushState({}, '', path)
+            dispatchEvent(new PopStateEvent('popstate'))
+        }, path)
+    await move('/added-chats')
+    await page.getByRole('checkbox', { name }).click()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await expect(page).not.toHaveURL(/added-chats/)
+    await move(back)
+}
+
+test('a chat that was on a show\'s page leaves it once it is no longer added, and only that chat', async ({ page, context }) => {
     await fakeCase(context, 'twochats')
     await mockTmdb(page)
     await noSizeFloor(page)
@@ -556,18 +575,26 @@ test('a chat that was on a show\'s page leaves it once it is no longer added', a
     const episodes = page.locator('.episode')
     await expect(episodes).toHaveCount(5)
     const show = new URL(page.url()).pathname
-    // Moved inside the app: a fresh load would forget the card by itself and prove nothing.
-    const move = (path: string) =>
-        page.evaluate((path) => {
-            history.pushState({}, '', path)
-            dispatchEvent(new PopStateEvent('popstate'))
-        }, path)
-    await move('/added-chats')
-    await page.getByRole('checkbox', { name: 'Locked Room' }).click()
-    await page.getByRole('button', { name: 'Done' }).click()
-    await expect(page).not.toHaveURL(/added-chats/)
-    await move(show)
-    await expect(episodes.first()).toBeVisible()
-    await expect(episodes.filter({ hasText: /E0?9\b/ })).toHaveCount(0)
+    await removeChat(page, 'Test Clips', show)
+    await expect(episodes).toHaveCount(5)
+    await removeChat(page, 'Locked Room', show)
+    await expect(episodes).toHaveCount(4)
     await expect(page.getByText('Locked Room')).toHaveCount(0)
+})
+
+test('a removed chat\'s copy of a single video leaves the copies list', async ({ page, context }) => {
+    await fakeCase(context, 'crosscopies')
+    await mockTmdb(page)
+    await noSizeFloor(page)
+    await addChats(page, [-1001, -1004, -1005])
+    await page.goto('/search')
+    const field = page.getByRole('searchbox')
+    await expect(field).toBeVisible()
+    await field.fill('Bunny')
+    await page.locator('.card, .palette-row').filter({ hasText: 'Big Buck Bunny' }).filter({ hasText: 'versions' }).first().click()
+    await expect(page).toHaveURL(/\/video\/-1005\//)
+    const summary = page.locator('.detail-copy-summary')
+    await expect(summary).toContainText('4 versions')
+    await removeChat(page, 'Quiet Room', new URL(page.url()).pathname)
+    await expect(summary).toContainText('3 versions')
 })
