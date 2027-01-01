@@ -2035,8 +2035,14 @@ object MediaName {
     private val LEADING_CHANNEL_TAG = Regex("""^(?:MM|CC)[_.](?:All[_.])?(?=[\p{L}\d])""")
 
     private val BRACKETED_YEAR = Regex("""[(\[{]\s*((?:19|20)\d{2})\s*[)\]}]""")
-    /** A year, but not half of a picture size: "1920x1080" and "1080x1920" hold no year. */
-    private val BARE_YEAR = Regex("""(?<!\d)(?<!\d[xX])((?:19|20)\d{2})(?!\d)(?![xX]\d)""")
+    /**
+     * A year, but not half of a picture size ("1920x1080" holds none) and not a decade: "1970s",
+     * "1970's", German "1970er" and Russian "1970-х" are words of a title.
+     */
+    private val BARE_YEAR = Regex(
+        """(?<!\d)(?<!\d[xX])((?:19|20)\d{2})(?!\d)(?![xX]\d)""" +
+            """(?!(?<=0)(?:['\u2019]?[sS]|er[sn]?|-?[\u0445\u0435])(?![\p{L}\p{N}]))""",
+    )
 
     /**
      * Season and episode written together. A multi-episode file ("S01E01E02", "S01E01-E02") is
