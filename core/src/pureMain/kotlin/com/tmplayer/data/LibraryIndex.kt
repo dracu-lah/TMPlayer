@@ -467,7 +467,8 @@ object LibraryIndex {
             if (at != epoch || read) return@locked
             drain()
             val oldest = nowMillis() / 1000 - MetaKeep.MAX_TTL_MS / 1000
-            kept?.entries?.forEach { entry ->
+            kept?.entries?.forEach { stored ->
+                val entry = decadeRead(stored)
                 // A genre or a release day is an online answer: kept no longer than the answers themselves.
                 var old = if (entry.genresAt != 0 && (dropKeptGenres || entry.genresAt < oldest)) entry.copy(genres = 0, genresAt = 0) else entry
                 if (old.releasedAt != 0 && (dropKeptGenres || old.releasedAt < oldest)) old = old.copy(released = null, aired = null, releasedAt = 0)
@@ -489,6 +490,24 @@ object LibraryIndex {
             dropKeptGenres = false
             if (!genres) stripGenres()
         }
+    }
+
+    /**
+     * A row filed before a decade ("1970s") stayed in a title has that decade as its year and its
+     * show under the cut title. Its stored name says better, with nothing asked of Telegram. The
+     * caption is not kept, so only what the cut explains changes, and only such a name is parsed.
+     */
+    private fun decadeRead(row: LibraryEntry): LibraryEntry {
+        if (row.year == 0 || row.year % 10 != 0) return row
+        val year = row.year.toString()
+        val at = row.name.indexOf(year)
+        val after = if (at < 0) null else row.name.getOrNull(at + year.length)
+        if (after == null || !(after.isLetter() || after in "'\u2019-")) return row
+        val name = MediaName.parse(row.name)
+        if (name.year == row.year) return row
+        val show = showKeyOf(name)
+        val cut = row.showKey.isNotEmpty() && show.startsWith(row.showKey + " ")
+        return row.copy(year = name.year ?: 0, showKey = if (cut) show else row.showKey)
     }
 
     /** What to write, whose it is, and the [epoch] it belongs to. */
