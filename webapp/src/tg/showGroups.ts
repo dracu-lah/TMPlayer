@@ -57,18 +57,41 @@ export function rememberShow(t: Pick<ShelfTile, 'seasons' | 'packs'>, items: Rea
 }
 
 /**
+ * Files the page listed for the show `pageId` is in, beyond the card's own (listed since): playing
+ * one, or stepping to it, keeps the whole show and its one searched chat.
+ */
+export function joinShow(pageId: string, ids: readonly string[], videos: ReadonlyMap<string, Video>, items: ReadonlyMap<string, VideoItem>) {
+    const group = groups.get(pageId)
+    if (!group) return
+    for (const id of ids) {
+        const v = videos.get(id)
+        const item = items.get(id)
+        if (!v || !item) continue
+        group.videos.set(id, v)
+        group.items.set(id, item)
+        groups.set(id, group)
+    }
+    while (groups.size > MAX_FILES) groups.delete(groups.keys().next().value!)
+}
+
+/**
+ * Whether a chat other than the page's own may add to it: only one that is among the added chats
+ * now (`added`, null for every chat). Nothing else lets it in.
+ */
+export const mayJoin = (chatId: number, own: number, added: ReadonlySet<number> | null) => chatId === own || !added || added.has(chatId)
+
+/**
  * The videos a show's page is arranged from: the chat's own (`s`) and, for a show a card counted
- * across chats, the other chats' files of that card and what those chats have listed since. A chat
- * no longer among the added ones (`added`) adds nothing, unless the page's own chat is not added
- * either (the card then came from "Search my other chats"). `key` changes whenever the answer may.
+ * across chats, the other chats' files of that card and what those chats have listed since. Another
+ * chat adds only while it is added ([mayJoin]); the one searched for the show gives that place up
+ * when it is not. `key` changes whenever the answer may.
  */
 export function showPool(s: Listed, id: string, added: ReadonlySet<number> | null, stateOf: (chatId: number) => Listed | undefined) {
     const group = groups.get(id)
     const titles = new Map<number, string>()
-    const others = new Set([...(group?.videos.values() ?? [])].map((v) => v.chatId))
-    others.delete(s.id)
-    if (added?.has(s.id)) for (const chat of others) if (!added.has(chat)) others.delete(chat)
     if (!group) return { videos: s.videos, items: s.items, titles, key: '' }
+    if (group.filled !== undefined && !mayJoin(group.filled, s.id, added)) group.filled = undefined
+    const others = new Set([...group.videos.values()].map((v) => v.chatId).filter((chat) => chat !== s.id && mayJoin(chat, s.id, added)))
     const videos = new Map(s.videos)
     const items = new Map(s.items)
     const add = (vid: string, v: Video, item: VideoItem | undefined) => {

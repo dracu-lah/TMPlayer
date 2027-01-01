@@ -1,7 +1,7 @@
 // `node --test src/tg/showGroups.test.ts` (pnpm test:tg): a show in two chats is one card, and its page lists both, never a chat kept out.
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { claimFill, clearShows, forgetShowFiles, rememberShow, showPool, type Listed } from './showGroups.ts'
+import { claimFill, clearShows, forgetShowFiles, joinShow, rememberShow, showPool, type Listed } from './showGroups.ts'
 
 const video = (id: string) => ({ id, chatId: Number(id.split(':')[0]) }) as never
 const item = (id: string) => ({ chatId: Number(id.split(':')[0]), messageId: Number(id.split(':')[1]) }) as never
@@ -61,4 +61,40 @@ test('one chat is searched for a show, however many hold it, and stays it when t
     assert.equal(claimFill('2:2', 2), false)
     assert.equal(claimFill('1:1', 1), true)
     assert.equal(claimFill('7:1', 7), true)
+})
+
+test('a chat removed after the card was made adds nothing, also on the page of a chat that is not added', () => {
+    remember(tile(['1:1'], ['2:2']), ['1:1', '2:2'])
+    const states = (chat: number) => state(chat, chat === 1 ? '1:1' : '2:2')
+    // Both removed, then chat 2's episode opened from the Chats tab or Continue watching.
+    const pool = showPool(state(2, '2:2'), '2:2', new Set<number>(), states)
+    assert.deepEqual(listed(pool), ['2:2'])
+    assert.equal(pool.titles.size, 0)
+    assert.deepEqual(listed(showPool(state(2, '2:2'), '2:2', new Set([3]), states)), ['2:2'])
+})
+
+test('a chat taken out while the page is open leaves it at the next ask', () => {
+    remember(tile(['1:1'], ['2:2']), ['1:1', '2:2'])
+    const s = state(1, '1:1')
+    const before = showPool(s, '1:1', new Set([1, 2]), none)
+    const after = showPool(s, '1:1', new Set([1]), none)
+    assert.deepEqual(listed(before), ['1:1', '2:2'])
+    assert.deepEqual(listed(after), ['1:1'])
+    assert.notEqual(before.key, after.key)
+})
+
+test('an episode listed after the card belongs to the show once the page holds it', () => {
+    remember(tile(['1:1'], ['2:2']), ['1:1', '2:2'])
+    const pool = showPool(state(1, '1:1', '1:5'), '1:1', null, none)
+    joinShow('1:1', ['1:1', '2:2', '1:5'], pool.videos, pool.items)
+    assert.deepEqual(listed(showPool(state(1, '1:5'), '1:5', null, none)), ['1:1', '1:5', '2:2'])
+    assert.equal(claimFill('1:1', 1), true)
+    assert.equal(claimFill('1:5', 2), false)
+})
+
+test('the chat searched for a show gives its place up when it is taken out', () => {
+    remember(tile(['1:1'], ['2:2']), ['1:1', '2:2'])
+    assert.equal(claimFill('1:1', 1), true)
+    showPool(state(2, '2:2'), '2:2', new Set([2]), none)
+    assert.equal(claimFill('2:2', 2), true)
 })

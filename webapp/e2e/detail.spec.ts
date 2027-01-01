@@ -505,12 +505,10 @@ test('on a TV the season arrives with the focus left on the actions', async ({ p
     expect(await page.evaluate(() => !!document.activeElement?.closest('.detail-actions'))).toBe(true)
 })
 
-test('a show in two chats is one card in Search, its page lists both chats and never one not added', async ({ page, context }) => {
-    await fakeCase(context, 'twochats')
-    await mockTmdb(page)
-    await noSizeFloor(page)
+/** Adds `ids` as the chats listed, searches the show and opens its one card. */
+async function openShowCard(page: Page, ids: number[]) {
     await page.evaluate(
-        () =>
+        (ids) =>
             new Promise<void>((resolve, reject) => {
                 const open = indexedDB.open('tmplayer-app')
                 open.onerror = () => reject(open.error)
@@ -518,10 +516,11 @@ test('a show in two chats is one card in Search, its page lists both chats and n
                     const tx = open.result.transaction('kv', 'readwrite')
                     const kv = tx.objectStore('kv')
                     kv.put('picked', 'addedMode')
-                    for (const id of [-1001, -1002, -1004]) kv.put({ chatId: id, title: `Chat ${id}`, time: 1 }, `added:${id}`)
+                    for (const id of ids) kv.put({ chatId: id, title: `Chat ${id}`, time: 1 }, `added:${id}`)
                     tx.oncomplete = () => (open.result.close(), resolve())
                 }
             }),
+        ids,
     )
     await page.goto('/search')
     const field = page.getByRole('searchbox')
@@ -531,6 +530,13 @@ test('a show in two chats is one card in Search, its page lists both chats and n
     await expect(card).toHaveCount(1)
     await card.click()
     await expect(page).toHaveURL(/\/video\/-100[24]\//)
+}
+
+test('a show in two chats is one card in Search, its page lists both chats and never one not added', async ({ page, context }) => {
+    await fakeCase(context, 'twochats')
+    await mockTmdb(page)
+    await noSizeFloor(page)
+    await openShowCard(page, [-1001, -1002, -1004])
     const episodes = page.locator('.episode')
     await expect(episodes).toHaveCount(4)
     await expect(page.locator('.versions-chip')).toHaveCount(1)
@@ -540,4 +546,28 @@ test('a show in two chats is one card in Search, its page lists both chats and n
     await expect(page).toHaveURL(/\/watch\/-1004\//)
     await page.goBack()
     await expect(episodes).toHaveCount(4)
+})
+
+test('a chat that was on a show\'s page leaves it once it is no longer added', async ({ page, context }) => {
+    await fakeCase(context, 'twochats')
+    await mockTmdb(page)
+    await noSizeFloor(page)
+    await openShowCard(page, [-1001, -1002, -1003, -1004])
+    const episodes = page.locator('.episode')
+    await expect(episodes).toHaveCount(5)
+    const show = new URL(page.url()).pathname
+    // Moved inside the app: a fresh load would forget the card by itself and prove nothing.
+    const move = (path: string) =>
+        page.evaluate((path) => {
+            history.pushState({}, '', path)
+            dispatchEvent(new PopStateEvent('popstate'))
+        }, path)
+    await move('/added-chats')
+    await page.getByRole('checkbox', { name: 'Locked Room' }).click()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await expect(page).not.toHaveURL(/added-chats/)
+    await move(show)
+    await expect(episodes.first()).toBeVisible()
+    await expect(episodes.filter({ hasText: /E0?9\b/ })).toHaveCount(0)
+    await expect(page.getByText('Locked Room')).toHaveCount(0)
 })

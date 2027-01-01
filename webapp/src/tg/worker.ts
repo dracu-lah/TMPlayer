@@ -9,7 +9,7 @@ import { cryptoProvider } from './crypto'
 import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
 import { provePassword, twoStepOn, type Proof, type TwoStepClient } from './twoStep'
 import { homePage, rowShown } from './home'
-import { browse, captionTitle, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, searchGate, readOnForNext, fillShowFor, setCopyContext, stopFillShow, stopReadOn, videoCounts, watchInfo } from './library'
+import { browse, captionTitle, chatPage, forgetAll, forgetGroups, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, searchGate, readOnForNext, fillShowFor, setCopyContext, stopFillShow, stopReadOn, videoCounts, watchInfo } from './library'
 import { createStore, del, get, set, type UseStore } from 'idb-keyval'
 import { keepHeads } from './pieceHeads.ts'
 import { archivedList, chatList, folderChats, folderList, onUpgrades, rankChats, topicSources } from './dialogs'
@@ -654,6 +654,11 @@ export const api = {
     /** "Turn off and delete the sync file": the file and an older TMPlayer's message gone from Saved Messages. */
     async syncDeleteAll(_: Ctx, known: number): Promise<boolean> {
         return deleteEverything(tg, known)
+    },
+
+    /** The added chats changed: nothing grouped across chats is kept. */
+    async addedChanged(_: Ctx): Promise<void> {
+        forgetGroups()
     },
 
     /** What the page says of the viewer's copies (HX38): the device, what the browser cannot play natively, "Not the same video", the copies chosen. */

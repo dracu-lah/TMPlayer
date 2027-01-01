@@ -12,7 +12,7 @@ import { SPELLINGS_MAX, streamAddedChats } from './addedSearch'
 import { createSearchGate, type SearchRun } from './searchGate'
 import { cleanContext, correctionLines, NO_COPY_CONTEXT, type CopyContext } from './copyFit'
 import { copyRows, groupRefs, playCopy } from './copyPick'
-import { claimFill, clearShows, forgetShowFiles, rememberShow, showPool } from './showGroups'
+import { claimFill, clearShows, forgetShowFiles, joinShow, mayJoin, rememberShow, showPool } from './showGroups'
 import { versionsOf } from './episodeVersions'
 import { fillShow, readOn, showFill, type ShowFill } from './readOn'
 import { touchesFor } from './touchCache'
@@ -158,6 +158,13 @@ export function forgetAll() {
     videoCounter.forget()
     forgetSponsored()
     forgetChatTitles()
+}
+
+/** The added chats changed: every group counted across chats is dropped, and the answers made with one. */
+export function forgetGroups() {
+    groups.clear()
+    clearShows()
+    watchKept.clear()
 }
 
 /** Videos deleted from Telegram leave every listed state: no list or pick offers them again. */
@@ -1501,12 +1508,15 @@ export async function watchInfo(tg: TelegramClient, chatId: number, messageId: n
     const id = `${chatId}:${messageId}`
     const current = s.videos.get(id) ?? (await addMessage(tg, s, messageId))
     if (!current) return null
-    const pool = showPool(s, id, addedSetOf(view), (chat) => chats.get(chat) ?? homeStates.get(chat))
+    const added = addedSetOf(view)
+    const pool = showPool(s, id, added, (chat) => chats.get(chat) ?? homeStates.get(chat))
     // The group a card across chats counted is part of the answer: a card that counts another one asks again.
     const viewKey = `${copyEpoch}|${pool.key}|${r.wholePartsCount()}|${groupOf(id)?.videos.map((v) => v.id).join(',') ?? ''}|${JSON.stringify(view)}`
     const kept = watchKept.get(id)
     if (kept && kept.version === s.version && kept.view === viewKey) return kept.info
     const steps = r.steps(current, [...pool.videos.values()])
+    const series = steps.series
+    if (series) joinShow(id, [...series.seasons.flatMap((season) => season.episodes.flatMap((e) => [e.video.id, ...e.copies])), ...series.packs.map((p) => p.video.id)], pool.videos, pool.items)
     const item = (v: Video | null | undefined) => (v ? (pool.items.get(v.id) ?? null) : null)
     const seasons = (steps.series?.seasons ?? []).map((season) => ({
         number: season.number,
@@ -1545,7 +1555,7 @@ export async function watchInfo(tg: TelegramClient, chatId: number, messageId: n
     // In the order the list shows them, recommended first, the same file posted twice once (copyPick.ts): its length is the count.
     // A card that folded copies from several chats (Search, Recently added) handed its group on: the page lists the same one, so the count and the list agree.
     const across = groupOf(id)
-    const copyVideos = across ? across.videos : [...copyIds].flatMap((cid) => pool.videos.get(cid) ?? [])
+    const copyVideos = across ? across.videos.filter((v) => mayJoin(v.chatId, s.id, added)) : [...copyIds].flatMap((cid) => pool.videos.get(cid) ?? [])
     const copies: CopyRef[] = copyRows(r, copyVideos, id, copyCtx, view.started).flatMap((row) => {
         const it = pool.items.get(row.video.id) ?? across?.items.get(row.video.id)
         const chat = row.video.chatId === s.id ? s.title : (it?.chat ?? pool.titles.get(row.video.chatId) ?? '')
