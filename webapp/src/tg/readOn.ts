@@ -46,51 +46,55 @@ export async function readOn(r: Rules, current: Video, from: ReadOn, pages: numb
     }
 }
 
+/** One show's searches for the session: what is left to ask, so a read cut short goes on where it stopped. */
+export interface ShowFill {
+    /** Pagers with more to read, the next to ask first: each call reads one page, adds its hits to the loaded videos and says whether there is more. */
+    pagers: (() => Promise<boolean>)[]
+    /** Pages that may still be read, all spellings together. */
+    left: number
+    /** The run in hand, which a later one waits for. */
+    busy?: Promise<unknown>
+}
+
+/**
+ * The show's name as typed and by its release spellings, always all of them: a chat may name one show both ways, and
+ * "Quiet.Hills" is one word to Telegram. `search` makes the pager of one query.
+ */
+export function showFill(r: Rules, show: string, search: (query: string) => () => Promise<boolean>, pages: number): ShowFill {
+    return { pagers: [...new Set([show, ...r.chatSearchReleaseSpellings(show)])].map(search), left: pages }
+}
+
 export interface FillShow {
     /** The videos loaded so far. */
     videos(): Video[]
-    /** A pager over Telegram's search of the chat for the query: each call reads the next page, adds its hits to the loaded videos and names them. */
-    search(query: string): () => Promise<{ ids: string[]; more: boolean }>
     /** Whether the page that asked is still open. */
     open(): boolean
 }
 
 /**
- * For a show's page, the web's smaller SeriesFill: the chat is searched for the show's name to the end, and by its
- * release spellings only when that found nothing new and not even this video ("Quiet.Hills" is one word to Telegram),
- * so a single video costs one search. `pages` bounds all of it. Nothing is asked for a video that is no episode; the
- * first failure ends it (a flood wait is not asked into again). `complete` when it was read as far as it goes.
+ * For a show's page, the web's smaller SeriesFill: reads `fill` a page of each spelling in turn, to the end or its page
+ * limit. The first failure ends it (a flood wait is not asked into again); that page is asked again on the next run.
+ * `added` counts from the call, so what an earlier run still brings in is news too.
  */
-export async function fillShow(r: Rules, current: Video, from: FillShow, pages: number): Promise<{ added: boolean; failed: boolean; complete: boolean }> {
-    const show = r.steps(current, from.videos()).current?.show
+export function fillShow(from: FillShow, fill: ShowFill): Promise<{ added: boolean; failed: boolean }> {
     const had = from.videos().length
-    const result = (failed: boolean) => ({ added: from.videos().length > had, failed, complete: !failed && from.open() })
-    if (!show) return result(false)
-    const episodes = () => (r.steps(current, from.videos()).series?.seasons ?? []).reduce((n, s) => n + s.episodes.length, 0)
-    const known = episodes()
-    let left = pages
-    // Reads one spelling to its end; whether this video was among what it found.
-    const read = async (query: string) => {
-        const next = from.search(query)
-        let self = false
-        while (left > 0 && from.open()) {
-            left--
-            const page = await next()
-            self ||= page.ids.includes(current.id)
-            if (!page.more) break
-        }
-        return self
-    }
-    try {
-        if (!(await read(show))) {
-            for (const spelling of r.chatSearchReleaseSpellings(show)) {
-                if (episodes() > known) break
-                await read(spelling)
+    const run = (fill.busy ?? Promise.resolve()).then(async () => {
+        let failed = false
+        while (fill.left > 0 && fill.pagers.length && from.open()) {
+            const next = fill.pagers.shift()!
+            try {
+                const more = await next()
+                fill.left--
+                if (more) fill.pagers.push(next)
+            } catch (e) {
+                console.warn('[show episodes]', e)
+                fill.pagers.unshift(next)
+                failed = true
+                break
             }
         }
-    } catch (e) {
-        console.warn('[show episodes]', e)
-        return result(true)
-    }
-    return result(false)
+        return { added: from.videos().length > had, failed }
+    })
+    fill.busy = run
+    return run
 }
