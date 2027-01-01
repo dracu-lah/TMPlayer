@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AUTO_PAGES, AUTO_TOTAL, cleanFacets, cleanFilter, cleanPref, ENOUGH, filterLabel, filterState, filtersOn, forgetPlayed, isDefault, languageName, lastOf, NO_FACETS, NO_PREF, randomScope, rememberPlayed, wantsMore } from './videoFilter.ts'
+import { AUTO_PAGES, AUTO_TOTAL, IDLE_PAGES, readsByItself, cleanFacets, cleanFilter, cleanPref, ENOUGH, filterLabel, filterState, filtersOn, forgetPlayed, isDefault, languageName, lastOf, NO_FACETS, NO_PREF, randomScope, rememberPlayed, wantsMore } from './videoFilter.ts'
 
 const words = (key: string) => key.replace('grid.filter_', '')
 
@@ -96,4 +96,15 @@ test('each list remembers what it played last, thirty-two lists at most, the old
 test('a stored line keeps a year and a genre', () => {
     assert.equal(cleanFacets('yr=2019;gen=4'), 'yr=2019;gen=4')
     assert.equal(cleanFacets('yr=19;gen=400'), '')
+})
+
+test('a read nobody asked for has one limit: pages a filter and a visit, or pages in a row with no card', () => {
+    const base = { state: 'hides-some', auto: 0, total: 0, idle: 99 } as const
+    assert.ok(readsByItself(base))
+    assert.ok(!readsByItself({ ...base, auto: AUTO_PAGES }))
+    assert.ok(!readsByItself({ ...base, total: AUTO_TOTAL }))
+    for (const state of ['off', 'paused', 'shown-all'] as const) {
+        assert.ok(readsByItself({ state, auto: 99, total: 99, idle: IDLE_PAGES - 1 }))
+        assert.ok(!readsByItself({ state, auto: 0, total: 0, idle: IDLE_PAGES }))
+    }
 })

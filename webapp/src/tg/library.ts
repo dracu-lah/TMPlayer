@@ -12,6 +12,7 @@ import { SPELLINGS_MAX, streamAddedChats } from './addedSearch'
 import { createSearchGate, type SearchRun } from './searchGate'
 import { cleanContext, correctionLines, NO_COPY_CONTEXT, type CopyContext } from './copyFit'
 import { copyRows, groupRefs, playCopy } from './copyPick'
+import { claimFill, clearShows, forgetShowFiles, joinShow, mayJoin, rememberShow, showPool } from './showGroups'
 import { versionsOf } from './episodeVersions'
 import { fillShow, readOn, showFill, type ShowFill } from './readOn'
 import { touchesFor } from './touchCache'
@@ -23,6 +24,7 @@ import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
 import { forgetFolderPages } from './folderPage'
 import { firstThenSpelled } from './spelled'
+import { arrangedFor, listedOf, missingOf, newestFirst, readPage, readPast, readRound, type PageFeed } from './chatFeed.ts'
 import { createFollow, unheard } from './followChats'
 import { ALBUM_READS, keptOrder, readTyped, searchFeeds, tileIds, trustedIds, type SearchFeed } from './searchKeep'
 import type { ArchiveRow, Browsed, CopyRef, ChatPage, ChatView, Found, GenreChoice, GenreRow, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
@@ -65,6 +67,7 @@ export async function setCopyContext(raw: unknown): Promise<void> {
     watchKept.clear()
     // A file kept apart or grouped again: the cards remember their groups afresh.
     groups.clear()
+    clearShows()
 }
 
 type Feed = SearchFeed<typeof VIDEO_FILTER | typeof DOC_FILTER>
@@ -94,7 +97,7 @@ interface ChatState {
     protected: boolean
     /** A channel, which carries Telegram's sponsored messages. */
     channel: boolean
-    feeds: Feed[]
+    feeds: (Feed & PageFeed)[]
     videos: Map<string, Video>
     items: Map<string, VideoItem>
     /**
@@ -139,11 +142,13 @@ export function forgetAll() {
     homeStates.clear()
     genreOf.clear()
     genreEpoch++
+    rulesNow?.forgetItems()
     searches.clear()
     followed.clear()
     answeredRequests.clear()
     watchKept.clear()
     groups.clear()
+    clearShows()
     // The files kept apart and the copies chosen were the account's: the next one starts with none (the device stays).
     if (copyCtx.apart.length || copyCtx.chosen.length || copyCtx.habit || copyCtx.titles.length) {
         copyCtx = { ...copyCtx, apart: [], chosen: [], habit: null, titles: [] }
@@ -157,6 +162,11 @@ export function forgetAll() {
     forgetChatTitles()
 }
 
+/** The added chats changed: the watch answers are made again. The groups stay, as each ask takes only added chats from them ([mayJoin]). */
+export function forgetWatched() {
+    watchKept.clear()
+}
+
 /** Videos deleted from Telegram leave every listed state: no list or pick offers them again. */
 export function forgetVideos(refs: readonly Ref[]) {
     for (const s of [...chats.values(), ...topicChats.values(), ...homeStates.values()]) {
@@ -167,6 +177,7 @@ export function forgetVideos(refs: readonly Ref[]) {
             if (s.items.delete(id) || had) s.version++
         }
     }
+    forgetShowFiles(refs.map((r) => `${r.chatId}:${r.messageId}`))
     watchKept.clear()
 }
 
@@ -226,24 +237,32 @@ async function openState(tg: TelegramClient, chatId: number, topic = 0): Promise
 /** A topic's reads go through its thread: only its messages come. */
 const threadOf = (s: ChatState) => (s.topic ? { threadId: s.topic.id } : {})
 
-/** The next hundred of each kind (videos, files) the chat has not sent yet, through the rules. */
+/** The chat's next page: the next hundred of the kinds (videos, files) that hold its listing back ([readRound]), through the rules. */
 async function loadPage(tg: TelegramClient, s: ChatState): Promise<void> {
     const r = await rules()
-    const pages = await Promise.all(
-        s.feeds
-            .filter((f) => !f.done)
-            .map(async (f) => {
+    await readPage(s.feeds, () => listedOf(r, s.videos.values(), s.feeds).length, (skip) => loadRound(tg, r, s, skip))
+}
+
+async function loadRound(tg: TelegramClient, r: Rules, s: ChatState, skip: Set<PageFeed>): Promise<boolean> {
+    try {
+        const asked = await readRound<Feed & PageFeed, Message>(
+            r,
+            s.feeds,
+            async (f) => {
                 const res = await tg.searchMessages({ chatId: s.id, filter: f.filter, limit: PAGE, offset: f.next, ...threadOf(s) })
-                f.next = res.next
-                f.done = res.next === undefined || res.length === 0
-                return res as Message[]
-            }),
-    )
-    const messages = pages.flat()
-    for (const m of messages) s.found.delete(`${s.id}:${m.id}`)
-    absorb(r, s, [...messages, ...(await albumPhotosFor(tg, r, s, messages))], s.videos)
-    await readPieceHeads(tg, r, [...s.videos.values()])
-    s.version++
+                return { messages: res as Message[], next: res.next }
+            },
+            async (messages) => {
+                for (const m of messages) s.found.delete(`${s.id}:${m.id}`)
+                absorb(r, s, [...messages, ...(await albumPhotosFor(tg, r, s, messages))], s.videos)
+            },
+            skip,
+        )
+        await readPieceHeads(tg, r, [...s.videos.values()])
+        return asked
+    } finally {
+        s.version++
+    }
 }
 
 /** Reads the heads that tell whole videos named as split parts from byte pieces (pieceHeads.ts). */
@@ -549,6 +568,7 @@ export function tilesOf(
         const video = t.kind === 'show' ? upNext(t, watched, started) : t.video
         const lead = video && items.get(video.id)
         if (!lead) continue
+        if (t.kind === 'show' && copies) rememberShow(t, items, copies.videoOf)
         // A video posted more than once plays, and wears the badge of, the copy its page recommends
         // (HX38): the viewer's choice, the one started, else the best this browser plays natively.
         const played = t.kind === 'file' && t.copies.length > 1 && copies ? pickedItem(t, items, started, copies.r, copies.videoOf) : null
@@ -614,16 +634,19 @@ export function groupOf(id: string): { videos: Video[]; items: Map<string, Video
     return groups.get(id)
 }
 
-function arrange(s: ChatState, view: ChatView): ChatPage {
-    const key = `${copyEpoch}|${genreEpoch}|${rulesNow!.wholePartsCount()}|${JSON.stringify(view)}`
+/** `everything` lists what lies past the pages too (the player's neighbours of a video found there). */
+function arrange(s: ChatState, view: ChatView, everything = false): ChatPage {
+    const key = `${everything}|${copyEpoch}|${genreEpoch}|${rulesNow!.wholePartsCount()}|${JSON.stringify(view)}`
     if (s.kept && s.kept.version === s.version && s.kept.view === key) return s.kept.page
     const r = rulesNow!
     const query = view.query.trim()
     // The Last played order's times, by the version the view names (held once, not posted with every view).
     const lastPlayed = touchesFor(view.touches)
-    // Under words, what Telegram's search found beyond the loaded pages is listed with them.
-    const videos = [...s.videos.values()]
+    // Newest message first, and only as far back as the pages have read both kinds (chatFeed.ts). Words list
+    // everything, what Telegram's search found beyond the loaded pages with them.
+    const videos = query || everything ? [...s.videos.values()] : listedOf(r, s.videos.values(), s.feeds)
     if (query) for (const [id, v] of s.hits) if (!s.videos.has(id)) videos.push(v)
+    if (query || everything) newestFirst(videos)
     // Words list what Telegram found, whatever the chat's filters say: a filter would hide the very thing looked for.
     const shelf = r.shelfView(
         videos,
@@ -664,9 +687,10 @@ function arrange(s: ChatState, view: ChatView): ChatPage {
         languages: shelf.languages.slice(0, 40),
         years: shelf.years,
         genres: choicesOf(r, shelf.genres),
-        loaded: s.videos.size,
+        loaded: query ? s.videos.size : videos.length,
         lengths: { videos: shelf.videos, seconds: shelf.seconds, unlengthed: shelf.unlengthed },
         done: query ? searchDone(s, query) : done(s),
+        ...(!query && readPast(s.feeds, r.addedSince(view.facets ?? '', Math.floor(Date.now() / 1000))) ? { ended: true } : {}),
         archives: [...s.archives.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row),
         selfDestructing: s.selfDestructing,
         protected: s.protected,
@@ -705,7 +729,7 @@ let rulesNow: Awaited<ReturnType<typeof rules>> | null = null
  * A chat's grid. `open` loads its first page if it has none yet, `more` the next one, `refresh`
  * starts over from Telegram, `view` only arranges again (another order, size limits or words).
  */
-export async function chatPage(tg: TelegramClient, chatId: number, view: ChatView, mode: 'open' | 'more' | 'refresh' | 'view' | 'later'): Promise<ChatPage> {
+export async function chatPage(tg: TelegramClient, chatId: number, view: ChatView, mode: 'open' | 'more' | 'refresh' | 'view' | 'later', signal?: AbortSignal): Promise<ChatPage> {
     rulesNow = await rules()
     // A topic of a forum chat (the apps' topic tab): its own state, read through the topic's thread.
     const topic = Number.isSafeInteger(view.topic) && view.topic! > 0 ? view.topic! : 0
@@ -738,8 +762,11 @@ export async function chatPage(tg: TelegramClient, chatId: number, view: ChatVie
         chats.set(chatId, s)
         while (chats.size > KEEP_CHATS) chats.delete(chats.keys().next().value!)
     }
-    const arranged = arrange(s, view)
-    return query && s.searches.get(query.toLowerCase())?.later ? { ...arranged, spellingsPending: true } : arranged
+    const arranged = arrangedFor(signal, () => arrange(s!, view))
+    // Not part of the kept page: a wait's seconds run down.
+    const missing = query ? undefined : missingOf(s.feeds)
+    if (query && s.searches.get(query.toLowerCase())?.later) return { ...arranged, spellingsPending: true }
+    return missing ? { ...arranged, missing } : arranged
 }
 
 /** Home's chats, read from their newest message and kept a few minutes; an opened chat's own state is reused. */
@@ -1358,8 +1385,14 @@ async function cutRarSet(tg: TelegramClient, s: ChatState, id: string): Promise<
  */
 async function chatOrderAround(tg: TelegramClient, s: ChatState, view: ChatView, id: string): Promise<{ previous: VideoItem | null; next: VideoItem | null } | null> {
     for (let round = 0; ; round++) {
-        const tiles = arrange(s, { ...view, query: '', chatOrder: undefined }).tiles
-        const at = tiles.findIndex((tile) => videoId(tile.item) === id)
+        const order = { ...view, query: '', chatOrder: undefined }
+        let tiles = arrange(s, order).tiles
+        let at = tiles.findIndex((tile) => videoId(tile.item) === id)
+        // One found past the pages (a show page, an address) has its neighbours among everything held.
+        if (at < 0) {
+            tiles = arrange(s, order, true).tiles
+            at = tiles.findIndex((tile) => videoId(tile.item) === id)
+        }
         if (at < 0) return null
         if (at < tiles.length - 1 || done(s) || round >= MORE_PAGES) return { previous: tiles[at - 1]?.item ?? null, next: tiles[at + 1]?.item ?? null }
         try {
@@ -1440,6 +1473,8 @@ export async function fillShowFor(tg: TelegramClient, chatId: number, messageId:
     const current = s.videos.get(`${chatId}:${messageId}`)
     const show = current && r.steps(current, [...s.videos.values()]).current?.show
     if (!current || !show || done(s) || turn !== fillTurn) return { added: false, failed: false }
+    // A show listed from several chats is searched for in one of them: the request total stays one show's.
+    if (!claimFill(current.id, chatId)) return { added: false, failed: false }
     let fill = s.fills.get(show)
     if (!fill) {
         const search = (query: string) => {
@@ -1494,23 +1529,27 @@ export async function watchInfo(tg: TelegramClient, chatId: number, messageId: n
     const id = `${chatId}:${messageId}`
     const current = s.videos.get(id) ?? (await addMessage(tg, s, messageId))
     if (!current) return null
+    const added = addedSetOf(view)
+    const pool = showPool(s, id, added, (chat) => chats.get(chat) ?? homeStates.get(chat))
     // The group a card across chats counted is part of the answer: a card that counts another one asks again.
-    const viewKey = `${copyEpoch}|${r.wholePartsCount()}|${groupOf(id)?.videos.map((v) => v.id).join(',') ?? ''}|${JSON.stringify(view)}`
+    const viewKey = `${copyEpoch}|${pool.key}|${r.wholePartsCount()}|${groupOf(id)?.videos.map((v) => v.id).join(',') ?? ''}|${JSON.stringify(view)}`
     const kept = watchKept.get(id)
     if (kept && kept.version === s.version && kept.view === viewKey) return kept.info
-    const steps = r.steps(current, [...s.videos.values()])
-    const item = (v: Video | null | undefined) => (v ? (s.items.get(v.id) ?? null) : null)
+    const steps = r.steps(current, [...pool.videos.values()])
+    const series = steps.series
+    if (series) joinShow(id, [...series.seasons.flatMap((season) => season.episodes.flatMap((e) => [e.video.id, ...e.copies])), ...series.packs.map((p) => p.video.id)], pool.videos, pool.items)
+    const item = (v: Video | null | undefined) => (v ? (pool.items.get(v.id) ?? null) : null)
     const seasons = (steps.series?.seasons ?? []).map((season) => ({
         number: season.number,
         covered: Array.from(season.covered ?? []),
         episodes: season.episodes.flatMap((e) => {
-            const it = s.items.get(e.video.id)
-            return it ? [{ code: e.code, name: e.video.id === id ? (steps.current?.name ?? null) : null, item: it, versions: versionsOf(r, s.videos, s.items, e) }] : []
+            const it = pool.items.get(e.video.id)
+            return it ? [{ code: e.code, name: e.video.id === id ? (steps.current?.name ?? null) : null, item: it, versions: versionsOf(r, pool.videos, pool.items, e) }] : []
         }),
     }))
     // A season, or a span, posted as one file; a season the chat holds only so is a season of the page too.
     const packs = (steps.series?.packs ?? []).flatMap((p) => {
-        const it = s.items.get(p.video.id)
+        const it = pool.items.get(p.video.id)
         return it ? [{ season: p.season, seasonEnd: p.seasonEnd > p.season ? p.seasonEnd : null, item: it }] : []
     })
     for (const n of new Set(packs.map((p) => p.season))) {
@@ -1527,7 +1566,7 @@ export async function watchInfo(tg: TelegramClient, chatId: number, messageId: n
     // One read of the picture for the badge, the copies list and the order (QualityRead, HX38).
     const read = r.qualityRead(current)
     // Every copy of it in the chat, found by the shelf's own grouping (the size limits left open, as the apps' copy list ignores them).
-    const wholeShelf = r.shelf([...s.videos.values()], 'Newest', 0, r.sizeLimits().ceiling, [], [])
+    const wholeShelf = r.shelf([...pool.videos.values()], 'Newest', 0, r.sizeLimits().ceiling, [], [])
     const copyIds = new Set<string>()
     for (const t of wholeShelf.tiles) {
         if (t.kind === 'show') {
@@ -1537,10 +1576,10 @@ export async function watchInfo(tg: TelegramClient, chatId: number, messageId: n
     // In the order the list shows them, recommended first, the same file posted twice once (copyPick.ts): its length is the count.
     // A card that folded copies from several chats (Search, Recently added) handed its group on: the page lists the same one, so the count and the list agree.
     const across = groupOf(id)
-    const copyVideos = across ? across.videos : [...copyIds].flatMap((cid) => s.videos.get(cid) ?? [])
+    const copyVideos = across ? across.videos.filter((v) => mayJoin(v.chatId, s.id, added)) : [...copyIds].flatMap((cid) => pool.videos.get(cid) ?? [])
     const copies: CopyRef[] = copyRows(r, copyVideos, id, copyCtx, view.started).flatMap((row) => {
-        const it = s.items.get(row.video.id) ?? across?.items.get(row.video.id)
-        const chat = row.video.chatId === s.id ? s.title : (it?.chat ?? '')
+        const it = pool.items.get(row.video.id) ?? across?.items.get(row.video.id)
+        const chat = row.video.chatId === s.id ? s.title : (it?.chat ?? pool.titles.get(row.video.chatId) ?? '')
         return it ? [{ item: it, facts: r.copyFacts(row.video), fileName: row.video.fileName, date: row.video.date, chat, best: row.best, fit: row.fit, started: row.started, mismatch: row.mismatch }] : []
     })
     // After a video that is not an episode (the apps' ChatOrder): the chat's own list goes on, in the grid's sort.

@@ -504,3 +504,97 @@ test('on a TV the season arrives with the focus left on the actions', async ({ p
     await expect(page.locator('.episode')).toHaveCount(28)
     expect(await page.evaluate(() => !!document.activeElement?.closest('.detail-actions'))).toBe(true)
 })
+
+/** Writes `ids` as the chats listed, before the app starts. */
+async function addChats(page: Page, ids: number[]) {
+    await page.evaluate(
+        (ids) =>
+            new Promise<void>((resolve, reject) => {
+                const open = indexedDB.open('tmplayer-app')
+                open.onerror = () => reject(open.error)
+                open.onsuccess = () => {
+                    const tx = open.result.transaction('kv', 'readwrite')
+                    const kv = tx.objectStore('kv')
+                    kv.put('picked', 'addedMode')
+                    for (const id of ids) kv.put({ chatId: id, title: `Chat ${id}`, time: 1 }, `added:${id}`)
+                    tx.oncomplete = () => (open.result.close(), resolve())
+                }
+            }),
+        ids,
+    )
+}
+
+/** Adds `ids` as the chats listed, searches the show and opens its one card. */
+async function openShowCard(page: Page, ids: number[]) {
+    await addChats(page, ids)
+    await page.goto('/search')
+    const field = page.getByRole('searchbox')
+    await expect(field).toBeVisible()
+    await field.fill('Harbour')
+    const card = page.locator('.card, .palette-row').filter({ hasText: 'Harbour Notes' })
+    await expect(card).toHaveCount(1)
+    await card.click()
+    await expect(page).toHaveURL(/\/video\/-100[24]\//)
+}
+
+test('a show in two chats is one card in Search, its page lists both chats and never one not added', async ({ page, context }) => {
+    await fakeCase(context, 'twochats')
+    await mockTmdb(page)
+    await noSizeFloor(page)
+    await openShowCard(page, [-1001, -1002, -1004])
+    const episodes = page.locator('.episode')
+    await expect(episodes).toHaveCount(4)
+    await expect(page.locator('.versions-chip')).toHaveCount(1)
+    await expect(page.getByText('Locked Room')).toHaveCount(0)
+    // Episode 4 is the other chat's message: its row plays that chat's file, and Back is the same show.
+    await episodes.nth(3).click()
+    await expect(page).toHaveURL(/\/watch\/-1004\//)
+    await page.goBack()
+    await expect(episodes).toHaveCount(4)
+})
+
+/** Takes `name` out of the added chats and opens `back` again, inside the app: a fresh load would forget the card by itself and prove nothing. */
+async function removeChat(page: Page, name: string, back: string) {
+    const move = (path: string) =>
+        page.evaluate((path) => {
+            history.pushState({}, '', path)
+            dispatchEvent(new PopStateEvent('popstate'))
+        }, path)
+    await move('/added-chats')
+    await page.getByRole('checkbox', { name }).click()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await expect(page).not.toHaveURL(/added-chats/)
+    await move(back)
+}
+
+test('a chat that was on a show\'s page leaves it once it is no longer added, and only that chat', async ({ page, context }) => {
+    await fakeCase(context, 'twochats')
+    await mockTmdb(page)
+    await noSizeFloor(page)
+    await openShowCard(page, [-1001, -1002, -1003, -1004])
+    const episodes = page.locator('.episode')
+    await expect(episodes).toHaveCount(5)
+    const show = new URL(page.url()).pathname
+    await removeChat(page, 'Test Clips', show)
+    await expect(episodes).toHaveCount(5)
+    await removeChat(page, 'Locked Room', show)
+    await expect(episodes).toHaveCount(4)
+    await expect(page.getByText('Locked Room')).toHaveCount(0)
+})
+
+test('a removed chat\'s copy of a single video leaves the copies list', async ({ page, context }) => {
+    await fakeCase(context, 'crosscopies')
+    await mockTmdb(page)
+    await noSizeFloor(page)
+    await addChats(page, [-1001, -1004, -1005])
+    await page.goto('/search')
+    const field = page.getByRole('searchbox')
+    await expect(field).toBeVisible()
+    await field.fill('Bunny')
+    await page.locator('.card, .palette-row').filter({ hasText: 'Big Buck Bunny' }).filter({ hasText: 'versions' }).first().click()
+    await expect(page).toHaveURL(/\/video\/-1005\//)
+    const summary = page.locator('.detail-copy-summary')
+    await expect(summary).toContainText('4 versions')
+    await removeChat(page, 'Quiet Room', new URL(page.url()).pathname)
+    await expect(summary).toContainText('3 versions')
+})

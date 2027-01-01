@@ -312,6 +312,29 @@ const messages = new Map<number, Msg[]>([
 
 // `genres`: two dozen dated releases in the quiet chat, enough for its Year and Genre groups.
 if (flags.has('genres')) for (let i = 0; i < 24; i++) messages.get(quiet.id)!.push(msg(quiet, `Paper.Kite.${2000 + i}.1080p.WEB-DL.mkv`, { file: 'h264-aac.mkv' }))
+// Long chats in the quiet room, for the chat grid's order and its reading on (filter.spec.ts). Names are made up, and
+// lettered rather than numbered so none reads as an episode or a part. `newfiles`: 150 videos, then a hundred files
+// newer than all of them. `longrare`: 3,000 videos, ten of them HDR by name. `longshows`: 3,000 episodes of five shows.
+// `longold`: 2,850 videos from years ago, then 150 from the last days.
+const letters = (i: number) => [2, 1, 0].map((k) => String.fromCharCode(97 + (Math.floor(i / 26 ** k) % 26))).join('')
+const fill = (count: number, make: (i: number) => Msg) => {
+    for (let i = 0; i < count; i++) messages.get(quiet.id)!.push(make(i))
+}
+if (flags.has('newfiles')) {
+    fill(150, (i) => msg(quiet, `Spool ${letters(i)}.mp4`, { file: 'h264-aac.mp4', video: true }))
+    fill(100, (i) => msg(quiet, `Late Reel ${letters(i)}.mkv`, { file: 'h264-aac.mkv' }))
+}
+// `buriedvideos`: 150 videos, then six hundred documents newer than all of them, more than one page's rounds read.
+if (flags.has('buriedvideos')) {
+    fill(150, (i) => msg(quiet, `Spool ${letters(i)}.mp4`, { file: 'h264-aac.mp4', video: true }))
+    fill(600, (i) => msg(quiet, `Leaflet ${letters(i)}.pdf`, { size: 2000 }))
+}
+if (flags.has('longrare')) fill(3000, (i) => msg(quiet, `Spool ${letters(i)}${i % 300 === 299 ? ' HDR' : ''}.mp4`, { file: 'h264-aac.mp4', video: true }))
+if (flags.has('longshows')) fill(3000, (i) => msg(quiet, `Kite Harbour ${'abcde'[i % 5]} S${1 + Math.floor(i / 500)}E${1 + (Math.floor(i / 5) % 100)}.mp4`, { file: 'h264-aac.mp4', video: true }))
+if (flags.has('longold')) {
+    fill(2850, (i) => ({ ...msg(quiet, `Spool ${letters(i)}.mp4`, { file: 'h264-aac.mp4', video: true }), date: new Date(Date.UTC(2020, 0, 1) + i * 3600_000) }))
+    fill(150, (i) => ({ ...msg(quiet, `Late Reel ${letters(i)}.mp4`, { file: 'h264-aac.mp4', video: true }), date: new Date(Date.now() - (150 - i) * 60_000) }))
+}
 // `manyrecent`: four hundred more videos in Test Clips, for Recently added's See all to page through.
 if (flags.has('manyrecent')) {
     const letters = (n: number) => [0, 1, 2].map((k) => String.fromCharCode(97 + (Math.floor(n / 26 ** k) % 26))).join('')
@@ -378,6 +401,13 @@ if (flags.has('subbed')) messages.get(clips.id)!.push(msg(clips, 'Subtitled Clip
 // `dolby`: two HEVC test pictures labelled Dolby Vision, profile 5 and 8.1 (dolbyvision.spec.ts).
 if (flags.has('dolby')) messages.get(clips.id)!.push(msg(clips, 'Dolby Five.mp4', { file: 'dv-p5.mp4', duration: 12 }), msg(clips, 'Dolby Eight.mp4', { file: 'dv-p81.mp4', duration: 12 }), msg(clips, 'Dolby Named.mp4', { file: 'dv-p5-dvh1.mp4', duration: 12 }))
 if (flags.has('crosscopies')) messages.get(quiet.id)!.push(msg(quiet, 'Big.Buck.Bunny.2008.480p.DVDRip.x264.mkv', { file: 'h264-aac.mkv' }))
+
+// `twochats`: Harbour Notes is in two more chats: a second file of episode 1 and an episode 4 in Quiet Room, an episode 9 in
+// Locked Room, which the test does not add.
+if (flags.has('twochats')) {
+    messages.get(quiet.id)!.push(...['S01E01.480p', 'S01E04'].map((e) => msg(quiet, `Harbour.Notes.${e}.mkv`, { file: 'h264-aac.mkv' })))
+    messages.get(locked.id)!.push(msg(locked, 'Harbour.Notes.S01E09.mkv', { file: 'h264-aac.mkv' }))
+}
 
 const dialogs: Peer[] = [me, clips, shows, locked, quiet, copies]
 // `buried:N`: a chat (-1015) of one show of 28 episodes with N newer videos over it, so an episode found by Search
@@ -481,6 +511,7 @@ if (flags.has('tagged')) {
 const filterOf = (m: Msg) => ((m.media.type as string) === 'photo' ? 'inputMessagesFilterPhotos' : m.isVideo ? 'inputMessagesFilterVideo' : 'inputMessagesFilterDocument')
 
 const fold = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+let videoFloodEnds = 0
 /** The picker's counts asked so far (the `countflood` case refuses after twenty). */
 let countsAsked = 0
 /** Group ids whose topics were asked once already (the `topicflood` case answers a flood wait the first time only). */
@@ -731,6 +762,13 @@ export class TelegramClient {
         // `showfails`: a chat's search with words fails while the flag is on (the video page's read for its show).
         if (p.query && (await live()).has('showfails')) throw rpcError('INTERNAL_SERVER_ERROR', 500)
         const wantVideo = p.filter._ === 'inputMessagesFilterVideo'
+        // `videoflood:N`: the quiet chat's video search is told to wait, for N seconds from the first ask; its files still answer.
+        const halfFlood = [...flags].find((f) => f.startsWith('videoflood:'))
+        if (halfFlood && wantVideo && p.chatId === quiet.id) {
+            videoFloodEnds ||= Date.now() + Number(halfFlood.split(':')[1]) * 1000
+            const left = Math.ceil((videoFloodEnds - Date.now()) / 1000)
+            if (left > 0) throw Object.assign(rpcError(`FLOOD_WAIT_${left}`, 420), { seconds: left })
+        }
         if (hugeCount(p.chatId) > 0) {
             // The account of the scale test: a page of the chat's places, newest first, made now.
             const chat = peers.get(p.chatId)!

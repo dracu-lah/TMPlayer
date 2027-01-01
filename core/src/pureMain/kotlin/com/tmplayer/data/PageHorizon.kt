@@ -70,7 +70,7 @@ object PageHorizon {
     }
 
     /** How far back every open search of this page has been read: nothing older is listed. */
-    private fun line(before: List<Lane>, asked: List<Boolean>, reads: List<Read?>): Long =
+    internal fun line(before: List<Lane>, asked: List<Boolean>, reads: List<Read?>): Long =
         before.indices.maxOfOrNull { i ->
             val read = reads[i]
             when {
