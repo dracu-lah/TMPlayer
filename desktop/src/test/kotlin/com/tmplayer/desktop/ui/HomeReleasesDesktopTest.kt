@@ -52,6 +52,7 @@ import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Before
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.junit.Test
 import java.nio.file.Files
 
@@ -258,12 +259,20 @@ class HomeReleasesDesktopTest {
         var reads = 0
         // As the app: a page's videos are in the index once it has been read.
         val feed = feed(older, page = 8) { LibraryIndex.note(older.drop(8 * reads++).take(8)) }
+        // The first go's reads alone: a screen it did not fill asks for another, when the next frame
+        // says so, which is no fault here.
+        var firstGo = 0
+        CoroutineScope(Dispatchers.Unconfined).launch {
+            feed.state.first { it.loading }
+            feed.state.first { !it.loading }
+            firstGo = reads
+        }
         paged(feed)
         tag("see-all-fresh").performClick()
         waitUntil(timeoutMillis = 10_000) { !feed.state.value.loading && reads >= 2 }
         waitForIdle()
         assertFalse("rests at Keep looking after $reads reads though matches arrived", feed.state.value.resting)
-        assert(reads < 6) { "read every page of a go: $reads" }
+        assert(firstGo in 2..5) { "read every page of a go: $firstGo" }
     }
 
     @Test
