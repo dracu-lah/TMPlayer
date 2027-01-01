@@ -7,11 +7,16 @@ package com.tmplayer.data
  * own (a bare number is too easy to find inside a title), but three or more of them with the same
  * words around a changing number are a listing, which is how a person reads it too.
  *
+ * A year usually makes a standalone video, except where the name opens with the episode's word:
+ * "E01 Harbour Notes 2024" and two more like it are a listing too. One name listed with two years
+ * is two shows, each named with its year.
+ *
  * It only looks at files that read as no episode, no film (a year makes a film, so sequels
- * "Harbour Run 2 (2021)" stay films), no extra and no date. A group needs [MIN_FILES] different
- * numbers that sit close together, so "Harbour Run 2", "Harbour Run 9" and "Harbour Run 40" are not
- * one. Everything read here is a guess made from names alone: the viewer's own corrections and a
- * caption-free read still win ([eligible]).
+ * "Harbour Run 2 (2021)" stay films; the leading episode word above is the one way past that), no
+ * extra and no date. A group needs [MIN_FILES] different numbers that sit close together, so
+ * "Harbour Run 2", "Harbour Run 9" and "Harbour Run 40" are not one. Everything read here is a
+ * guess made from names alone: the viewer's own corrections and a caption-free read still win
+ * ([eligible]).
  */
 internal object SiblingEpisodes {
 
@@ -28,6 +33,7 @@ internal object SiblingEpisodes {
         """^\s*(?:(?:ep(?:isode|i|s)?|e|chapter|ch|#)[\s.-]?)?(\d{1,3})(?![\p{L}\p{N}]|\.\d)[\s:|)\-]*(.+)$""",
         RegexOption.IGNORE_CASE,
     )
+    private val EPISODE_FIRST = Regex("""^\s*(?:ep(?:isode|i|s)?|e)[\s.-]?\d{1,3}(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
     private val SEPARATORS_TAIL = Regex("""[\s#:|(\[\-]+$""")
     private val WHITESPACE = Regex("""\s+""")
     private val SEASON_TAIL = Regex("""\b(?:season|series|seasons|s)\s*$""", RegexOption.IGNORE_CASE)
@@ -42,7 +48,7 @@ internal object SiblingEpisodes {
     /** A lesson is a course's: those files are stepped by the course reading, not made episodes of a show. */
     private val LESSON_WORD = Regex("""\b(?:lecture|lec|lesson|class|module|unit|session|tutorial|lab|assignment|week|day)\b""", RegexOption.IGNORE_CASE)
 
-    private class Cand(val index: Int, val number: Int, val title: String, val season: Int?)
+    private class Cand(val index: Int, val number: Int, val title: String, val season: Int?, val year: Int? = null)
 
     /**
      * [names] with the title, season and episode filled in for the files that [eligible] and a
@@ -53,7 +59,7 @@ internal object SiblingEpisodes {
         for (index in items.indices) {
             if (!eligible(index)) continue
             val name = names[index]
-            if (name.episode != null || name.extra != null || name.airDate != null || name.year != null ||
+            if (name.episode != null || name.extra != null || name.airDate != null ||
                 name.seasonEnd != null || name.part != null
             ) {
                 continue
@@ -62,11 +68,14 @@ internal object SiblingEpisodes {
             if (raw.isBlank() || raw.length > MAX_NAME) continue
             val text = spaced(raw)
             if (LESSON_WORD.containsMatchIn(text)) continue
+            // With a year, only a name that opens with the episode's word is one of a listing.
+            if (name.year != null && !EPISODE_FIRST.containsMatchIn(text)) continue
             for (cand in candidates(index, text, name)) {
                 groups.getOrPut(SeriesShelf.keyOf(cand.title)) { ArrayList() } += cand
             }
         }
         if (groups.isEmpty()) return names
+        splitByYear(groups)
         val taken = HashSet<Int>()
         var out: MutableList<ParsedName>? = null
         for ((key, members) in groups.entries.sortedByDescending { it.value.distinctBy { c -> c.number }.size }) {
@@ -82,6 +91,19 @@ internal object SiblingEpisodes {
         return out ?: names
     }
 
+    /** One name listed with two years is two shows: each goes under its name and year. */
+    private fun splitByYear(groups: HashMap<String, MutableList<Cand>>) {
+        val mixed = groups.filterValues { members -> members.mapNotNullTo(HashSet()) { it.year }.size > 1 }.keys.toList()
+        for (key in mixed) {
+            for (cand in groups.remove(key).orEmpty()) {
+                val year = cand.year
+                val title = if (year == null) cand.title else "${cand.title} ($year)"
+                groups.getOrPut(SeriesShelf.keyOf(title)) { ArrayList() } +=
+                    Cand(cand.index, cand.number, title, cand.season, year)
+            }
+        }
+    }
+
     /** What each way of reading one number of [text] as the episode would make of the name. */
     private fun candidates(index: Int, text: String, name: ParsedName): List<Cand> {
         val found = ArrayList<Cand>(2)
@@ -89,8 +111,10 @@ internal object SiblingEpisodes {
         LEADING.find(text)?.let { lead ->
             val number = lead.groupValues[1].toIntOrNull()
             val rest = MediaName.parse(lead.groupValues[2])
-            if (number != null && rest.title.isNotBlank()) found += Cand(index, number, rest.title, rest.season ?: name.season)
+            if (number != null && rest.title.isNotBlank()) found += Cand(index, number, rest.title, rest.season ?: name.season, name.year)
         }
+        // A name with a year is read by its leading number alone: any other number is a word of its title.
+        if (name.year != null) return found
         // A name that already says a season and no episode is a season pack ("Show 5 Season 2 Complete"):
         // its numbers count shows and seasons, not episodes.
         if (name.season != null) return found
