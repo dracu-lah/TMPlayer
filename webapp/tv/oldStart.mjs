@@ -2,17 +2,21 @@
 // `CHROMIUM=/path/to/chrome node tv/oldStart.mjs <siteDist> <tvDist>`. The pages are served through the Pages route
 // itself (functions/_middleware.ts) on 127.0.0.1, and the browser reaches no other host. It also holds every inline
 // script of both pages to a hash in the Content Security Policy. SHOTS=<dir> keeps a picture of each start.
+//
+// With `chrome130` after the two folders, on a real Chrome 130 instead (Samsung Tizen 10, #80): the sign in page of both
+// builds must still answer after it is drawn, and so must every @keyframes of the built CSS.
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, normalize, resolve } from 'node:path'
 import { onRequest } from '../functions/_middleware.ts'
 
-const [site, tv] = process.argv.slice(2).map((p) => resolve(p))
+const [site, tv] = process.argv.slice(2, 4).map((p) => resolve(p))
+const newEngine = process.argv[4] === 'chrome130'
 const chrome = process.env.CHROMIUM
-if (!chrome || !tv) throw new Error('usage: CHROMIUM=<chrome> node tv/oldStart.mjs <siteDist> <tvDist>')
+if (!chrome || !tv) throw new Error('usage: CHROMIUM=<chrome> node tv/oldStart.mjs <siteDist> <tvDist> [chrome130]')
 
 const headers = readFileSync(join(site, '_headers'), 'utf8')
 for (const [dist, page] of [[site, 'index.html'], [tv, 'index.html'], [tv, 'check.html']]) {
@@ -99,7 +103,12 @@ async function browser(ua, use) {
         let id = 0
         const waiting = new Map()
         socket.onmessage = (m) => { const d = JSON.parse(m.data); waiting.get(d.id)?.(d.result ?? {}) }
-        const send = (method, params = {}) => new Promise((ok) => { waiting.set(++id, ok); socket.send(JSON.stringify({ id, method, params })) })
+        // A page whose main thread hangs answers nothing: the time limit is the failure.
+        const send = (method, params = {}) => new Promise((ok, no) => {
+            const late = setTimeout(() => no(new Error(`the page does not answer (${method}, 20 s): it hangs`)), 20_000)
+            waiting.set(++id, (result) => { clearTimeout(late); ok(result) })
+            socket.send(JSON.stringify({ id, method, params }))
+        })
         const value = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value
         await send('Page.enable')
         await use({
@@ -190,8 +199,48 @@ const cases = {
     }],
 }
 
+/** The sign in page drawn, its animations run, and the page still answering; then each keyframe of the built CSS. */
+const signInOn = (name) => async (tab) => {
+    await tab.go('/signin')
+    const drawn = `!!document.querySelector('.qr-layout')`
+    let shown = false
+    for (let i = 0; !shown && i < 120; i++) {
+        await sleep(250)
+        shown = await tab.value(drawn)
+    }
+    if (!shown) throw new Error(`${name}: no sign in page. ${JSON.stringify(await tab.value(STATE))}`)
+    await sleep(3000)
+    if (!(await tab.value(drawn))) throw new Error(`${name}: the sign in page went away`)
+    await tab.shot(name)
+
+    // The build that was served: a page under /tv/ has its own style sheets.
+    const isTv = await tab.value(`!!document.querySelector('script[src^="/tv/"]')`)
+    if (isTv !== name.startsWith('tv')) throw new Error(`${name}: the other build was served`)
+    const assets = join(isTv ? tv : site, 'assets')
+    const sheets = readdirSync(assets).filter((f) => f.endsWith('.css'))
+    const names = [...new Set(sheets.flatMap((f) => [...readFileSync(join(assets, f), 'utf8').matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1])))]
+    if (names.length < 5) throw new Error(`${name}: only ${names.length} keyframes found in ${assets}`)
+    const hrefs = sheets.map((f) => `${isTv ? '/tv' : ''}/assets/${f}`)
+    await tab.value(`Promise.all(${JSON.stringify(hrefs)}.map((href) => new Promise((ok) => document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: ok, onerror: ok })))))`)
+    for (const frames of names) {
+        try {
+            await tab.value(`new Promise((ok) => { const e = document.createElement('div'); e.style.cssText = 'position:fixed;top:0;left:0;width:40px;height:40px;animation:${frames} 130ms linear'; document.body.append(e); setTimeout(() => { e.remove(); ok(1) }, 200) })`)
+            await tab.value('1')
+        } catch (e) {
+            throw new Error(`${name}: @keyframes ${frames}: ${e.message}`)
+        }
+    }
+}
+
+const TIZEN_10 = 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 10.0) AppleWebKit/537.36 (KHTML, like Gecko) 130.0.6723.116/10.0 TV Safari/537.36'
+const DESKTOP_130 = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.6723.116 Safari/537.36'
+const newCases = {
+    'tv-sign-in': [TIZEN_10, signInOn('tv-sign-in')],
+    'desktop-sign-in': [DESKTOP_130, signInOn('desktop-sign-in')],
+}
+
 let failed = 0
-for (const [name, [ua, use]] of Object.entries(cases)) {
+for (const [name, [ua, use]] of Object.entries(newEngine ? newCases : cases)) {
     pages = []
     stalled = null
     try {

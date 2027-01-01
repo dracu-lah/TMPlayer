@@ -142,6 +142,17 @@ jobs:
           if [ -d webapp/dist/tv ]; then tvDist=dist/tv; fi
           cd webapp && CHROMIUM="$RUNNER_TEMP/chromium69/chrome-linux/chrome" timeout 300 node tv/oldStart.mjs dist "$tvDist"
 
+      # Chrome 130, the engine of a Samsung TV of Tizen 10 (Chrome for Testing, pinned by version and
+      # checksum): it hangs for good on some CSS that every other version takes (#80).
+      - name: The start on Chrome 130
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/chrome130.zip" https://storage.googleapis.com/chrome-for-testing-public/130.0.6723.116/linux64/chrome-linux64.zip
+          echo "3e71b99204dc191a8692048526a4ad41803b8b9035ea4ef14eb9b1d37331e1f1  $RUNNER_TEMP/chrome130.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/chrome130.zip" -d "$RUNNER_TEMP/chrome130"
+          tvDist=dist-tv
+          if [ -d webapp/dist/tv ]; then tvDist=dist/tv; fi
+          cd webapp && CHROMIUM="$RUNNER_TEMP/chrome130/chrome-linux64/chrome" timeout 300 node tv/oldStart.mjs dist "$tvDist" chrome130
+
       - name: Upload the rules
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

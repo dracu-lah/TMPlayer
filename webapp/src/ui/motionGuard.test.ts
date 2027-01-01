@@ -60,3 +60,37 @@ test('a thrown sheet keeps the speed and never passes its place', () => {
     // Let go moving away: it carries on that way first.
     assert.ok(springAt(100, 1000, 16) > 100)
 })
+
+/** The body of the rule that opens just before `from`, braces matched. */
+function body(text: string, from: number): string {
+    let depth = 1
+    let at = from
+    for (; depth && at < text.length; at++) depth += text[at] === '{' ? 1 : text[at] === '}' ? -1 : 0
+    return text.slice(from, at - 1)
+}
+
+// Chrome 130 and 131 (Samsung TVs of Tizen 10) hang the page for good on a keyframe that gives `scale` a calc() or var() at
+// one end and leaves the other end out (#80). `translate` and `rotate` are held to the same rule, as they are the same kind.
+test('a keyframe with a computed scale, translate or rotate has both ends', () => {
+    const pages = ['../index.html', '../public/check.html', '../tv/shell/index.html'].map((p): [string, string] => [p, readFileSync(new URL(p, src), 'utf8')])
+    const sheets = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((p) => p.endsWith('.css')).map((p): [string, string] => [p, readFileSync(new URL(p, src), 'utf8')])
+    const bad: string[] = []
+    for (const [name, raw] of [...sheets, ...pages]) {
+        const text = raw.replace(/\/\*[\s\S]*?\*\//g, '')
+        for (const m of text.matchAll(/@(?:-webkit-)?keyframes\s+([\w-]+)\s*\{/g)) {
+            const frames = [...body(text, m.index + m[0].length).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+            for (const prop of ['scale', 'translate', 'rotate']) {
+                const has = new RegExp(`(?<![\\w-])${prop}\\s*:`)
+                const computed = new RegExp(`(?<![\\w-])${prop}\\s*:[^;]*(calc|var|min|max|clamp)\\(`)
+                if (!frames.some(([, , rules]) => computed.test(rules))) continue
+                const at = (end: RegExp) => frames.some(([, keys, rules]) => end.test(keys) && has.test(rules))
+                if (!at(/(?<![\w.])(from|0%)/) || !at(/(?<![\w.])(to|100%)/)) bad.push(`${name}: ${m[1]} ${prop}`)
+            }
+        }
+    }
+    assert.deepEqual(bad, [])
+})
+
+test('a Web Animation is never given a single frame', () => {
+    for (const [name, text] of files(/\.tsx?$/)) assert.doesNotMatch(text, /\.animate\(\s*(\[\s*\{[^{}\[\]]*\}\s*\]|\{[^{}\[\]]*\})\s*,/, name)
+})

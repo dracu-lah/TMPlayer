@@ -508,7 +508,8 @@ html:not([data-form="desktop"]):not([data-form="tv"]) .nav::before {
 .toast-icon { animation: toast-pop var(--small-in) var(--settle); }
 /* The tick draws itself instead. */
 .toast-success .toast-icon { animation: none; }
-@keyframes toast-pop { from { scale: calc(1 - .4 * var(--travel)); opacity: 0; } }
+/* Chrome 130 and 131 (Samsung TVs of Tizen 10) hang on a keyframe with a calc() scale at one end only: both ends (#80). */
+@keyframes toast-pop { from { scale: calc(1 - .4 * var(--travel)); opacity: 0; } to { scale: 1; } }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .toast-icon, html:not([data-motion="full"]) .toast-draw { animation: none; stroke-dashoffset: 0; }
 }
@@ -997,7 +998,8 @@ html[data-motion="reduce"] .loader { animation-duration: var(--loop-slow); }
 }
 .qr-veil.on { opacity: 1; pointer-events: auto; }
 .qr-veil b { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; }
-@keyframes you-in { from { opacity: 0; scale: calc(1 - .1 * var(--travel)); } }
+/* Chrome 130 and 131 (Samsung TVs of Tizen 10) hang on a keyframe with a calc() scale at one end only: both ends (#80). */
+@keyframes you-in { from { opacity: 0; scale: calc(1 - .1 * var(--travel)); } to { scale: 1; } }
 .qr-tick { width: 56px; height: 56px; border-radius: 50%; background: #1e9e5a; color: #fff; display: grid; place-items: center; animation: you-in var(--small-in) var(--settle); }
 .qr-refresh { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 0; background: var(--surface-high); color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; }
 .qr-refresh:disabled { cursor: default; }
@@ -2376,7 +2378,8 @@ dialog.confirm.card-menu[open] { transition-duration: var(--small-in); }
 @starting-style { :is(dialog.confirm, dialog.countries, dialog.you-sheet, dialog.versions-picker)[open]::backdrop { opacity: 0; } }
 
 /* The player's sheets rise as they open (player/sheets.tsx). */
-@keyframes menu-rise { from { opacity: 0; translate: 0 calc(8px * var(--travel)); } }
+/* Chrome 130 and 131 (Samsung TVs of Tizen 10) hang on a keyframe with a calc() translate at one end only: both ends (#80). */
+@keyframes menu-rise { from { opacity: 0; translate: 0 calc(8px * var(--travel)); } to { translate: 0 0; } }
 .pc-sheet { animation: menu-rise var(--part-in) var(--settle); }
 /* Small: a menu grows from 0.9 at its owner's edge and goes back the same way (presence() in ui/linger.ts keeps a closing one
    on screen, inert). Transitions, so it turns round from where it is. */
