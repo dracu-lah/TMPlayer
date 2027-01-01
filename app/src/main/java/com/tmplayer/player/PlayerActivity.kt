@@ -12661,7 +12661,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 } else if (wait > 0) {
                     val down = view.moveTo(com.tmplayer.ui.theme.Motion.Role.Part, entering = false)
                     // With less motion they still wait for the fade, then are there at once.
-                    if (!view.fullMotion()) down.duration = 0
+                    if (!view.fullMotion()) down.setDuration(0)
                     down.setStartDelay(wait).translationY(up).start()
                 } else {
                     view.riseTo(up, com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)

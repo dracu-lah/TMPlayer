@@ -162,7 +162,7 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
             |        val loadGate: AheadFirstLoadControl,
             |        val decoderGate: DecoderGate,
             |        val mediaSourceFactory: MediaSource.Factory,
-            |        val renderersFactory: RenderersFactory,
+            |        val preloadRenderersFactory: RenderersFactory,
             |        val looperToken: LooperToken,
             |        var accountStamp: AccountStamp = Accounts.stamp,
             |    )
