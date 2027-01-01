@@ -66,6 +66,8 @@ internal object SiblingEpisodes {
             }
             val raw = items[index].fileName.ifBlank { items[index].title }
             if (raw.isBlank() || raw.length > MAX_NAME) continue
+            // Most names with a year are videos of their own: drop them before any copy is made.
+            if (name.year != null && !canOpenWithEpisode(raw)) continue
             val text = spaced(raw)
             if (LESSON_WORD.containsMatchIn(text)) continue
             // With a year, only a name that opens with the episode's word is one of a listing.
@@ -93,8 +95,21 @@ internal object SiblingEpisodes {
 
     /** One name listed with two years is two shows: each goes under its name and year. */
     private fun splitByYear(groups: HashMap<String, MutableList<Cand>>) {
-        val mixed = groups.filterValues { members -> members.mapNotNullTo(HashSet()) { it.year }.size > 1 }.keys.toList()
-        for (key in mixed) {
+        var mixed: MutableList<String>? = null
+        // Plain loops: this runs on every Home build, and nearly always finds nothing.
+        for ((key, members) in groups) {
+            var first = 0
+            for (cand in members) {
+                val year = cand.year ?: continue
+                if (first == 0) {
+                    first = year
+                } else if (first != year) {
+                    (mixed ?: ArrayList<String>().also { mixed = it }).add(key)
+                    break
+                }
+            }
+        }
+        for (key in mixed ?: return) {
             for (cand in groups.remove(key).orEmpty()) {
                 val year = cand.year
                 val title = if (year == null) cand.title else "${cand.title} ($year)"
@@ -102,6 +117,15 @@ internal object SiblingEpisodes {
                     Cand(cand.index, cand.number, title, cand.season, year)
             }
         }
+    }
+
+    /** Whether [raw] can match [EPISODE_FIRST] once spaced, so "Elephants Dream" is not copied to find out. */
+    private fun canOpenWithEpisode(raw: String): Boolean {
+        var at = 0
+        while (at < raw.length && (raw[at].isWhitespace() || raw[at] == '_' || raw[at] == '.')) at++
+        if (at + 1 >= raw.length || (raw[at] != 'e' && raw[at] != 'E')) return false
+        val next = raw[at + 1]
+        return next.isDigit() || next.isWhitespace() || next in "pP_.-"
     }
 
     /** What each way of reading one number of [text] as the episode would make of the name. */
