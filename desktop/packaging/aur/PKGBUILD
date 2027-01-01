@@ -8,7 +8,7 @@
 #   cd desktop/packaging/aur && makepkg -si
 pkgname=tmplayer-bin
 _appid=io.github.dracu_lah.TMPlayer
-pkgver=1.29.17
+pkgver=1.29.18
 pkgrel=1
 pkgdesc="Stream the videos in your Telegram chats (unofficial client)"
 arch=('x86_64')
@@ -23,7 +23,7 @@ depends=('glibc>=2.35' 'gcc-libs' 'openssl' 'zlib' 'alsa-lib' 'libpulse' 'libglv
 # Prebuilt and already stripped; stripping would also break libskiko's checksum.
 options=('!strip' '!debug')
 source=("https://github.com/dracu-lah/TMPlayer/releases/download/v${pkgver}/TMPlayer-${pkgver}-linux-x64.tar.xz")
-sha256sums=('528c011b5210bae7901df1fbc5f77125cc50147e7ffa279b01c233b306e97c16')
+sha256sums=('ac9fb5e0101134a5fc5cfb053de526b567678d90e32cd7dc5b7600fe4bd8d1f8')
 
 package() {
   cd "TMPlayer-${pkgver}"

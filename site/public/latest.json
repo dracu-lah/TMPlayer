@@ -1,64 +1,59 @@
 {
   "schema": 1,
-  "version": "1.29.17",
-  "versionCode": 1291799,
-  "published": "2027-01-01T04:58:07Z",
-  "releaseUrl": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.17",
-  "notes": "Home can show new releases from your own chats first, in a row of their own. Hide it or move it in Edit Home. Recently added has filters: New releases, Unwatched, shows or single videos, chat and more, and can be sorted by release date. Android TV: the rows on Home and the videos in a chat reach the bottom of the screen again, without the dark block below them. Two whole videos named as parts now play one after the other. Subtitles move out of the way of the player's controls after you resume a video. Smaller app, and updates download a file made for your device. When a phone or TV blocks an update, TMPlayer says so and keeps the download for the next try. Settings have a clearer look: filled buttons for the chosen option, and related settings grouped together. Reduce blur is now a setting of its own, and Fast mode shows its choices in words. Menus, sheets and downloaded episodes are grouped into cards, and running times no longer shift sideways. Titles and posters from Spain when the app is in Spanish and your device is set to Spain, or by choice in Settings. Choosing which lists to keep on a device takes fewer words, with clear buttons. What the labels mean is now behind an info button. A saved place past the end of a short video starts it from the beginning. Web on LG TVs: sound for more videos, and better handling of Dolby Vision. Web: a better check page for TVs where TMPlayer does not start. Many smaller fixes.",
+  "version": "1.29.18",
+  "versionCode": 1291899,
+  "published": "2027-01-01T13:19:44Z",
+  "releaseUrl": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.18",
+  "notes": "Android: Volume boost, Night mode, Even out volume and sound delay work again after the next episode was loaded ahead. Android phones and TVs: when Player volume is turned down, Settings shows it and puts it back to 100%. Restoring a backup leaves this device's Player volume as it is. Episodes named with the number first and a year, such as \"E01 Name 2024\", now form one show. A decade such as 1970s stays in the title instead of being read as the year. Desktop: right click a Continue watching card to remove it from history. Phones: subtitles move down only after the player controls have faded. Web: a chat's Newest order is newest first across videos and files. Web: a filter no longer loads without end, and Keep looking reads further when you ask. Web: search in a large chat is faster, and a failed search says so. Web: a show in two of your added chats lists the episodes of both. Web on TVs: fixes for some Samsung TVs, where the sign in page could freeze and the chat picker skipped the star.",
   "changes": [
-    "Home can show new releases from your own chats first, in a row of their own. Hide it or move it in Edit Home",
-    "Recently added has filters: New releases, Unwatched, shows or single videos, chat and more, and can be sorted by release date",
-    "Android TV: the rows on Home and the videos in a chat reach the bottom of the screen again, without the dark block below them",
-    "Two whole videos named as parts now play one after the other",
-    "Subtitles move out of the way of the player's controls after you resume a video",
-    "Smaller app, and updates download a file made for your device",
-    "When a phone or TV blocks an update, TMPlayer says so and keeps the download for the next try",
-    "Settings have a clearer look: filled buttons for the chosen option, and related settings grouped together",
-    "Reduce blur is now a setting of its own, and Fast mode shows its choices in words",
-    "Menus, sheets and downloaded episodes are grouped into cards, and running times no longer shift sideways",
-    "Titles and posters from Spain when the app is in Spanish and your device is set to Spain, or by choice in Settings",
-    "Choosing which lists to keep on a device takes fewer words, with clear buttons",
-    "What the labels mean is now behind an info button",
-    "A saved place past the end of a short video starts it from the beginning",
-    "Web on LG TVs: sound for more videos, and better handling of Dolby Vision",
-    "Web: a better check page for TVs where TMPlayer does not start",
-    "Many smaller fixes"
+    "Android: Volume boost, Night mode, Even out volume and sound delay work again after the next episode was loaded ahead",
+    "Android phones and TVs: when Player volume is turned down, Settings shows it and puts it back to 100%",
+    "Restoring a backup leaves this device's Player volume as it is",
+    "Episodes named with the number first and a year, such as \"E01 Name 2024\", now form one show",
+    "A decade such as 1970s stays in the title instead of being read as the year",
+    "Desktop: right click a Continue watching card to remove it from history",
+    "Phones: subtitles move down only after the player controls have faded",
+    "Web: a chat's Newest order is newest first across videos and files",
+    "Web: a filter no longer loads without end, and Keep looking reads further when you ask",
+    "Web: search in a large chat is faster, and a failed search says so",
+    "Web: a show in two of your added chats lists the episodes of both",
+    "Web on TVs: fixes for some Samsung TVs, where the sign in page could freeze and the chat picker skipped the star"
   ],
   "assets": {
     "android-universal": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.17/TMPlayer-1.29.17-universal.apk",
-      "sha256": "1710c69e091b2c9ea253dbb4e570d12ab8eb9aaa437eb604bc77d00c09ded13b",
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.18/TMPlayer-1.29.18-universal.apk",
+      "sha256": "b834e8b862e48bbb4512945650aa8ef2fc1a33780197a4cb3953b5cc2ec20694",
       "size": 38575173
     },
     "windows-x64-msi-v2": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.17/TMPlayer-1.29.17-windows-x64.msi",
-      "sha256": "639af356df59f567247b843924c0304d89fb4a7704f4c03f33a832fd2581cdf8",
-      "size": 151306838
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.18/TMPlayer-1.29.18-windows-x64.msi",
+      "sha256": "a568568f2087407c7aa5e5a02c3c4307fdbb82e84bd53899778b550e0f46e915",
+      "size": 151315030
     },
     "macos-arm64-dmg": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.17/TMPlayer-1.29.17-macos-arm64.dmg",
-      "sha256": "2cde3d5b33fc6200e12a7ac85147b9ac1c00c6b695ffd01e966caa738fdeccce",
-      "size": 158010368
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.18/TMPlayer-1.29.18-macos-arm64.dmg",
+      "sha256": "1e96d554c844ec105f830204e6801f673c4ad45bee2999f308b09341697dfb80",
+      "size": 157938688
     },
     "linux-x64-appimage": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.17/TMPlayer-1.29.17-x86_64.AppImage",
-      "sha256": "cf048d58d5dd156982df64e6582c07d600baba16854e34a22a2e2ec78eea62c7",
-      "size": 128530936
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.18/TMPlayer-1.29.18-x86_64.AppImage",
+      "sha256": "e00fac3ae1c77675e9ed38cc0a38f999f31de560cb3e743e7dac5a135928131d",
+      "size": 128555512
     },
     "linux-x64-tarball": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.17/TMPlayer-1.29.17-linux-x64.tar.xz",
-      "sha256": "528c011b5210bae7901df1fbc5f77125cc50147e7ffa279b01c233b306e97c16",
-      "size": 102104052
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.18/TMPlayer-1.29.18-linux-x64.tar.xz",
+      "sha256": "ac9fb5e0101134a5fc5cfb053de526b567678d90e32cd7dc5b7600fe4bd8d1f8",
+      "size": 102211556
     },
     "android-arm64-v8a": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.17/TMPlayer-1.29.17-arm64-v8a.apkabi",
-      "sha256": "2ccfbde71bff3768ab4bba851ef27dec832fc96184e885965860ee531c5203fe",
-      "size": 27317087
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.18/TMPlayer-1.29.18-arm64-v8a.apkabi",
+      "sha256": "ec796e7a46ac28105198adfcfbf3a0bcf55b35b4bfc71510b78bdb261d8cdf12",
+      "size": 27318427
     },
     "android-armeabi-v7a": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.17/TMPlayer-1.29.17-armeabi-v7a.apkabi",
-      "sha256": "2407e839d6b7b963b79ae61b9a552f1570c7e42388594456f417d71acc48c01c",
-      "size": 26773921
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.18/TMPlayer-1.29.18-armeabi-v7a.apkabi",
+      "sha256": "a86b37ea46ca7b2302dca45f5d1f89604b54afb28e4e15e8d46d1f99bd8ed2ed",
+      "size": 26775261
     }
   }
 }
