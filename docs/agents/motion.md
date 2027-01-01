@@ -129,6 +129,9 @@ CSS names are `--<role>-in`, `--<role>-out`, `--settle`, all in `styles.css`: th
 reduced motion set the same names. A transition, never `@keyframes`, on what opens and closes. `cubic-bezier(.24, .18, .16, .95)` is the
 spring within 2 per cent, so all three match, and old television browsers know it.
 
+A `@keyframes` with a `calc()` or `var()` in `scale`, `translate` or `rotate` names both ends: Chrome 130 and 131
+(Samsung Tizen 10 TVs) hang on a one ended `scale`, and an element may never be animated with a single frame (#80).
+
 **A title page on a phone or tablet** (user, 2026-12-25) is not a window: it rises its whole height from
 the bottom on `PageEnter`, words 50 ms behind, and leaves downwards on `PageExit` (200 ms). No card is
 used. Subtle fades, Off is at once.
