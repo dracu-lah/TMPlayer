@@ -711,8 +711,10 @@ internal fun rememberFeatured(recent: HomeRow.Recent?, resume: HomeRow.Continue?
     val latestResumable by androidx.compose.runtime.rememberUpdatedState(resumable)
     val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
     val hasOwnPosters = remember(corrections) { corrections.values.any { it.ownPoster } }
-    var decided by remember { mutableStateOf<List<FeaturedPick>?>(null) }
-    LaunchedEffect(fresh, resumeKeys, online, enabled, corrections) {
+    // Nothing decided for one profile is ever handed to another.
+    val profile = com.tmplayer.data.Accounts.stamp
+    var decided by remember(profile) { mutableStateOf<List<FeaturedPick>?>(null) }
+    LaunchedEffect(profile, fresh, resumeKeys, online, enabled, corrections) {
         val resumable = latestResumable
         if (!enabled && !hasOwnPosters) {
             decided = emptyList()
@@ -730,23 +732,28 @@ internal fun rememberFeatured(recent: HomeRow.Recent?, resume: HomeRow.Continue?
         }
         decided = com.tmplayer.ui.online.mixedFeatured(fresh.orEmpty(), resumable, resumeFirst = false, scope = this)
     }
-    return heldWhileLed(recent, resume, if (!enabled && !hasOwnPosters) emptyList() else decided)
+    return heldWhileLed(recent, resume, if (!enabled && !hasOwnPosters) emptyList() else decided, profile)
 }
 
-/** The pages last handed to the carousel, over visits to Home. */
-private var pagesUp: List<FeaturedPick>? = null
-
 /**
- * [decided], and while New releases leads the fill, with the pages already up kept at their places
- * ([HomeFeatured.hold]): the row answering a few seconds in must not take the page on screen away.
+ * [decided], and while New releases leads the fill, with the pages already up on this visit kept at
+ * their places ([HomeFeatured.hold]): the row answering a few seconds in must not take the page on
+ * screen away. Never a page the rows no longer show ([HomeFeatured.present]).
  */
 @Composable
-private fun heldWhileLed(recent: HomeRow.Recent?, resume: HomeRow.Continue?, decided: List<FeaturedPick>?): List<FeaturedPick>? =
-    remember(decided, recent, resume) {
-        val pages = if (recent?.lead.isNullOrEmpty()) decided else HomeFeatured.hold(pagesUp, decided, listOfNotNull(recent, resume))
-        if (!pages.isNullOrEmpty()) pagesUp = pages
-        pages
+internal fun heldWhileLed(
+    recent: HomeRow.Recent?,
+    resume: HomeRow.Continue?,
+    decided: List<FeaturedPick>?,
+    profile: com.tmplayer.data.AccountStamp,
+): List<FeaturedPick>? {
+    val up = remember(profile) { arrayOfNulls<List<FeaturedPick>>(1) }
+    return remember(decided, recent, resume, profile) {
+        val rows = listOfNotNull(recent, resume)
+        val pages = if (recent?.lead.isNullOrEmpty()) decided else HomeFeatured.hold(up[0], decided, rows)
+        HomeFeatured.present(pages, rows).also { up[0] = it }
     }
+}
 
 /**
  * How tall the carousel is in a page [width] by [height]: [FEATURED_HEIGHT_SHARE] of the window's

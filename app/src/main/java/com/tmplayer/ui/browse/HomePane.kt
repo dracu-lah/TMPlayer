@@ -352,7 +352,7 @@ internal fun HomePane(
     val noHero = noHeroHeld(savedHero, fromSaved)
     val savedPages = rememberSavedPages(savedHero, rows, art)
     // A page the viewer has stays the same video at the same place when the rows are read again.
-    val featured = rememberHeldPages(offlineHero ?: if (noHero) emptyList() else onlineFeatured ?: savedPages, rows)
+    val featured = rememberHeldPages(offlineHero ?: if (noHero) emptyList() else onlineFeatured ?: savedPages, rows, offline = offlineHero != null)
     // What the next start draws is this run's own decision, never the pages held up now: held
     // pages still in the rows would keep every newer one out, start after start.
     val heroKeys = onlineFeatured
@@ -2845,8 +2845,10 @@ private fun rememberFeatured(
     val latestResumable by androidx.compose.runtime.rememberUpdatedState(resumable)
     val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
     val hasOwnPosters = remember(corrections) { corrections.values.any { it.ownPoster } }
-    var decided by remember { mutableStateOf<List<com.tmplayer.data.FeaturedPick>?>(null) }
-    LaunchedEffect(candidates, resumeKeys, online, enabled, corrections) {
+    // Nothing decided for one profile is ever handed to another.
+    val profile = com.tmplayer.data.Accounts.stamp
+    var decided by remember(profile) { mutableStateOf<List<com.tmplayer.data.FeaturedPick>?>(null) }
+    LaunchedEffect(profile, candidates, resumeKeys, online, enabled, corrections) {
         if (!enabled && !hasOwnPosters) {
             decided = emptyList()
             return@LaunchedEffect
@@ -2858,15 +2860,24 @@ private fun rememberFeatured(
     return if (!enabled && !hasOwnPosters) emptyList() else decided
 }
 
-/** [decided] with the pages already up kept at their places ([com.tmplayer.data.HomeFeatured.hold]). */
+/**
+ * [decided] with the pages already up kept at their places ([com.tmplayer.data.HomeFeatured.hold]),
+ * never one [rows] no longer show ([com.tmplayer.data.HomeFeatured.present]). [offline]'s page is
+ * a video on this device, which no such row holds.
+ */
 @Composable
-private fun rememberHeldPages(decided: List<com.tmplayer.data.FeaturedPick>?, rows: List<HomeRow>): List<com.tmplayer.data.FeaturedPick>? {
-    val up = remember { arrayOfNulls<List<com.tmplayer.data.FeaturedPick>>(1) }
+private fun rememberHeldPages(
+    decided: List<com.tmplayer.data.FeaturedPick>?,
+    rows: List<HomeRow>,
+    offline: Boolean,
+): List<com.tmplayer.data.FeaturedPick>? {
+    val profile = com.tmplayer.data.Accounts.stamp
+    val up = remember(profile) { arrayOfNulls<List<com.tmplayer.data.FeaturedPick>>(1) }
     val off = com.tmplayer.online.OnlineMetadata.current?.settings?.collectAsState()?.value?.enabled != true
-    return remember(decided, rows, off) {
+    return remember(decided, rows, off, offline, profile) {
         // Lookups off with nothing to feature stays nothing.
         val next = if (off && decided?.isEmpty() == true) decided else com.tmplayer.data.HomeFeatured.hold(up[0], decided, rows)
-        next.also { up[0] = it }
+        (if (offline) next else com.tmplayer.data.HomeFeatured.present(next, rows)).also { up[0] = it }
     }
 }
 

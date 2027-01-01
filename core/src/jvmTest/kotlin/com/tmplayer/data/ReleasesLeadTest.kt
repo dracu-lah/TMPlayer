@@ -48,6 +48,17 @@ class ReleasesLeadTest {
     }
 
     @Test
+    fun `a page the rows no longer show is taken down, even while the fill is being decided`() {
+        val locked = FeaturedPick(ShelfEntry.File(video("Salt Road 2026.mkv", 10, chat = 9)))
+        val pages = listOf(locked, FeaturedPick(added[0]))
+        assertEquals(listOf(50L), ids(HomeFeatured.present(pages, listOf(recent()))))
+        assertEquals(null, HomeFeatured.present(listOf(locked), listOf(recent())))
+        // The same title elsewhere does not keep the locked chat's copy up.
+        val twin = FeaturedPick(ShelfEntry.File(video("Quiet Harbour 2019.mkv", 50, chat = 9)))
+        assertEquals(null, HomeFeatured.present(listOf(twin), listOf(recent())))
+    }
+
+    @Test
     fun `last run's release page is found in the lead`() {
         val keys = listOf(FeaturedPick(release).key)
         assertEquals(listOf(10L), ids(HomeFeatured.saved(keys, added, emptyList(), lead = listOf(release))))

@@ -369,6 +369,50 @@ object HomeFeatured {
         return (kept.mapNotNull { it ?: next.removeFirstOrNull() } + next).take(limit)
     }
 
+    /**
+     * [pages] without those [rows] no longer hold, or with a video from a chat none of [rows] shows:
+     * a chat just locked or hidden, or another profile's, must not stand while the next fill is
+     * being decided. Null, "not known", when none is left.
+     */
+    fun present(
+        pages: List<FeaturedPick>?,
+        rows: List<HomeRow>,
+        online: (MediaItem) -> String? = SameTitle::onlineKey,
+    ): List<FeaturedPick>? {
+        if (pages.isNullOrEmpty()) return pages
+        val held = HashSet<String>()
+        val chats = HashSet<Long>()
+        val records = HashSet<Pair<Long, Long>>()
+        rows.forEach { row ->
+            val entries = when (row) {
+                is HomeRow.Recent -> row.entries + row.lead
+                is HomeRow.Chat -> row.entries
+                is HomeRow.Continue -> {
+                    (row.records + row.more).forEach {
+                        records += it.chatId to it.messageId
+                        chats += it.chatId
+                    }
+                    emptyList()
+                }
+                else -> emptyList()
+            }
+            entries.forEach { entry ->
+                held += keys(FeaturedPick(entry), online)
+                files(entry).forEach { chats += it.chatId }
+            }
+        }
+        val kept = pages.filter { pick ->
+            files(pick.entry).all { it.chatId in chats } &&
+                ((pick.item.chatId to pick.item.messageId) in records || keys(pick, online).any { it in held })
+        }
+        return if (kept.size == pages.size) pages else kept.ifEmpty { null }
+    }
+
+    private fun files(entry: ShelfEntry): List<MediaItem> = when (entry) {
+        is ShelfEntry.File -> listOf(entry.item) + entry.item.versions
+        is ShelfEntry.Show -> entry.series.episodes.flatMap { listOf(it.item) + it.copies }
+    }
+
     /** Every key [pick] goes by. */
     private fun keys(pick: FeaturedPick, online: (MediaItem) -> String?): List<String> =
         listOfNotNull(pick.key, identity(pick)?.first) + SameTitle.keysOf(pick.entry, online)
