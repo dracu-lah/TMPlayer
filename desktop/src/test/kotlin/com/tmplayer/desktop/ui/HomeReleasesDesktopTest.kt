@@ -4,6 +4,7 @@
 package com.tmplayer.desktop.ui
 
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotSelected
@@ -264,6 +265,37 @@ class HomeReleasesDesktopTest {
         waitForIdle()
         assertFalse("rests at Keep looking after $reads reads though matches arrived", feed.state.value.resting)
         assert(reads < 6) { "read every page of a go: $reads" }
+    }
+
+    /** The index answers while only the foot stands on the page: the cards go in above it. */
+    @Test
+    fun `new releases open at their top while more are being read`() = runComposeUiTest {
+        PlayPolicy.storeBuild = false
+        ChatGate.set(setOf(-1L))
+        AddedChats.set(AddedChoice(AddedMode.All))
+        shelf = (1..40).map { plain(100 + it, "Harbour day ${letters(it)} $year") }
+        LibraryIndex.note(shelf)
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val feed = com.tmplayer.ui.browse.RowFeed(
+            CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            listOf(FeedLane(-1L, MediaCursors(video = 0), oldest = shelf.minOf { it.date })),
+            shelf,
+            recent(),
+            { _: Long, cursors: MediaCursors ->
+                gate.await()
+                MediaPage(emptyList(), cursors, endReached = true)
+            },
+            { items: List<MediaItem> -> items },
+            Dispatchers.Unconfined,
+        )
+        paged(feed)
+        // A page is on its way as the chip goes on, so the foot stays on the page.
+        runOnUiThread { feed.loadMore() }
+        waitForIdle()
+        tag("see-all-fresh").performClick()
+        waitUntil(timeoutMillis = 10_000) { count("Harbour day") > 0 }
+        waitForIdle()
+        onAllNodesWithText("Harbour day ${letters(1)}", substring = true).onFirst().assertIsDisplayed()
     }
 
     @Test
