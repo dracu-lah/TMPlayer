@@ -55,6 +55,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -6298,6 +6299,115 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun buildWarmEntry(client: TdlClient, spec: WarmPlayerPool.Spec): WarmPlayerPool.Entry {
         val appContext = applicationContext
         val binding = WarmPlayerPool.Binding()
+        val policy = spec.policy
+        // One per player: the side of each track type "Try the other decoder" turned off (PB2-01).
+        val decoderGate = DecoderGate()
+        val renderers = buildRenderersFactory(spec, binding, decoderGate)
+        // For the next episode's preload, on a binding nobody reads. Made now rather than on demand:
+        // the pool outlives this screen, and a function that builds it would hold on to the Activity.
+        val preloadRenderers = buildRenderersFactory(spec, WarmPlayerPool.Binding(), decoderGate)
+
+        // Sized by the memory the system gives the app ([targetBufferBytes]): small on a 1 GB
+        // stick, where a generous buffer is what gets the app killed, generous elsewhere.
+        val bufferBytes = targetBufferBytes()
+        val backBufferMs = if (bufferBytes <= com.tmplayer.data.MemoryBudget.PLAYER_BUFFER_LOW) LOW_RAM_BACK_BUFFER_MS else BACK_BUFFER_MS
+        val initialPlaybackMs = AheadFirstLoadControl.initialPlaybackMs(
+            isTv = FormFactor.isTv(appContext),
+            localOrWarmed = initialBufferWarm,
+        )
+        // DefaultLoadControl uses the fastest tier (100 ms) as its floor so AheadFirstLoadControl
+        // can dynamically choose 100 ms, 250 ms or 400 ms per item via resetForNewItem() on reuse.
+        val floorInitialMs = minOf(initialPlaybackMs, AheadFirstLoadControl.INITIAL_LOCAL_OR_WARMED_MS)
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(BUFFER_MIN_MS, BUFFER_MAX_MS, floorInitialMs, RebufferTarget.LEAST_MS.toInt())
+            .setBufferDurationsMsForLocalPlayback(
+                BUFFER_MIN_MS,
+                BUFFER_MAX_MS,
+                floorInitialMs,
+                // [AheadFirstLoadControl] decides the wait after a stall: this must not hide a shorter one.
+                RebufferTarget.LEAST_MS.toInt(),
+            )
+            .setTargetBufferBytes(bufferBytes)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .setBackBuffer(backBufferMs, /* retainBackBufferFromKeyframe = */ true)
+            .build()
+        val aheadFirst = AheadFirstLoadControl(
+            loadControl,
+            playbackUs = BUFFER_PLAYBACK_MS * 1000L,
+            rebufferUs = BUFFER_REBUFFER_MS * 1000L,
+            ceilingBytes = com.tmplayer.data.MemoryBudget.playerBufferCeiling(bufferBytes, Runtime.getRuntime().maxMemory()),
+            initialPlaybackUs = initialPlaybackMs * 1000L,
+        )
+
+        val trackSelector = DefaultTrackSelector(appContext)
+        val extractors = DolbyVisionBaseLayer(
+            appContext,
+            Eac3Frames(
+                com.tmplayer.player.demux.FfmpegExtractors(
+                    CuelessMatroskaSeek(
+                        MatroskaWebVtt(
+                            DefaultExtractorsFactory()
+                                .setConstantBitrateSeekingEnabled(true)
+                                .setTsExtractorFlags(
+                                    androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS or
+                                        androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES,
+                                )
+                                .setTsExtractorTimestampSearchBytes(TS_TIMESTAMP_SEARCH_BYTES),
+                        ),
+                        durationHintUs = { binding.host?.durationHintUs() ?: C.TIME_UNSET },
+                    ),
+                ),
+            ),
+        )
+        val mediaSourceFactory = DefaultMediaSourceFactory(
+            DefaultDataSource.Factory(
+                appContext,
+                JoinedDataSource.Factory(
+                    TdDataSource.Factory(client),
+                    DefaultDataSource.Factory(appContext, TdDataSource.Factory(client)),
+                    { uri -> binding.host?.onLeftPiece(uri) },
+                    { uri, offset, lead -> binding.host?.onNearSeam(uri, offset, lead) },
+                    { binding.host?.bytesPerSecond() ?: 0L },
+                ),
+            ).setTransferListener(binding.transferListener),
+            extractors,
+        ).setSubtitleParserFactory(SubtitleEncoding(androidx.media3.extractor.text.DefaultSubtitleParserFactory()))
+
+        val looperToken = WarmPlayerPool.newLooperToken()
+        val exoBuilder = ExoPlayer.Builder(appContext, renderers)
+            .setLoadControl(aheadFirst)
+            .setTrackSelector(trackSelector)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setSeekBackIncrementMs(Skip.BACK_MS)
+            .setSeekForwardIncrementMs(Skip.FORWARD_MS)
+            .setSeekParameters(SeekParameters.CLOSEST_SYNC)
+            .experimentalSetDynamicSchedulingEnabled(true)
+            .setReleaseTimeoutMs(RELEASE_TIMEOUT_MS)
+        val exo = WarmPlayerPool.attachLooperToken(exoBuilder, looperToken).build()
+        return WarmPlayerPool.Entry(
+            player = exo,
+            spec = spec,
+            binding = binding,
+            trackSelector = trackSelector,
+            loadGate = aheadFirst,
+            decoderGate = decoderGate,
+            mediaSourceFactory = mediaSourceFactory,
+            preloadRenderersFactory = preloadRenderers,
+            looperToken = looperToken,
+        )
+    }
+
+    /**
+     * Renderers that write their sound processors into [binding]. A function of the binding, because
+     * the next episode's preload builds a set of its own only to ask what can be played, and those
+     * must not take the place of the ones the player plays through.
+     */
+    private fun buildRenderersFactory(
+        spec: WarmPlayerPool.Spec,
+        binding: WarmPlayerPool.Binding,
+        decoderGate: DecoderGate,
+    ): RenderersFactory {
+        val appContext = applicationContext
         // Hardware decoders first; NextLib's FFmpeg renderers pick up the audio codecs a TV stick
         // has no silicon for: DTS and TrueHD tracks are common in video remuxes.
         // Read once here, outside the factory, so nothing depends on when the factory's own
@@ -6313,8 +6423,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         )
         if (ffmpegVideoThreads != null) Log.i(START_TAG, "Low-end or tight memory device: FFmpeg video decodes on $ffmpegVideoThreads threads")
         val policy = spec.policy
-        // One per player: the side of each track type "Try the other decoder" turned off (PB2-01).
-        val decoderGate = DecoderGate()
         // The picture's and the sound's renderers, so a subtitle track running behind ends with them (PB2-11).
         val pictureAndSound = ArrayList<Renderer>()
         lateinit var codecAdapterSupplier: () -> androidx.media3.exoplayer.mediacodec.MediaCodecAdapter.Factory
@@ -6518,102 +6626,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Decoder fallback on, the codec list without the decoders that failed, the queueing mode.
             .let(policy::applyTo)
         WarmPlayerPool.configureRendererPrewarming(renderers, spec.codecPrewarmCapable)
-        val wrappedRenderers = WarmPlayerPool.wrapRenderersFactory(
+        return WarmPlayerPool.wrapRenderersFactory(
             context = appContext,
             delegate = renderers,
             policy = policy,
             codecAdapterFactoryProvider = codecAdapterSupplier,
             decoderGate = decoderGate,
             codecPrewarmCapable = spec.codecPrewarmCapable,
-        )
-
-        // Sized by the memory the system gives the app ([targetBufferBytes]): small on a 1 GB
-        // stick, where a generous buffer is what gets the app killed, generous elsewhere.
-        val bufferBytes = targetBufferBytes()
-        val backBufferMs = if (bufferBytes <= com.tmplayer.data.MemoryBudget.PLAYER_BUFFER_LOW) LOW_RAM_BACK_BUFFER_MS else BACK_BUFFER_MS
-        val initialPlaybackMs = AheadFirstLoadControl.initialPlaybackMs(
-            isTv = FormFactor.isTv(appContext),
-            localOrWarmed = initialBufferWarm,
-        )
-        // DefaultLoadControl uses the fastest tier (100 ms) as its floor so AheadFirstLoadControl
-        // can dynamically choose 100 ms, 250 ms or 400 ms per item via resetForNewItem() on reuse.
-        val floorInitialMs = minOf(initialPlaybackMs, AheadFirstLoadControl.INITIAL_LOCAL_OR_WARMED_MS)
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(BUFFER_MIN_MS, BUFFER_MAX_MS, floorInitialMs, RebufferTarget.LEAST_MS.toInt())
-            .setBufferDurationsMsForLocalPlayback(
-                BUFFER_MIN_MS,
-                BUFFER_MAX_MS,
-                floorInitialMs,
-                // [AheadFirstLoadControl] decides the wait after a stall: this must not hide a shorter one.
-                RebufferTarget.LEAST_MS.toInt(),
-            )
-            .setTargetBufferBytes(bufferBytes)
-            .setPrioritizeTimeOverSizeThresholds(false)
-            .setBackBuffer(backBufferMs, /* retainBackBufferFromKeyframe = */ true)
-            .build()
-        val aheadFirst = AheadFirstLoadControl(
-            loadControl,
-            playbackUs = BUFFER_PLAYBACK_MS * 1000L,
-            rebufferUs = BUFFER_REBUFFER_MS * 1000L,
-            ceilingBytes = com.tmplayer.data.MemoryBudget.playerBufferCeiling(bufferBytes, Runtime.getRuntime().maxMemory()),
-            initialPlaybackUs = initialPlaybackMs * 1000L,
-        )
-
-        val trackSelector = DefaultTrackSelector(appContext)
-        val extractors = DolbyVisionBaseLayer(
-            appContext,
-            Eac3Frames(
-                com.tmplayer.player.demux.FfmpegExtractors(
-                    CuelessMatroskaSeek(
-                        MatroskaWebVtt(
-                            DefaultExtractorsFactory()
-                                .setConstantBitrateSeekingEnabled(true)
-                                .setTsExtractorFlags(
-                                    androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS or
-                                        androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES,
-                                )
-                                .setTsExtractorTimestampSearchBytes(TS_TIMESTAMP_SEARCH_BYTES),
-                        ),
-                        durationHintUs = { binding.host?.durationHintUs() ?: C.TIME_UNSET },
-                    ),
-                ),
-            ),
-        )
-        val mediaSourceFactory = DefaultMediaSourceFactory(
-            DefaultDataSource.Factory(
-                appContext,
-                JoinedDataSource.Factory(
-                    TdDataSource.Factory(client),
-                    DefaultDataSource.Factory(appContext, TdDataSource.Factory(client)),
-                    { uri -> binding.host?.onLeftPiece(uri) },
-                    { uri, offset, lead -> binding.host?.onNearSeam(uri, offset, lead) },
-                    { binding.host?.bytesPerSecond() ?: 0L },
-                ),
-            ).setTransferListener(binding.transferListener),
-            extractors,
-        ).setSubtitleParserFactory(SubtitleEncoding(androidx.media3.extractor.text.DefaultSubtitleParserFactory()))
-
-        val looperToken = WarmPlayerPool.newLooperToken()
-        val exoBuilder = ExoPlayer.Builder(appContext, wrappedRenderers)
-            .setLoadControl(aheadFirst)
-            .setTrackSelector(trackSelector)
-            .setMediaSourceFactory(mediaSourceFactory)
-            .setSeekBackIncrementMs(Skip.BACK_MS)
-            .setSeekForwardIncrementMs(Skip.FORWARD_MS)
-            .setSeekParameters(SeekParameters.CLOSEST_SYNC)
-            .experimentalSetDynamicSchedulingEnabled(true)
-            .setReleaseTimeoutMs(RELEASE_TIMEOUT_MS)
-        val exo = WarmPlayerPool.attachLooperToken(exoBuilder, looperToken).build()
-        return WarmPlayerPool.Entry(
-            player = exo,
-            spec = spec,
-            binding = binding,
-            trackSelector = trackSelector,
-            loadGate = aheadFirst,
-            decoderGate = decoderGate,
-            mediaSourceFactory = mediaSourceFactory,
-            renderersFactory = wrappedRenderers,
-            looperToken = looperToken,
         )
     }
 

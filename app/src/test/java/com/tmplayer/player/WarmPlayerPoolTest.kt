@@ -218,7 +218,7 @@ class WarmPlayerPoolTest {
             MediaSource.Factory::class.java.classLoader,
             arrayOf(MediaSource.Factory::class.java),
         ) { _, _, _ -> null } as MediaSource.Factory
-        val renderersFactory = RenderersFactory { _, _, _, _, _ -> emptyArray() }
+        val preloadRenderersFactory = RenderersFactory { _, _, _, _, _ -> emptyArray() }
         val entry = WarmPlayerPool.Entry(
             player = state.player,
             spec = spec,
@@ -227,7 +227,7 @@ class WarmPlayerPoolTest {
             loadGate = loadControl,
             decoderGate = DecoderGate(),
             mediaSourceFactory = mediaSourceFactory,
-            renderersFactory = renderersFactory,
+            preloadRenderersFactory = preloadRenderersFactory,
             looperToken = WarmPlayerPool.newLooperToken(),
         )
         return entry to state
@@ -612,7 +612,7 @@ class WarmPlayerPoolTest {
             ),
             decoderGate = DecoderGate(),
             mediaSourceFactory = realMediaSourceFactory,
-            renderersFactory = RenderersFactory { _, _, _, _, _ -> emptyArray() },
+            preloadRenderersFactory = RenderersFactory { _, _, _, _, _ -> emptyArray() },
             looperToken = WarmPlayerPool.newLooperToken(),
         )
         val localFile = File(tempDir, "ep2.mkv").apply { writeBytes(ByteArray(16)) }
@@ -652,5 +652,74 @@ class WarmPlayerPoolTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertNull(slotField.get(WarmPlayerPool))
         assertEquals(0, refField.getInt(entry.looperToken.provider))
+    }
+
+    /** The RMS in dB [processor] adds to a steady quiet tone, once its ramps have settled. */
+    private fun liftDb(processor: VolumeBoostProcessor): Double {
+        processor.configure(androidx.media3.common.audio.AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        processor.flush()
+        val amplitude = 0.02
+        var out = 0.0
+        var count = 0
+        repeat(400) { block ->
+            val input = java.nio.ByteBuffer.allocateDirect(1024 * 4).order(java.nio.ByteOrder.nativeOrder())
+            repeat(1024) { i ->
+                val v = (amplitude * 32768 * kotlin.math.sin(2 * Math.PI * 440 * (block * 1024 + i) / 48_000.0)).toInt().toShort()
+                input.putShort(v).putShort(v)
+            }
+            input.flip()
+            processor.queueInput(input)
+            val o = processor.output.asShortBuffer()
+            while (o.hasRemaining()) {
+                val v = o.get() / 32768.0
+                if (block > 350) { out += v * v; count++ }
+            }
+        }
+        return 20 * kotlin.math.log10(kotlin.math.sqrt(out / count) / (amplitude / kotlin.math.sqrt(2.0)))
+    }
+
+    @Test
+    fun preparingTheNextEpisodeKeepsThePlayersOwnSoundProcessors() {
+        configureDeviceMemory(memoryClassMb = 512, lowRam = false, totalGb = 8L)
+        val spec = testSpec(codecPrewarmCapable = true)
+        val binding = WarmPlayerPool.Binding()
+        var built = 0
+        // As buildAudioSink does in PlayerActivity.buildRenderersFactory.
+        val factoryFor = { target: WarmPlayerPool.Binding ->
+            RenderersFactory { _, _, _, _, _ ->
+                built++
+                target.volumeBoost = VolumeBoostProcessor()
+                target.audioOffset = AudioOffsetProcessor()
+                emptyArray()
+            }
+        }
+        factoryFor(binding).createRenderers(android.os.Handler(android.os.Looper.getMainLooper()),
+            object : androidx.media3.exoplayer.video.VideoRendererEventListener {},
+            object : androidx.media3.exoplayer.audio.AudioRendererEventListener {}, { }, { })
+        val playing = binding.volumeBoost!!
+        playing.enabled = false
+        playing.level = false
+        val offset = binding.audioOffset!!
+        val entry = WarmPlayerPool.Entry(
+            player = FakeExoState().player, spec = spec, binding = binding, trackSelector = DefaultTrackSelector(app),
+            loadGate = AheadFirstLoadControl(
+                delegate = DefaultLoadControl.Builder().build(), playbackUs = 1_000_000L, rebufferUs = 4_000_000L,
+                ceilingBytes = 32L * 1024 * 1024, initialPlaybackUs = 250_000L,
+            ),
+            decoderGate = DecoderGate(),
+            mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(app),
+            preloadRenderersFactory = factoryFor(WarmPlayerPool.Binding()), looperToken = WarmPlayerPool.newLooperToken(),
+        )
+        val localFile = File(tempDir, "ep2.mkv").apply { writeBytes(ByteArray(16)) }
+        WarmPlayerPool.updateNextEpisodePreload(app, entry, mediaItemWithDims(0, 0), Uri.fromFile(localFile), true)
+        // Episode 2: acquirePlayerEntry sets what the binding holds, and the menu's Volume boost after it.
+        val told = binding.volumeBoost!!
+        told.level = false
+        told.amount = 1f
+        told.enabled = true
+        assertSame(playing, told)
+        assertSame(offset, binding.audioOffset)
+        assertEquals("the preload did build renderers", 2, built)
+        assertEquals(8.9, liftDb(playing), 0.2)
     }
 }
