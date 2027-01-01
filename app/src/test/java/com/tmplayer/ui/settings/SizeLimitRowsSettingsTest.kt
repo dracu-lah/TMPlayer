@@ -35,6 +35,7 @@ import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -58,8 +59,10 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SizeLimitRowsSettingsTest {
 
+    // The dispatcher keeps state writes on the test's thread: the default one let the size flows write
+    // while the LazyColumn built its items, and the Reset row stayed with the defaults already read.
     @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
+    val rule = createAndroidComposeRule<ComponentActivity>(StandardTestDispatcher())
 
     /** A state write left on the looper must not silence Compose for the next test (HX92). */
     @get:Rule
@@ -276,8 +279,6 @@ class SizeLimitRowsSettingsTest {
         rule.onNode(tvRow(L.settingsSizeReset)).requestFocus()
         rule.onNode(tvRow(L.settingsSizeReset)).performKeyInput { pressKey(Key.Enter) }
         waitFor("Reset puts the defaults back") { smallest() == SizeFilter.CLIP_MIN && largest() == SizeFilter.CEILING }
-        rule.waitForIdle()
-        // The row leaves on the next frames, not in the same one: a loaded runner needs the wait.
         waitFor("Reset is gone") { rule.onAllNodes(hasText(L.settingsSizeReset)).fetchSemanticsNodes().isEmpty() }
         rule.onNode(tvRow(L.settingsLargest)).assertIsFocused()
     }
