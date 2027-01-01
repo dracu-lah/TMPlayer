@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocusable
@@ -221,6 +222,14 @@ class SizeLimitRowsSettingsTest {
 
     private fun tvRow(title: String) = hasText(title) and isFocusable()
 
+    /**
+     * Waits until [title]'s row itself says [value]. The store has a step before the page does: a key
+     * pressed then still steps from the old value (Left after Right went 50 MB to 25 MB, not 100 to 50).
+     */
+    private fun waitForRow(title: String, value: String) = waitFor("$title says $value") {
+        rule.onAllNodes(tvRow(title) and hasStateDescription(value)).fetchSemanticsNodes().isNotEmpty()
+    }
+
     /** Brings [title]'s row into the lazy list the way a remote does: Down from the focused row. */
     private fun reveal(title: String) {
         fun there() = rule.onAllNodes(tvRow(title)).fetchSemanticsNodes().isNotEmpty()
@@ -244,19 +253,23 @@ class SizeLimitRowsSettingsTest {
         // Right is the next value: 50 MB to 100 MB. The row never moves under the remote.
         rule.onNode(tvRow(L.settingsSmallest)).performKeyInput { pressKey(Key.DirectionRight) }
         waitFor("Right is one step up") { smallest() == 100 * SizeFilter.MB }
+        waitForRow(L.settingsSmallest, SizeFilter.minLabel(100 * SizeFilter.MB))
         rule.onNode(tvRow(L.settingsSmallest)).assertIsFocused()
         // Left is back to 50 MB, and Left again to 25 MB.
         rule.onNode(tvRow(L.settingsSmallest)).performKeyInput { pressKey(Key.DirectionLeft) }
         waitFor("Left is one step down") { smallest() == SizeFilter.CLIP_MIN }
+        waitForRow(L.settingsSmallest, SizeFilter.minLabel(SizeFilter.CLIP_MIN))
         // OK takes the next value, once per press.
         rule.onNode(tvRow(L.settingsSmallest)).performKeyInput { pressKey(Key.Enter) }
         waitFor("OK is the next value") { smallest() == 100 * SizeFilter.MB }
+        waitForRow(L.settingsSmallest, SizeFilter.minLabel(100 * SizeFilter.MB))
         rule.onNode(tvRow(L.settingsSmallest)).assertIsFocused()
         // The largest: its own row, the same keys, 1 GB after No limit; the smallest is below it.
         reveal(L.settingsLargest)
         rule.onNode(tvRow(L.settingsLargest)).requestFocus()
         rule.onNode(tvRow(L.settingsLargest)).performKeyInput { pressKey(Key.DirectionRight) }
         waitFor("the largest steps to 1 GB") { largest() == SizeFilter.GB }
+        waitForRow(L.settingsLargest, SizeFilter.maxLabel(SizeFilter.GB))
         rule.onNode(tvRow(L.settingsLargest)).assertIsFocused()
         // Reset is a row now; OK on it puts the defaults back and the remote lands on the largest row, not nowhere.
         reveal(L.settingsSizeReset)
@@ -274,8 +287,10 @@ class SizeLimitRowsSettingsTest {
         runBlocking { settings.setMinSizeBytes(bytes) }
         show(tv = false)
         rule.waitForIdle()
-        val drawn = rule.onAllNodes(hasContentDescription(L.settingsSmallest)).fetchSemanticsNodes().isNotEmpty()
-        assertEquals("the smallest row at $bytes", there, drawn)
+        // Composed with the default first: the row folds only once the page has read the store.
+        waitFor("the smallest row at $bytes is drawn: $there") {
+            rule.onAllNodes(hasContentDescription(L.settingsSmallest)).fetchSemanticsNodes().isNotEmpty() == there
+        }
     }
 
     @Test
