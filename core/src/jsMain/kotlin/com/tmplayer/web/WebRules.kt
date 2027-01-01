@@ -876,7 +876,27 @@ private fun albumPhotoOf(raw: RawPhoto): AlbumPhoto? {
     )
 }
 
-private fun toItem(video: Video): MediaItem = MediaItem(
+/**
+ * The [MediaItem] already made of each [Video] object, with what was read off its names, so a chat of thousands
+ * parses each name once however often it is arranged. Weak: a changed message is a new object, and a closed
+ * chat's are collected with it.
+ */
+private var keptItems: dynamic = js("new WeakMap()")
+
+private fun toItem(video: Video): MediaItem {
+    val kept = keptItems.get(video)
+    if (kept != undefined) return kept.unsafeCast<MediaItem>()
+    val item = newItem(video)
+    keptItems.set(video, item)
+    return item
+}
+
+/** Every kept item is made again at its next use: the corrections changed, or the account did. */
+fun forgetItems() {
+    keptItems = js("new WeakMap()")
+}
+
+private fun newItem(video: Video): MediaItem = MediaItem(
     chatId = video.chatId.toLong(),
     messageId = video.messageId.toLong(),
     fileId = 0,
@@ -1211,13 +1231,22 @@ fun episodeCarry(positionMs: Double, fromSec: Double, toSec: Double): Double? =
 // ---- the chat's language as a hint for the poster lookup (HX24) -----------------------------------
 
 /** Notes [title] as chat [chatId]'s name: [posterAsk] then carries its language words as `hints`. A rename replaces the note. */
-fun noteChat(chatId: Double, title: String) = ChatLanguageHints.note(chatId.toLong(), title)
+fun noteChat(chatId: Double, title: String) {
+    val id = chatId.toLong()
+    val before = ChatLanguageHints.of(id)
+    ChatLanguageHints.note(id, title)
+    // A kept item holds its lookup question with the hints it was made with.
+    if (ChatLanguageHints.of(id) != before) forgetItems()
+}
 
 /** The language words in a chat's title ("Malayalam Movies HD" gives "ml"), ISO 639-1. */
 fun chatLanguages(title: String): Array<String> = MediaName.languageHints(title).toTypedArray()
 
 /** Forgets every chat's title (signing out). */
-fun forgetChats() = ChatLanguageHints.clear()
+fun forgetChats() {
+    ChatLanguageHints.clear()
+    forgetItems()
+}
 
 // ---- what the viewer corrected by hand: not the same video, a rename, a poster pick -----------------
 
@@ -1284,6 +1313,7 @@ fun setCorrections(ids: Array<String>, texts: Array<String>) {
         if (!correction.isEmpty) all[ids[i]] = correction
     }
     VideoCorrections.set(all)
+    forgetItems()
 }
 
 // ---- the Sort menu's filters, "Play random" (U6, U16) -------------------------------------------------

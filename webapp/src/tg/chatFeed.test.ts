@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as core from '../rules/core/tmplayer-rules.mjs'
 import type { Rules, Video } from '../rules'
-import { listedOf, readPage, readPast, readRound, type PageFeed } from './chatFeed.ts'
+import { arrangedFor, listedOf, readPage, readPast, readRound, type PageFeed } from './chatFeed.ts'
 
 const r = core as unknown as Rules
 
@@ -99,4 +99,13 @@ test('a date filter is at its edge once every search has been read back past it'
     assert.ok(readPast([feed(50), feed(150, true)], 100))
     assert.ok(!readPast([feed(50), feed()], 100))
     assert.ok(!readPast([feed(50)], 0))
+})
+
+test('a read the page has given up is not arranged', () => {
+    const given = new AbortController()
+    let arranged = 0
+    assert.equal(arrangedFor(given.signal, () => ++arranged), 1)
+    given.abort()
+    assert.throws(() => arrangedFor(given.signal, () => ++arranged))
+    assert.equal(arranged, 1)
 })

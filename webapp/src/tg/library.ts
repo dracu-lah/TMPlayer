@@ -24,7 +24,7 @@ import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
 import { forgetFolderPages } from './folderPage'
 import { firstThenSpelled } from './spelled'
-import { listedOf, newestFirst, readPage, readPast, readRound, type PageFeed } from './chatFeed.ts'
+import { arrangedFor, listedOf, newestFirst, readPage, readPast, readRound, type PageFeed } from './chatFeed.ts'
 import { createFollow, unheard } from './followChats'
 import { ALBUM_READS, keptOrder, readTyped, searchFeeds, tileIds, trustedIds, type SearchFeed } from './searchKeep'
 import type { ArchiveRow, Browsed, CopyRef, ChatPage, ChatView, Found, GenreChoice, GenreRow, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
@@ -142,6 +142,7 @@ export function forgetAll() {
     homeStates.clear()
     genreOf.clear()
     genreEpoch++
+    rulesNow?.forgetItems()
     searches.clear()
     followed.clear()
     answeredRequests.clear()
@@ -726,7 +727,7 @@ let rulesNow: Awaited<ReturnType<typeof rules>> | null = null
  * A chat's grid. `open` loads its first page if it has none yet, `more` the next one, `refresh`
  * starts over from Telegram, `view` only arranges again (another order, size limits or words).
  */
-export async function chatPage(tg: TelegramClient, chatId: number, view: ChatView, mode: 'open' | 'more' | 'refresh' | 'view' | 'later'): Promise<ChatPage> {
+export async function chatPage(tg: TelegramClient, chatId: number, view: ChatView, mode: 'open' | 'more' | 'refresh' | 'view' | 'later', signal?: AbortSignal): Promise<ChatPage> {
     rulesNow = await rules()
     // A topic of a forum chat (the apps' topic tab): its own state, read through the topic's thread.
     const topic = Number.isSafeInteger(view.topic) && view.topic! > 0 ? view.topic! : 0
@@ -759,7 +760,7 @@ export async function chatPage(tg: TelegramClient, chatId: number, view: ChatVie
         chats.set(chatId, s)
         while (chats.size > KEEP_CHATS) chats.delete(chats.keys().next().value!)
     }
-    const arranged = arrange(s, view)
+    const arranged = arrangedFor(signal, () => arrange(s!, view))
     return query && s.searches.get(query.toLowerCase())?.later ? { ...arranged, spellingsPending: true } : arranged
 }
 

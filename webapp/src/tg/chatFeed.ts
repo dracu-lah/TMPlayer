@@ -83,3 +83,9 @@ export async function readPage(feeds: readonly PageFeed[], listed: () => number,
 
 /** Every search has been read back past `since` (seconds, an Added filter's edge): Telegram answers newest first, so nothing older can match. */
 export const readPast = (feeds: readonly PageFeed[], since: number) => since > 0 && feeds.every((f) => f.done || (f.reachedAt ?? Infinity) < since)
+
+/** The page for a read that was not given up: a large chat is not arranged for an answer nobody waits for. */
+export function arrangedFor<T>(signal: AbortSignal | undefined, arrange: () => T): T {
+    signal?.throwIfAborted()
+    return arrange()
+}

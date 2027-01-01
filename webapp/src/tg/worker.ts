@@ -400,7 +400,7 @@ export const api = {
         // kept state, one at a time per chat, so coming back finds it read; nothing else waits on it.
         ctx.signal.throwIfAborted()
         return Promise.race([
-            chatPage(tg, chatId, view, mode),
+            chatPage(tg, chatId, view, mode, ctx.signal),
             new Promise<never>((_, reject) => ctx.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })),
         ])
     },
