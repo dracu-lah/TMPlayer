@@ -825,6 +825,39 @@ class WebRulesTest {
     }
 
     @Test
+    fun `items kept between arrangements answer as new ones, before and after a correction`() {
+        val v = films("Clap.2022.1080p.mkv", "Clap.2022.720p.mkv", "Paper.Kite.2019.mkv")
+        fun keys() = shelfView(v, "Name", "All", null, 0.0, 1e12, emptyArray(), emptyArray(), emptyArray(), emptyArray(), 0.0)
+            .tiles.map { "${it.key}|${it.title}|${it.versions}" }.toTypedArray()
+        try {
+            val first = keys()
+            assertContentEquals(first, keys())
+            setCorrections(arrayOf(v[1].id), arrayOf("separate"))
+            assertEquals(first.size + 1, keys().size)
+            setCorrections(emptyArray(), emptyArray())
+            assertContentEquals(first, keys())
+            forgetItems()
+            assertContentEquals(first, keys())
+        } finally {
+            setCorrections(emptyArray(), emptyArray())
+        }
+    }
+
+    @Test
+    fun `a page asks the searches that hold the listing back, and a date filter has its edge`() {
+        val open = arrayOf(false, false)
+        assertContentEquals(arrayOf(true, true), pageToAsk(arrayOf(0.0, 0.0), open, open))
+        assertContentEquals(arrayOf(true, false), pageToAsk(arrayOf(90.0, 40.0), open, open))
+        assertContentEquals(arrayOf(true, true), pageToAsk(arrayOf(90.0, 40.0), open, arrayOf(false, true)))
+        assertEquals(90.0, pageHorizon(arrayOf(90.0, 40.0), open, open))
+        assertEquals(40.0, pageHorizon(arrayOf(90.0, 40.0), arrayOf(true, false), open))
+        assertEquals(90.0, pageHorizon(arrayOf(90.0, 0.0), open, arrayOf(false, true)))
+        assertEquals(0.0, pageHorizon(arrayOf(90.0, 40.0), arrayOf(true, true), open))
+        assertEquals(0.0, addedSince("", 1_000_000_000.0))
+        assertEquals(1_000_000_000.0 - 7 * 86_400, addedSince("add=week", 1_000_000_000.0))
+    }
+
+    @Test
     fun `the sort menu's filters are one line that is read and edited a part at a time`() {
         val line = facetsWith(facetsWith(facetsWith(null, "length", "short"), "picture", "1080"), "hdr", "1")
         assertEquals("len=short;pic=1080;hdr=1", line)

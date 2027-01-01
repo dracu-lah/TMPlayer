@@ -3,6 +3,7 @@
 
 package com.tmplayer.web
 
+import com.tmplayer.data.PageHorizon
 import com.tmplayer.data.AlbumPhoto
 import com.tmplayer.data.AlbumPosts
 import com.tmplayer.data.ArchiveFile
@@ -839,6 +840,28 @@ private fun mapped(raw: RawVideo): MediaItem? {
     }
 }
 
+/**
+ * Which of a chat's searches (videos, files) its next page asks, by core's [PageHorizon]: [next] is the
+ * oldest message id each has been read back to (0 for one not read yet). A [failed] search is asked
+ * again beside the others and holds nothing back.
+ */
+fun pageToAsk(next: Array<Double>, done: Array<Boolean>, failed: Array<Boolean>): Array<Boolean> {
+    val lanes = next.indices.map { PageHorizon.Lane(next[it].toLong(), done[it] || failed[it]) }
+    return PageHorizon.toAsk(lanes).mapIndexed { i, ask -> ask || (failed[i] && !done[i]) }.toTypedArray()
+}
+
+/** The oldest message id a chat's listing reaches while its searches are as these are: 0 for everything. */
+fun pageHorizon(next: Array<Double>, done: Array<Boolean>, failed: Array<Boolean>): Double {
+    val lanes = next.indices.map { PageHorizon.Lane(next[it].toLong(), done[it]) }
+    return PageHorizon.line(lanes, failed.toList(), lanes.map { null }).toDouble()
+}
+
+/** The oldest a post may be (seconds) under the Added filter of a chat's [facets] line; 0 with none. */
+fun addedSince(facets: String?, nowSec: Double): Double {
+    val days = VideoFacets.decode(facets).added.days
+    return if (days > 0) nowSec - days * 86_400.0 else 0.0
+}
+
 /** The apps' [AlbumPhoto] for a photo the worker read: its file is only known to the worker, so any picture is file 1. */
 private fun albumPhotoOf(raw: RawPhoto): AlbumPhoto? {
     val album = raw.albumId?.toLongOrNull() ?: return null
@@ -853,7 +876,27 @@ private fun albumPhotoOf(raw: RawPhoto): AlbumPhoto? {
     )
 }
 
-private fun toItem(video: Video): MediaItem = MediaItem(
+/**
+ * The [MediaItem] already made of each [Video] object, with what was read off its names, so a chat of thousands
+ * parses each name once however often it is arranged. Weak: a changed message is a new object, and a closed
+ * chat's are collected with it.
+ */
+private var keptItems: dynamic = js("new WeakMap()")
+
+private fun toItem(video: Video): MediaItem {
+    val kept = keptItems.get(video)
+    if (kept != undefined) return kept.unsafeCast<MediaItem>()
+    val item = newItem(video)
+    keptItems.set(video, item)
+    return item
+}
+
+/** Every kept item is made again at its next use: the corrections changed, or the account did. */
+fun forgetItems() {
+    keptItems = js("new WeakMap()")
+}
+
+private fun newItem(video: Video): MediaItem = MediaItem(
     chatId = video.chatId.toLong(),
     messageId = video.messageId.toLong(),
     fileId = 0,
@@ -1188,13 +1231,22 @@ fun episodeCarry(positionMs: Double, fromSec: Double, toSec: Double): Double? =
 // ---- the chat's language as a hint for the poster lookup (HX24) -----------------------------------
 
 /** Notes [title] as chat [chatId]'s name: [posterAsk] then carries its language words as `hints`. A rename replaces the note. */
-fun noteChat(chatId: Double, title: String) = ChatLanguageHints.note(chatId.toLong(), title)
+fun noteChat(chatId: Double, title: String) {
+    val id = chatId.toLong()
+    val before = ChatLanguageHints.of(id)
+    ChatLanguageHints.note(id, title)
+    // A kept item holds its lookup question with the hints it was made with.
+    if (ChatLanguageHints.of(id) != before) forgetItems()
+}
 
 /** The language words in a chat's title ("Malayalam Movies HD" gives "ml"), ISO 639-1. */
 fun chatLanguages(title: String): Array<String> = MediaName.languageHints(title).toTypedArray()
 
 /** Forgets every chat's title (signing out). */
-fun forgetChats() = ChatLanguageHints.clear()
+fun forgetChats() {
+    ChatLanguageHints.clear()
+    forgetItems()
+}
 
 // ---- what the viewer corrected by hand: not the same video, a rename, a poster pick -----------------
 
@@ -1261,6 +1313,7 @@ fun setCorrections(ids: Array<String>, texts: Array<String>) {
         if (!correction.isEmpty) all[ids[i]] = correction
     }
     VideoCorrections.set(all)
+    forgetItems()
 }
 
 // ---- the Sort menu's filters, "Play random" (U6, U16) -------------------------------------------------

@@ -171,6 +171,8 @@ export interface ChatView {
      * ChatOrder): the watch page's Next and autoplay follow the grid's sort. Off or absent: it stops.
      */
     chatOrder?: boolean
+    /** The added chats ([ListView.added]): a show listed across chats takes nothing from a chat no longer among them. */
+    added?: number[] | null
     /** A forum chat held to one topic (the `?topic=` of a "Chat > Topic" row in Search): only its videos are listed, read through the topic itself. */
     topic?: number
 }
@@ -232,6 +234,10 @@ export interface ChatPage {
     lengths: { videos: number; seconds: number; unlengthed: number }
     /** Every video in the chat is loaded. */
     done: boolean
+    /** An Added filter's edge has been passed: older posts cannot match, though the chat goes on. */
+    ended?: boolean
+    /** One of the chat's searches (videos, files) failed, so its videos are not all listed: the flood wait's seconds left, 0 for none. */
+    missing?: { wait: number }
     /** The compressed files posted in the chat, which cannot be played. */
     archives: ArchiveRow[]
     selfDestructing: number

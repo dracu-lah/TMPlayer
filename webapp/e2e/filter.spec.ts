@@ -1,6 +1,6 @@
 // A chat's filters on the Sort menu (U6) and Play random (U16), over the fake Telegram, in every form.
 import { expect, test, type Page } from '@playwright/test'
-import { goTo, noSizeFloor, openDetail } from './helpers'
+import { fakeCase, goTo, noSizeFloor, openDetail, workerCalls } from './helpers'
 import { shotsDir, writeShots } from './shots'
 
 test.beforeEach(async ({ page }) => {
@@ -215,4 +215,104 @@ test('Watch later has Play random, and a list has it too', async ({ page }) => {
     await expect(page.getByRole('link', { name: 'Mix' })).toBeVisible()
     // Nothing in it yet: nothing to play.
     await expect(page.getByRole('button', { name: 'Play random' })).toHaveCount(0)
+})
+
+test('Newest is newest first across videos and files: files newer than every video lead the grid', async ({ page, context }) => {
+    await fakeCase(context, 'newfiles')
+    await page.goto('/chat/-1004')
+    await expect(page.locator('.card').first()).toContainText('Late Reel')
+})
+
+/** The pages of videos the worker has asked the quiet chat for. */
+const pages = async (page: Page) => (await workerCalls(page)).filter((c) => c.startsWith('searchMessages -1004 inputMessagesFilterVideo ')).length
+/** That number once it has stood still for two seconds. */
+async function settledPages(page: Page) {
+    let last = -1
+    for (let now = await pages(page); now !== last; now = await pages(page)) {
+        last = now
+        await page.waitForTimeout(2000)
+    }
+    return last
+}
+async function pick(page: Page, name: string) {
+    await openMenu(page)
+    await chip(page, name).click()
+    await page.keyboard.press('Escape')
+}
+const keepLooking = (page: Page) => page.getByRole('button', { name: 'Keep looking' })
+
+test('a filter that ten of 3,000 videos match reads a few pages untouched, and reads on as the viewer scrolls', async ({ page, context }) => {
+    await fakeCase(context, 'longrare')
+    await page.goto('/chat/-1004')
+    await expect(page.locator('.card').first()).toBeVisible()
+    await openMenu(page)
+    await page.getByRole('menu').getByRole('menuitemcheckbox', { name: 'HDR' }).click()
+    await page.keyboard.press('Escape')
+    const untouched = await settledPages(page)
+    expect(untouched).toBeLessThanOrEqual(4)
+    await expect(keepLooking(page)).toBeVisible()
+    await page.mouse.move(600, 500)
+    await page.mouse.wheel(0, 4000)
+    await expect.poll(() => pages(page)).toBeGreaterThan(untouched)
+})
+
+test('a chat of 3,000 episodes of five shows stops by itself and offers Keep looking', async ({ page, context }) => {
+    await fakeCase(context, 'longshows')
+    await page.goto('/chat/-1004')
+    await expect(page.locator('.card').first()).toBeVisible()
+    const untouched = await settledPages(page)
+    expect(untouched).toBeLessThanOrEqual(4)
+    await keepLooking(page).click()
+    await expect.poll(() => pages(page)).toBeGreaterThan(untouched)
+})
+
+test('In the past year stops at its edge, however far the viewer scrolls', async ({ page, context }) => {
+    await fakeCase(context, 'longold')
+    await page.goto('/chat/-1004')
+    await expect(page.locator('.card').first()).toBeVisible()
+    await pick(page, 'In the past year')
+    await page.mouse.move(600, 500)
+    for (let i = 0; i < 12; i++) {
+        await page.mouse.wheel(0, 6000)
+        await page.waitForTimeout(300)
+    }
+    expect(await settledPages(page)).toBe(2)
+    await expect(keepLooking(page)).toHaveCount(0)
+})
+
+test('videos under more documents than one page reads: Keep looking is offered over the empty grid', async ({ page, context }) => {
+    await fakeCase(context, 'buriedvideos')
+    await page.goto('/chat/-1004')
+    await expect(keepLooking(page)).toBeVisible()
+    await expect(page.locator('.card')).toHaveCount(0)
+    // Reached and pressed with the keyboard alone, as a TV remote's OK does.
+    await keepLooking(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.card').first()).toBeVisible()
+})
+
+test('a filter that hides nothing offers Keep looking once it has read its pages by itself', async ({ page, context }) => {
+    await fakeCase(context, 'longshows')
+    await page.goto('/chat/-1004')
+    await expect(page.locator('.card').first()).toBeVisible()
+    await settledPages(page)
+    await openMenu(page)
+    await page.getByRole('menu').getByRole('menuitemradio', { name: 'Under 20 minutes' }).click()
+    await page.keyboard.press('Escape')
+    const untouched = await settledPages(page)
+    await expect(page.locator('.filter-note')).toHaveCount(0)
+    await keepLooking(page).click()
+    await expect.poll(() => pages(page)).toBeGreaterThan(untouched)
+})
+
+test('a video search told to wait: the files show, the wait is said, and the videos come after it', async ({ page, context }) => {
+    await fakeCase(context, 'newfiles', 'videoflood:8')
+    await page.goto('/chat/-1004')
+    await expect(page.locator('.card').first()).toContainText('Late Reel')
+    await expect(page.getByRole('alert')).toContainText('slow down')
+    await expect(page.getByRole('alert')).toHaveCount(0, { timeout: 20_000 })
+    const asks = (await workerCalls(page)).filter((c) => c.startsWith('searchMessages -1004 inputMessagesFilterVideo '))
+    // Refused once, then asked again only after the wait.
+    expect(asks.length).toBeGreaterThanOrEqual(2)
+    expect(asks.length).toBeLessThanOrEqual(5)
 })

@@ -8,7 +8,7 @@ import { useNavigate } from '@solidjs/router'
 import { Clock01Icon, Copy01Icon, Download04Icon, Delete02Icon, Edit02Icon, InformationCircleIcon, LeftToRightListBulletIcon, Link04Icon, MoreVerticalIcon, PlayIcon, Share08Icon, TelegramIcon, Tick02Icon, Unlink04Icon, ViewOffSlashIcon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
 import { historyId, removeWithUndo } from '../historyEdits'
-import { filterMin, laterIds, settings, setLater, setWatched, watchedIds, watchedTick } from '../store'
+import { addedView, filterMin, laterIds, settings, setLater, setWatched, watchedIds, watchedTick } from '../store'
 import { Icon } from './Icon'
 import { clipName } from './optionsName'
 import { openFix } from './fixTarget'
@@ -275,7 +275,7 @@ export function CardMenu() {
     }
     // A card stands for every copy of its video; Fix this video is written to all of them (the apps' filesOf), found out when the sheet opens.
     const copiesOf = (now: Target) => async () => {
-        const info = await api.watch(now.item.chatId, now.item.messageId, { sort: settings().sort, minBytes: filterMin(), maxBytes: settings().sizeMax, watched: [], started: [], query: '' })
+        const info = await api.watch(now.item.chatId, now.item.messageId, { sort: settings().sort, minBytes: filterMin(), maxBytes: settings().sizeMax, watched: [], started: [], query: '', added: addedView() })
         return info?.group.length ? info.group : (info?.copies.map((c) => c.item) ?? [])
     }
     const fix = () => {

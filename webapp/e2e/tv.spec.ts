@@ -851,6 +851,26 @@ test.describe('TV sign in', () => {
     })
 })
 
+// At 540 lines the floating Done stands a pixel into a row's tick line, and is nearer the tick than the row's own star.
+// (Chrome 130, the Tizen 10 TVs, places it so at 720 lines too.)
+test('Choose chats: Right from a tick beside the floating Done goes to its star, not to Done', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'the TV walk runs in Chromium')
+    await page.setViewportSize({ width: 960, height: 540 })
+    await fakeCase(context, 'huge', 'picked')
+    await page.goto('/__e2e/sizes')
+    await page.evaluate(() => localStorage.setItem('tmplayer-layout', 'tv'))
+    await page.goto('/added-chats')
+    await expect(page.getByText('Has many videos').first()).toBeVisible({ timeout: 20_000 })
+    await expect.poll(() => focusedText(page)).toBe('INPUT|Search chats')
+    await press(page, 'ArrowDown', 3)
+    expect(await focusedText(page)).toMatch(/^chat-tick\|/)
+    // OK ticks, which brings Done up over the rows.
+    await press(page, 'Enter')
+    await expect(page.locator('.select-count')).toHaveText('1 chat chosen')
+    await press(page, 'ArrowRight')
+    expect(await focusedText(page)).toMatch(/^icon-button\|/)
+})
+
 // HX18: the TV layout's alignment, measured, at both TV sizes.
 const PICTURE = readFileSync(new URL('./media/thumb.jpg', import.meta.url))
 

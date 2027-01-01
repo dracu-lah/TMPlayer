@@ -9,7 +9,7 @@ import { cryptoProvider } from './crypto'
 import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
 import { provePassword, twoStepOn, type Proof, type TwoStepClient } from './twoStep'
 import { homePage, rowShown } from './home'
-import { browse, captionTitle, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, searchGate, readOnForNext, fillShowFor, setCopyContext, stopFillShow, stopReadOn, videoCounts, watchInfo } from './library'
+import { browse, captionTitle, chatPage, forgetAll, forgetVideos, forgetWatched, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, searchGate, readOnForNext, fillShowFor, setCopyContext, stopFillShow, stopReadOn, videoCounts, watchInfo } from './library'
 import { createStore, del, get, set, type UseStore } from 'idb-keyval'
 import { keepHeads } from './pieceHeads.ts'
 import { archivedList, chatList, folderChats, folderList, onUpgrades, rankChats, topicSources } from './dialogs'
@@ -400,7 +400,7 @@ export const api = {
         // kept state, one at a time per chat, so coming back finds it read; nothing else waits on it.
         ctx.signal.throwIfAborted()
         return Promise.race([
-            chatPage(tg, chatId, view, mode),
+            chatPage(tg, chatId, view, mode, ctx.signal),
             new Promise<never>((_, reject) => ctx.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })),
         ])
     },
@@ -654,6 +654,11 @@ export const api = {
     /** "Turn off and delete the sync file": the file and an older TMPlayer's message gone from Saved Messages. */
     async syncDeleteAll(_: Ctx, known: number): Promise<boolean> {
         return deleteEverything(tg, known)
+    },
+
+    /** The added chats changed: no watch answer made with the old ones is kept. */
+    async addedChanged(_: Ctx): Promise<void> {
+        forgetWatched()
     },
 
     /** What the page says of the viewer's copies (HX38): the device, what the browser cannot play natively, "Not the same video", the copies chosen. */

@@ -2296,6 +2296,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** True while the transport row is up: the download figure is shown alongside it. */
     private var controlsUp = false
 
+    /** The check of the lines once the row has gone ([logSubtitlesAfterControls]). */
+    private val subtitleCheck = Runnable { logSubtitlesAfterControls() }
+    private var subtitlesAfterControlsLogged = false
+
     /** Set once the row has introduced itself over the first frames, so it only does it once. */
     private var controlsShownOnStart = false
     /** The row now up is the one shown at the first picture, with no key pressed on it since. */
@@ -7032,6 +7036,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         nextUpShown = false
         nextUpDismissed = false
         firstFrameReady = false
+        subtitlesAfterControlsLogged = false
         beforeLastSeekMs = -1L
         pastEndBackTo = -1L
         goingBack = false
@@ -12583,6 +12588,31 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         liftCornerOffers()
         updateDownloadChip()
         if (!visible) showFirstRunHint()
+        subtitleView.removeCallbacks(subtitleCheck)
+        if (!visible) subtitleView.postDelayed(subtitleCheck, SUBTITLE_CHECK_MS)
+    }
+
+    /**
+     * What the subtitle view looks like with the row gone, for a sent log: a report that the lines
+     * leave with the controls was not reproduced, and this tells an app fault from the TV's own.
+     * Once a video, and again whenever the view is not as it should be. Never a line's words.
+     */
+    private fun logSubtitlesAfterControls() {
+        if (controlsUp) return
+        val engine = currentEngine() ?: return
+        if (engine.tracks().none { it.type == EngineTrack.Type.Subtitle && it.selected }) return
+        val view = subtitleView
+        // VLC draws its lines into the picture: only ExoPlayer's are in this view.
+        val wrong = sideEngine == null && (
+            view.visibility != View.VISIBLE || view.alpha < 1f || view.translationY != 0f || view.width == 0 || view.height == 0
+            )
+        if (subtitlesAfterControlsLogged && !wrong) return
+        subtitlesAfterControlsLogged = true
+        Log.i(
+            "TMPlayer",
+            "Subtitles after the controls hid: cues ${shownCues.size}, visibility ${view.visibility}, alpha ${view.alpha}, " +
+                "lift ${-view.translationY}, size ${view.width}x${view.height}, engine ${engine.kind.key}",
+        )
     }
 
     /**
@@ -14352,6 +14382,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         /** The log tag of the start and seek timings. */
         private const val START_TAG = "PlayerStart"
+        // Past the row's fade and a phone's lines coming down after it.
+        private const val SUBTITLE_CHECK_MS = 1_500L
 
         /** The opening's stages, one bit each, for [markStart]. */
         private const val STAGE_SESSION = 1

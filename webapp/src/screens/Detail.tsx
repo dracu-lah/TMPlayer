@@ -7,7 +7,7 @@ import { back } from '../session'
 import { locked } from '../accounts'
 import { formatDate, formatNumber, t } from '../i18n'
 import { hasOwnPoster, ownPosterUrl } from '../store/ownPoster'
-import { filterMin, dropResume, getResume, laterIds, namedLists, progress as readProgress, setLater, setSetting, setWatched, settings, watchedList, watchedTick } from '../store'
+import { addedView, filterMin, dropResume, getResume, laterIds, namedLists, progress as readProgress, setLater, setSetting, setWatched, settings, watchedList, watchedTick } from '../store'
 import { openListPicker } from './Lists'
 import { chatGone, forgetGone } from '../goneVideos'
 import './series.css'
@@ -75,6 +75,7 @@ export function Detail() {
     const [seen] = createResource(readProgress)
     const view = (): ChatView => ({
         sort: settings().sort,
+        added: addedView(),
         minBytes: filterMin(),
         maxBytes: settings().sizeMax,
         watched: seen()?.watched ?? [],
