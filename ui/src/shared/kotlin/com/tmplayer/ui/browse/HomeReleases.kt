@@ -126,8 +126,12 @@ private fun AskEpisodeDates(model: HomeViewModel, on: Boolean, chatIds: List<Lon
                 }
             }.getOrDefault(EpisodeDates.Outcome.Nothing)
             rest.restart(monotonicMillis())
-            if (outcome != EpisodeDates.Outcome.Learnt) return@LaunchedEffect
-            learnt()
+            when (outcome) {
+                EpisodeDates.Outcome.Learnt -> learnt()
+                // A key or a video got in the way: the next rest asks again.
+                EpisodeDates.Outcome.Later -> Unit
+                EpisodeDates.Outcome.Nothing, EpisodeDates.Outcome.Spent -> return@LaunchedEffect
+            }
         }
     }
 }

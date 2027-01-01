@@ -35,6 +35,9 @@ object EpisodeDates {
 
         /** The day's requests are used up. */
         Spent,
+
+        /** [mayAsk][OnlineMetadata.askEpisodeDates] said no while the shows were read: try again. */
+        Later,
     }
 }
 

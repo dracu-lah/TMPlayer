@@ -1549,7 +1549,8 @@ class OnlineMetadata(
                 return@withLock if (applied) EpisodeDates.Outcome.Learnt else EpisodeDates.Outcome.Spent
             }
             // Counted and marked before the request, so a failure or a killed app counts too.
-            if (!mayAsk() || !cache.noteReleaseAsk(today)) break
+            if (!mayAsk()) return@withLock if (applied) EpisodeDates.Outcome.Learnt else EpisodeDates.Outcome.Later
+            if (!cache.noteReleaseAsk(today)) break
             cache.putEpisodeDays(info.id, null)
             val key = activeKey(s)
             val reply = tmdb.seasons(key, info.id, seasons, lang)

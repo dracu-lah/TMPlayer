@@ -183,7 +183,8 @@ class EpisodeDatesTest {
     fun `asked right before the request, and a no asks nothing and counts nothing`() = runBlocking {
         shows(1)
         val online = metadata()
-        online.askEpisodeDates(LibraryIndex.recentShows(setOf(1L), 30, today), weak = false, mayAsk = { false })
+        val outcome = online.askEpisodeDates(LibraryIndex.recentShows(setOf(1L), 30, today), weak = false, mayAsk = { false })
+        assertEquals("not a reason to stop asking", EpisodeDates.Outcome.Later, outcome)
         assertTrue(asked.isEmpty())
         assertEquals(0, MetadataCache(File(dir, "cache"), now = { clock }).releaseAsks(today))
     }
