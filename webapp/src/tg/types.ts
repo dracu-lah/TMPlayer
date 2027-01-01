@@ -171,6 +171,8 @@ export interface ChatView {
      * ChatOrder): the watch page's Next and autoplay follow the grid's sort. Off or absent: it stops.
      */
     chatOrder?: boolean
+    /** The added chats ([ListView.added]): a show listed across chats takes nothing from a chat no longer among them. */
+    added?: number[] | null
     /** A forum chat held to one topic (the `?topic=` of a "Chat > Topic" row in Search): only its videos are listed, read through the topic itself. */
     topic?: number
 }

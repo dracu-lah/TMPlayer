@@ -379,6 +379,13 @@ if (flags.has('subbed')) messages.get(clips.id)!.push(msg(clips, 'Subtitled Clip
 if (flags.has('dolby')) messages.get(clips.id)!.push(msg(clips, 'Dolby Five.mp4', { file: 'dv-p5.mp4', duration: 12 }), msg(clips, 'Dolby Eight.mp4', { file: 'dv-p81.mp4', duration: 12 }), msg(clips, 'Dolby Named.mp4', { file: 'dv-p5-dvh1.mp4', duration: 12 }))
 if (flags.has('crosscopies')) messages.get(quiet.id)!.push(msg(quiet, 'Big.Buck.Bunny.2008.480p.DVDRip.x264.mkv', { file: 'h264-aac.mkv' }))
 
+// `twochats`: Harbour Notes is in two more chats: a second file of episode 1 and an episode 4 in Quiet Room, an episode 9 in
+// Locked Room, which the test does not add.
+if (flags.has('twochats')) {
+    messages.get(quiet.id)!.push(...['S01E01.480p', 'S01E04'].map((e) => msg(quiet, `Harbour.Notes.${e}.mkv`, { file: 'h264-aac.mkv' })))
+    messages.get(locked.id)!.push(msg(locked, 'Harbour.Notes.S01E09.mkv', { file: 'h264-aac.mkv' }))
+}
+
 const dialogs: Peer[] = [me, clips, shows, locked, quiet, copies]
 // `buried:N`: a chat (-1015) of one show of 28 episodes with N newer videos over it, so an episode found by Search
 // stands alone in the pages loaded. Behind its flag, and made after the rest, so no other id moves.

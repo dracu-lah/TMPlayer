@@ -504,3 +504,40 @@ test('on a TV the season arrives with the focus left on the actions', async ({ p
     await expect(page.locator('.episode')).toHaveCount(28)
     expect(await page.evaluate(() => !!document.activeElement?.closest('.detail-actions'))).toBe(true)
 })
+
+test('a show in two chats is one card in Search, its page lists both chats and never one not added', async ({ page, context }) => {
+    await fakeCase(context, 'twochats')
+    await mockTmdb(page)
+    await noSizeFloor(page)
+    await page.evaluate(
+        () =>
+            new Promise<void>((resolve, reject) => {
+                const open = indexedDB.open('tmplayer-app')
+                open.onerror = () => reject(open.error)
+                open.onsuccess = () => {
+                    const tx = open.result.transaction('kv', 'readwrite')
+                    const kv = tx.objectStore('kv')
+                    kv.put('picked', 'addedMode')
+                    for (const id of [-1001, -1002, -1004]) kv.put({ chatId: id, title: `Chat ${id}`, time: 1 }, `added:${id}`)
+                    tx.oncomplete = () => (open.result.close(), resolve())
+                }
+            }),
+    )
+    await page.goto('/search')
+    const field = page.getByRole('searchbox')
+    await expect(field).toBeVisible()
+    await field.fill('Harbour')
+    const card = page.locator('.card, .palette-row').filter({ hasText: 'Harbour Notes' })
+    await expect(card).toHaveCount(1)
+    await card.click()
+    await expect(page).toHaveURL(/\/video\/-100[24]\//)
+    const episodes = page.locator('.episode')
+    await expect(episodes).toHaveCount(4)
+    await expect(page.locator('.versions-chip')).toHaveCount(1)
+    await expect(page.getByText('Locked Room')).toHaveCount(0)
+    // Episode 4 is the other chat's message: its row plays that chat's file, and Back is the same show.
+    await episodes.nth(3).click()
+    await expect(page).toHaveURL(/\/watch\/-1004\//)
+    await page.goBack()
+    await expect(episodes).toHaveCount(4)
+})

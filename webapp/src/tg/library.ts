@@ -12,6 +12,7 @@ import { SPELLINGS_MAX, streamAddedChats } from './addedSearch'
 import { createSearchGate, type SearchRun } from './searchGate'
 import { cleanContext, correctionLines, NO_COPY_CONTEXT, type CopyContext } from './copyFit'
 import { copyRows, groupRefs, playCopy } from './copyPick'
+import { claimFill, clearShows, forgetShowFiles, rememberShow, showPool } from './showGroups'
 import { versionsOf } from './episodeVersions'
 import { fillShow, readOn, showFill, type ShowFill } from './readOn'
 import { touchesFor } from './touchCache'
@@ -65,6 +66,7 @@ export async function setCopyContext(raw: unknown): Promise<void> {
     watchKept.clear()
     // A file kept apart or grouped again: the cards remember their groups afresh.
     groups.clear()
+    clearShows()
 }
 
 type Feed = SearchFeed<typeof VIDEO_FILTER | typeof DOC_FILTER>
@@ -144,6 +146,7 @@ export function forgetAll() {
     answeredRequests.clear()
     watchKept.clear()
     groups.clear()
+    clearShows()
     // The files kept apart and the copies chosen were the account's: the next one starts with none (the device stays).
     if (copyCtx.apart.length || copyCtx.chosen.length || copyCtx.habit || copyCtx.titles.length) {
         copyCtx = { ...copyCtx, apart: [], chosen: [], habit: null, titles: [] }
@@ -167,6 +170,7 @@ export function forgetVideos(refs: readonly Ref[]) {
             if (s.items.delete(id) || had) s.version++
         }
     }
+    forgetShowFiles(refs.map((r) => `${r.chatId}:${r.messageId}`))
     watchKept.clear()
 }
 
@@ -549,6 +553,7 @@ export function tilesOf(
         const video = t.kind === 'show' ? upNext(t, watched, started) : t.video
         const lead = video && items.get(video.id)
         if (!lead) continue
+        if (t.kind === 'show' && copies) rememberShow(t, items, copies.videoOf)
         // A video posted more than once plays, and wears the badge of, the copy its page recommends
         // (HX38): the viewer's choice, the one started, else the best this browser plays natively.
         const played = t.kind === 'file' && t.copies.length > 1 && copies ? pickedItem(t, items, started, copies.r, copies.videoOf) : null
@@ -1440,6 +1445,8 @@ export async function fillShowFor(tg: TelegramClient, chatId: number, messageId:
     const current = s.videos.get(`${chatId}:${messageId}`)
     const show = current && r.steps(current, [...s.videos.values()]).current?.show
     if (!current || !show || done(s) || turn !== fillTurn) return { added: false, failed: false }
+    // A show listed from several chats is searched for in one of them: the request total stays one show's.
+    if (!claimFill(current.id, chatId)) return { added: false, failed: false }
     let fill = s.fills.get(show)
     if (!fill) {
         const search = (query: string) => {
@@ -1494,23 +1501,24 @@ export async function watchInfo(tg: TelegramClient, chatId: number, messageId: n
     const id = `${chatId}:${messageId}`
     const current = s.videos.get(id) ?? (await addMessage(tg, s, messageId))
     if (!current) return null
+    const pool = showPool(s, id, addedSetOf(view), (chat) => chats.get(chat) ?? homeStates.get(chat))
     // The group a card across chats counted is part of the answer: a card that counts another one asks again.
-    const viewKey = `${copyEpoch}|${r.wholePartsCount()}|${groupOf(id)?.videos.map((v) => v.id).join(',') ?? ''}|${JSON.stringify(view)}`
+    const viewKey = `${copyEpoch}|${pool.key}|${r.wholePartsCount()}|${groupOf(id)?.videos.map((v) => v.id).join(',') ?? ''}|${JSON.stringify(view)}`
     const kept = watchKept.get(id)
     if (kept && kept.version === s.version && kept.view === viewKey) return kept.info
-    const steps = r.steps(current, [...s.videos.values()])
-    const item = (v: Video | null | undefined) => (v ? (s.items.get(v.id) ?? null) : null)
+    const steps = r.steps(current, [...pool.videos.values()])
+    const item = (v: Video | null | undefined) => (v ? (pool.items.get(v.id) ?? null) : null)
     const seasons = (steps.series?.seasons ?? []).map((season) => ({
         number: season.number,
         covered: Array.from(season.covered ?? []),
         episodes: season.episodes.flatMap((e) => {
-            const it = s.items.get(e.video.id)
-            return it ? [{ code: e.code, name: e.video.id === id ? (steps.current?.name ?? null) : null, item: it, versions: versionsOf(r, s.videos, s.items, e) }] : []
+            const it = pool.items.get(e.video.id)
+            return it ? [{ code: e.code, name: e.video.id === id ? (steps.current?.name ?? null) : null, item: it, versions: versionsOf(r, pool.videos, pool.items, e) }] : []
         }),
     }))
     // A season, or a span, posted as one file; a season the chat holds only so is a season of the page too.
     const packs = (steps.series?.packs ?? []).flatMap((p) => {
-        const it = s.items.get(p.video.id)
+        const it = pool.items.get(p.video.id)
         return it ? [{ season: p.season, seasonEnd: p.seasonEnd > p.season ? p.seasonEnd : null, item: it }] : []
     })
     for (const n of new Set(packs.map((p) => p.season))) {
@@ -1527,7 +1535,7 @@ export async function watchInfo(tg: TelegramClient, chatId: number, messageId: n
     // One read of the picture for the badge, the copies list and the order (QualityRead, HX38).
     const read = r.qualityRead(current)
     // Every copy of it in the chat, found by the shelf's own grouping (the size limits left open, as the apps' copy list ignores them).
-    const wholeShelf = r.shelf([...s.videos.values()], 'Newest', 0, r.sizeLimits().ceiling, [], [])
+    const wholeShelf = r.shelf([...pool.videos.values()], 'Newest', 0, r.sizeLimits().ceiling, [], [])
     const copyIds = new Set<string>()
     for (const t of wholeShelf.tiles) {
         if (t.kind === 'show') {
@@ -1537,10 +1545,10 @@ export async function watchInfo(tg: TelegramClient, chatId: number, messageId: n
     // In the order the list shows them, recommended first, the same file posted twice once (copyPick.ts): its length is the count.
     // A card that folded copies from several chats (Search, Recently added) handed its group on: the page lists the same one, so the count and the list agree.
     const across = groupOf(id)
-    const copyVideos = across ? across.videos : [...copyIds].flatMap((cid) => s.videos.get(cid) ?? [])
+    const copyVideos = across ? across.videos : [...copyIds].flatMap((cid) => pool.videos.get(cid) ?? [])
     const copies: CopyRef[] = copyRows(r, copyVideos, id, copyCtx, view.started).flatMap((row) => {
-        const it = s.items.get(row.video.id) ?? across?.items.get(row.video.id)
-        const chat = row.video.chatId === s.id ? s.title : (it?.chat ?? '')
+        const it = pool.items.get(row.video.id) ?? across?.items.get(row.video.id)
+        const chat = row.video.chatId === s.id ? s.title : (it?.chat ?? pool.titles.get(row.video.chatId) ?? '')
         return it ? [{ item: it, facts: r.copyFacts(row.video), fileName: row.video.fileName, date: row.video.date, chat, best: row.best, fit: row.fit, started: row.started, mismatch: row.mismatch }] : []
     })
     // After a video that is not an episode (the apps' ChatOrder): the chat's own list goes on, in the grid's sort.
