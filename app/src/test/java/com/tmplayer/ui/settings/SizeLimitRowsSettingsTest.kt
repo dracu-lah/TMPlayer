@@ -287,7 +287,13 @@ class SizeLimitRowsSettingsTest {
         runBlocking { settings.setMinSizeBytes(bytes) }
         show(tv = false)
         rule.waitForIdle()
-        // Composed with the default first: the row folds only once the page has read the store.
+        // Composed with the default first, which draws the row too: a row that stays is checked only
+        // once the page says the stored size, and a folded one once it has gone.
+        if (there) {
+            waitFor("the page says ${SizeFilter.minLabel(bytes)}") {
+                rule.onAllNodes(hasText(SizeFilter.minLabel(bytes), substring = true)).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
         waitFor("the smallest row at $bytes is drawn: $there") {
             rule.onAllNodes(hasContentDescription(L.settingsSmallest)).fetchSemanticsNodes().isNotEmpty() == there
         }
