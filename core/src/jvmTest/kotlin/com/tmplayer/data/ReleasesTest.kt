@@ -264,6 +264,7 @@ class ReleasesTest {
             best = minOf(best, System.nanoTime() - start)
         }
         println("Releases.cards over 20,000: ${best / 1_000_000} ms")
-        assertTrue("${best / 1_000_000} ms", best < 60_000_000)
+        // About 20 ms on a quiet PC. Wide on purpose: a busy machine must pass, a walk that grows with the square must not.
+        assertTrue("${best / 1_000_000} ms", best < 600_000_000)
     }
 }
