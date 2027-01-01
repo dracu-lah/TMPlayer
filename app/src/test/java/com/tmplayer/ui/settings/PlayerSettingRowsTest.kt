@@ -131,4 +131,33 @@ class PlayerSettingRowsTest {
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h4000dp-port-television-night-xhdpi")
     fun `a television does the same`() = checkSoundRow(true, "sound-delay-tv")
+
+    private fun checkVolumeRow(tv: Boolean) {
+        runBlocking { settings.setPlayerVolume(80) }
+        show(SettingsPage.Subtitles, tv = tv)
+        val back = L.playerVolumeLevelFull(L.messages.formatter.scalePercent(100))
+        rule.waitUntil(5_000) { drawn(back) }
+        assertTrue(drawn(L.playerVolumeLevel))
+        assertTrue(drawn(L.messages.formatter.scalePercent(80)))
+        rule.onAllNodes(hasText(L.playerVolumeLevel)).onFirst().performScrollTo().performClick()
+        rule.waitUntil(5_000) { runBlocking { settings.playerVolumeNow() } == 100 }
+        rule.waitUntil(5_000) { !drawn(back) }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w393dp-h1800dp-port-night-xhdpi")
+    fun `a phone shows a lowered player volume and puts it back`() = checkVolumeRow(false)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h4000dp-port-television-night-xhdpi")
+    fun `a television does too`() = checkVolumeRow(true)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w393dp-h1800dp-port-night-xhdpi")
+    fun `at full volume there is no player volume row`() {
+        runBlocking { settings.setPlayerVolume(100) }
+        show(SettingsPage.Subtitles, tv = false)
+        rule.waitUntil(5_000) { drawn(L.playerEvenVolume) }
+        assertTrue(!drawn(L.playerVolumeLevel))
+    }
 }
