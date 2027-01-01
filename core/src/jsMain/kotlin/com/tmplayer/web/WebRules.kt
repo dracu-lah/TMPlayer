@@ -856,6 +856,12 @@ fun pageHorizon(next: Array<Double>, done: Array<Boolean>, failed: Array<Boolean
     return PageHorizon.line(lanes, failed.toList(), lanes.map { null }).toDouble()
 }
 
+/** The oldest a post may be (seconds) under the Added filter of a chat's [facets] line; 0 with none. */
+fun addedSince(facets: String?, nowSec: Double): Double {
+    val days = VideoFacets.decode(facets).added.days
+    return if (days > 0) nowSec - days * 86_400.0 else 0.0
+}
+
 /** The apps' [AlbumPhoto] for a photo the worker read: its file is only known to the worker, so any picture is file 1. */
 private fun albumPhotoOf(raw: RawPhoto): AlbumPhoto? {
     val album = raw.albumId?.toLongOrNull() ?: return null

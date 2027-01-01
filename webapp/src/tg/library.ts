@@ -24,7 +24,7 @@ import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
 import { forgetFolderPages } from './folderPage'
 import { firstThenSpelled } from './spelled'
-import { listedOf, newestFirst, readPage, readRound, type PageFeed } from './chatFeed.ts'
+import { listedOf, newestFirst, readPage, readPast, readRound, type PageFeed } from './chatFeed.ts'
 import { createFollow, unheard } from './followChats'
 import { ALBUM_READS, keptOrder, readTyped, searchFeeds, tileIds, trustedIds, type SearchFeed } from './searchKeep'
 import type { ArchiveRow, Browsed, CopyRef, ChatPage, ChatView, Found, GenreChoice, GenreRow, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
@@ -687,6 +687,7 @@ function arrange(s: ChatState, view: ChatView, everything = false): ChatPage {
         loaded: query ? s.videos.size : videos.length,
         lengths: { videos: shelf.videos, seconds: shelf.seconds, unlengthed: shelf.unlengthed },
         done: query ? searchDone(s, query) : done(s),
+        ...(!query && readPast(s.feeds, r.addedSince(view.facets ?? '', Math.floor(Date.now() / 1000))) ? { ended: true } : {}),
         archives: [...s.archives.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row),
         selfDestructing: s.selfDestructing,
         protected: s.protected,

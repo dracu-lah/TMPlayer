@@ -6,6 +6,7 @@ import { createWindowVirtualizer } from '@tanstack/solid-virtual'
 import { form } from '../form'
 import { FIRST_CONTROL, gridOwns, gridTarget, isTextField, rowOf } from './shellKeys'
 import { rowColumns } from './detailRow'
+import { onGlobal } from './globalInput'
 
 /** One of the TV app's dp at this window's size, as tv.css's --dp: 960 x 540 dp fill the screen. */
 export const tvDp = () => Math.min(window.innerWidth / 960, window.innerHeight / 540)
@@ -26,6 +27,8 @@ export function VirtualGrid<T>(props: {
     children: (item: T, index: number) => JSX.Element
     /** Called while the last rows are near the screen, to load more. */
     onEnd?: () => void
+    /** Called while the last rows are near and the viewer scrolls or keys on toward them: their own ask for more. */
+    onViewerEnd?: () => void
     /** An item that takes a row of its own across every column (a sponsored message). */
     wide?: (item: T) => boolean
     /** Told how many columns the list has, at the start and when its width changes it. */
@@ -87,11 +90,35 @@ export function VirtualGrid<T>(props: {
         layout()
         v.measure()
     })
-    createEffect(() => {
+    const nearEnd = () => {
         const items = v.getVirtualItems()
         const last = items[items.length - 1]
-        if (props.onEnd && last && last.index >= rows() - 3) props.onEnd()
+        return !!last && last.index >= rows() - 3
+    }
+    createEffect(() => {
+        if (props.onEnd && nearEnd()) props.onEnd()
     })
+    // A frame after the input, once the virtualizer has the place it led to.
+    let asked = 0
+    const viewerAsks = () => {
+        if (asked || !props.onViewerEnd) return
+        asked = requestAnimationFrame(() => {
+            asked = 0
+            if (nearEnd()) props.onViewerEnd?.()
+        })
+    }
+    let lastY = window.scrollY
+    onCleanup(onGlobal(window, 'scroll', () => {
+        if (window.scrollY > lastY) viewerAsks()
+        lastY = window.scrollY
+    }, { passive: true }))
+    onCleanup(onGlobal(window, 'wheel', (e) => (e as WheelEvent).deltaY > 0 && viewerAsks(), { passive: true }))
+    onCleanup(onGlobal(window, 'touchmove', viewerAsks, { passive: true }))
+    onCleanup(onGlobal(window, 'keydown', (e) => {
+        const key = (e as KeyboardEvent).key
+        if (['ArrowDown', 'PageDown', 'End', ' '].includes(key) && !isTextField(e.target as HTMLElement)) viewerAsks()
+    }, true))
+    onCleanup(() => cancelAnimationFrame(asked))
     // The numbers of the rows drawn now; the same numbers (so the same rows) while only their places move.
     const rowNumbers = createMemo(
         () => v.getVirtualItems().map((r) => r.index),

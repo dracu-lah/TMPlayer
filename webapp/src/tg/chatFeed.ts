@@ -10,6 +10,8 @@ export interface PageFeed {
     done: boolean
     /** The oldest message id read so far; none before the first page. */
     reached?: number
+    /** When the oldest of those was posted, in seconds. */
+    reachedAt?: number
     /** Its last ask failed: asked again with the next page, holding nothing back meanwhile. */
     failed?: boolean
 }
@@ -39,7 +41,7 @@ export interface FeedAnswer<M> {
  * their places move, so the listing never reaches further than the videos it has. Throws when every
  * search asked for failed.
  */
-export async function readRound<F extends PageFeed, M extends { id: number }>(
+export async function readRound<F extends PageFeed, M extends { id: number; date?: Date }>(
     r: Rules,
     feeds: readonly F[],
     ask: (feed: F) => Promise<FeedAnswer<M>>,
@@ -57,7 +59,10 @@ export async function readRound<F extends PageFeed, M extends { id: number }>(
         if (a.status !== 'fulfilled') return
         f.next = a.value.next
         f.done = a.value.next === undefined || a.value.messages.length === 0
-        for (const m of a.value.messages) f.reached = Math.min(f.reached ?? m.id, m.id)
+        for (const m of a.value.messages) {
+            f.reached = Math.min(f.reached ?? m.id, m.id)
+            if (m.date) f.reachedAt = Math.min(f.reachedAt ?? Infinity, m.date.getTime() / 1000)
+        }
     })
 }
 
@@ -75,3 +80,6 @@ export async function readPage(feeds: readonly PageFeed[], listed: () => number,
         if (listed() > had) return
     }
 }
+
+/** Every search has been read back past `since` (seconds, an Added filter's edge): Telegram answers newest first, so nothing older can match. */
+export const readPast = (feeds: readonly PageFeed[], since: number) => since > 0 && feeds.every((f) => f.done || (f.reachedAt ?? Infinity) < since)

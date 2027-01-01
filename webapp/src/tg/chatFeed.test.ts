@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as core from '../rules/core/tmplayer-rules.mjs'
 import type { Rules, Video } from '../rules'
-import { listedOf, readPage, readRound, type PageFeed } from './chatFeed.ts'
+import { listedOf, readPage, readPast, readRound, type PageFeed } from './chatFeed.ts'
 
 const r = core as unknown as Rules
 
@@ -91,4 +91,12 @@ test('a search that fails holds nothing back and is asked again; both failing is
     assert.equal(c.listed()[0], 130)
     c.failing.add('file').add('video')
     await assert.rejects(c.page())
+})
+
+test('a date filter is at its edge once every search has been read back past it', () => {
+    const feed = (reachedAt?: number, done = false): PageFeed => ({ next: 1, done, reachedAt })
+    assert.ok(!readPast([feed(50), feed(150)], 100))
+    assert.ok(readPast([feed(50), feed(150, true)], 100))
+    assert.ok(!readPast([feed(50), feed()], 100))
+    assert.ok(!readPast([feed(50)], 0))
 })

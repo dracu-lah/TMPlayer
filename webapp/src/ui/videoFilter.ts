@@ -48,10 +48,26 @@ export function filterState(o: { on: number; query: boolean; showAll: boolean; s
  * Keep looking, never the whole chat. Changing a filter starts the three again but never past `AUTO_TOTAL` for the visit.
  */
 export function wantsMore(o: { state: FilterState; shown: number; done: boolean; busy: boolean; failed: boolean; auto: number; total: number }): boolean {
-    if (o.state !== 'hides-all' && o.state !== 'hides-some' && o.state !== 'on') return false
-    if (o.done || o.busy || o.failed || o.auto >= AUTO_PAGES || o.total >= AUTO_TOTAL) return false
+    if (!filtering(o.state) || o.done || o.busy || o.failed || !readsByItself({ ...o, idle: 0 })) return false
     return o.shown < ENOUGH
 }
+
+/** Filters are screening the grid (words pause them, Show them sets them aside). */
+export const filtering = (state: FilterState) => state === 'hides-all' || state === 'hides-some' || state === 'on'
+
+/**
+ * The one limit on a read the viewer did not ask for, whichever way it is asked (a short grid, or a grid left at
+ * its foot): with a filter on, [AUTO_PAGES] a filter and [AUTO_TOTAL] a visit; with none, and under words, until
+ * [IDLE_PAGES] pages in a row added no card. A scroll, a key or Keep looking is the viewer's own ask, and starts
+ * the count again.
+ */
+export function readsByItself(o: { state: FilterState; auto: number; total: number; idle: number }): boolean {
+    if (filtering(o.state)) return o.auto < AUTO_PAGES && o.total < AUTO_TOTAL
+    return o.idle < IDLE_PAGES
+}
+
+/** Pages in a row that brought no new card before a grid with no filter stops paging by itself. */
+export const IDLE_PAGES = 3
 
 /** VideoFaceting.AUTO_PAGES: pages a short filtered grid asks for by itself. */
 export const AUTO_PAGES = 3

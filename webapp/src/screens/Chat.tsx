@@ -18,7 +18,7 @@ import { showToast } from '../ui/Toast'
 import { createLatest, isAbort } from '../ui/loadStates'
 import { idle, type WorkStatus } from '../ui/workStatus'
 import { WorkStatusLine } from '../ui/WorkStatusLine'
-import { AUTO_PAGES, AUTO_TOTAL, cleanFacets, filterLabel, filterState, filtersOn, NO_FACETS, NO_PREF, randomScope, wantsMore, type ChatFilter, type ChatPref, type Facets } from '../ui/videoFilter'
+import { AUTO_PAGES, AUTO_TOTAL, cleanFacets, filtering, filterLabel, filterState, filtersOn, IDLE_PAGES, NO_FACETS, NO_PREF, randomScope, readsByItself, wantsMore, type ChatFilter, type ChatPref, type Facets } from '../ui/videoFilter'
 import { ChatPicture } from './ChatPicture'
 import { knownChat } from '../ui/chatState'
 import { chatName, StarButton } from './Chats'
@@ -34,9 +34,6 @@ import './topics.css'
 import { setPageName } from '../ui/pageTitle'
 import type { ChatPage, ChatView, RpcError, Tile } from '../tg/types'
 import { chatNoMatch } from '../ui/finalWords'
-
-/** Pages in a row that brought no new card before the list stops paging by itself and offers a button. */
-const IDLE_PAGES = 3
 
 /**
  * One chat's videos as the app arranges them: shows, copies and pieces folded together by its
@@ -208,10 +205,23 @@ export function Chat() {
     onCleanup(stopReading)
     onCleanup(onGlobal(document, 'visibilitychange', () => document.visibilityState === 'hidden' && stopReading()))
 
-    // Scrolling to the foot always asks for the next page (infinite scroll, no More button).
-    const atEnd = (auto = false) => {
-        const p = page()
-        if (!p || p.done || busy() || whole() !== null || moreFailed() || (auto && idlePages() >= IDLE_PAGES)) return
+    // Nothing more for this view: the chat is read, or an Added filter's edge has been passed.
+    const finished = () => !!page()?.done || !!page()?.ended
+    const mayAsk = () => !!page() && !finished() && !busy() && whole() === null && !moreFailed()
+    // Reading on (infinite scroll, no More button). A grid left at its foot asks by itself, within one limit (ui/videoFilter.ts).
+    const atEnd = () => {
+        if (!mayAsk() || !readsByItself({ state: state(), auto: autoPages(), total: autoTotal(), idle: idlePages() })) return
+        if (filtering(state())) {
+            setAutoPages(autoPages() + 1)
+            setAutoTotal(autoTotal() + 1)
+        }
+        run('more')
+    }
+    // The viewer's own ask (a scroll or a key toward the foot, Keep looking): always read, and the count starts again.
+    const readOnAsked = () => {
+        if (!mayAsk()) return
+        setIdlePages(0)
+        setAutoPages(0)
         run('more')
     }
 
@@ -260,19 +270,15 @@ export function Chat() {
     createEffect(() => {
         const p = page()
         if (!p || whole() !== null) return
-        if (wantsMore({ state: state(), shown: p.tiles.length, done: p.done, busy: !!busy(), failed: moreFailed(), auto: autoPages(), total: autoTotal() })) {
+        if (wantsMore({ state: state(), shown: p.tiles.length, done: p.done || !!p.ended, busy: !!busy(), failed: moreFailed(), auto: autoPages(), total: autoTotal() })) {
             setAutoPages(autoPages() + 1)
             setAutoTotal(autoTotal() + 1)
             run('more')
         }
     })
-    const keepLookingFilter = () => (state() === 'hides-all' || state() === 'hides-some') && !!page() && !page()!.done && !busy() && !moreFailed() && (autoPages() >= AUTO_PAGES || autoTotal() >= AUTO_TOTAL)
+    const keepLookingFilter = () => (state() === 'hides-all' || state() === 'hides-some') && !!page() && !finished() && !busy() && !moreFailed() && (autoPages() >= AUTO_PAGES || autoTotal() >= AUTO_TOTAL)
     // The visit's budget of pages read by itself is spent: said, with Keep looking as the way on (one page a press).
     const budgetSpent = () => keepLookingFilter() && autoTotal() >= AUTO_TOTAL
-    const keepLooking = () => {
-        setIdlePages(0)
-        run('more')
-    }
     const why = () =>
         filterLabel(pref(), facetsNow(), (key) => t(key as Parameters<typeof t>[0]), (bit) => {
             const genre = page()?.genres.find((g) => g.bit === bit)
@@ -350,7 +356,7 @@ export function Chat() {
     const noMatchState = () => {
         const p = page()
         if (!p || state() === 'hides-all' || !view().query) return 'no'
-        return chatNoMatch({ done: p.done, busy: !!busy(), failed: moreFailed(), found: p.tiles.length })
+        return chatNoMatch({ done: finished(), busy: !!busy(), failed: moreFailed(), found: p.tiles.length })
     }
     const noMatch = () => {
         if (noMatchState() === 'no') return null
@@ -612,7 +618,7 @@ export function Chat() {
                         <button class="outline-button" type="button" onClick={() => setFilterPaused(true)}>{t('grid.filter_show_them')}</button>
                     </Show>
                     <Show when={keepLookingFilter()}>
-                        <button class="outline-button" type="button" onClick={keepLooking}>{t('common.keep_looking')}</button>
+                        <button class="outline-button" type="button" onClick={readOnAsked}>{t('common.keep_looking')}</button>
                     </Show>
                     <button class="outline-button" type="button" onClick={clearFilter}>{t('grid.filter_clear')}</button>
                 </div>
@@ -622,7 +628,7 @@ export function Chat() {
                     <p class="muted">{t('grid.filter_hides_all', { count: page()!.total, filter: why() })}</p>
                     <button class="primary" type="button" onClick={clearFilter} data-tv-first>{t('grid.filter_clear')}</button>
                     <Show when={keepLookingFilter()}>
-                        <button class="outline-button" type="button" onClick={keepLooking}>{t('common.keep_looking')}</button>
+                        <button class="outline-button" type="button" onClick={readOnAsked}>{t('common.keep_looking')}</button>
                     </Show>
                 </div>
             </Show>
@@ -641,23 +647,16 @@ export function Chat() {
             <Show when={empty()}>
                 <p class="muted">{empty()}</p>
             </Show>
-            <VideoList cards={cards()} label={title()} onEnd={atEnd} sponsored={page()?.sponsored} sponsoredBetween={page()?.sponsoredBetween} />
+            <VideoList cards={cards()} label={title()} onEnd={atEnd} onViewerEnd={readOnAsked} sponsored={page()?.sponsored} sponsoredBetween={page()?.sponsoredBetween} />
             <div class="list-foot">
                 <WorkStatusLine status={footStatus()} />
                 <Show when={moreFailed()}>
                     <p class="error" role="alert">{t('grid.more_failed')}</p>
                     <button class="link" type="button" onClick={() => run('more')}>{t('common.try_again')}</button>
                 </Show>
-                {/* A search that has not read the whole chat: the rest on a press, as the apps' Keep looking. */}
-                <Show when={view().query && page() && !page()!.done && !busy() && !moreFailed() && (idlePages() >= IDLE_PAGES || !page()!.tiles.length)}>
-                    <button
-                        class="link"
-                        type="button"
-                        onClick={() => {
-                            setIdlePages(0)
-                            run('more')
-                        }}
-                    >
+                {/* Reading stopped short of the chat's start (no new card for a while, or a search with none yet): the rest on a press, as the apps' Keep looking. A filter has its own, above. */}
+                <Show when={page() && !finished() && !busy() && !moreFailed() && whole() === null && !filtering(state()) && (idlePages() >= IDLE_PAGES || (!!view().query && !page()!.tiles.length))}>
+                    <button class="link" type="button" onClick={readOnAsked}>
                         {t('common.keep_looking')}
                     </button>
                 </Show>

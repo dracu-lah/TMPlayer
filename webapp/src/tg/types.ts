@@ -234,6 +234,8 @@ export interface ChatPage {
     lengths: { videos: number; seconds: number; unlengthed: number }
     /** Every video in the chat is loaded. */
     done: boolean
+    /** An Added filter's edge has been passed: older posts cannot match, though the chat goes on. */
+    ended?: boolean
     /** The compressed files posted in the chat, which cannot be played. */
     archives: ArchiveRow[]
     selfDestructing: number

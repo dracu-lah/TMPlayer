@@ -616,7 +616,7 @@ const isSponsored = (e: CardData | SponsoredItem): e is SponsoredItem => !('item
  * A grid of portrait cards, drawn a few rows at a time. `onEnd` asks for more near the foot. A
  * channel's sponsored messages take rows of their own, spaced as Telegram asks.
  */
-export function VideoList(props: { cards: CardData[]; label?: string; onEnd?: () => void; sponsored?: SponsoredItem[]; sponsoredBetween?: number }) {
+export function VideoList(props: { cards: CardData[]; label?: string; onEnd?: () => void; onViewerEnd?: () => void; sponsored?: SponsoredItem[]; sponsoredBetween?: number }) {
     useWarmDataCentres(() => props.cards.map((c) => c.item))
     useObservedCovers(() => props.cards.map((c) => c.item))
     onCleanup(() => clearTimeout(hoverTimer))
@@ -630,7 +630,7 @@ export function VideoList(props: { cards: CardData[]; label?: string; onEnd?: ()
     // The Details layout (Sort and filter > Layout, kept on this device): one row per video, a few across on a wide screen.
     const rows = () => settings().videoLayout === 'details'
     return (
-        <VirtualGrid items={entryKeys()} layout={rows() ? rowLayout : cardLayout} rowClass={rows() ? 'drows' : 'cards'} label={props.label} onEnd={props.onEnd} onColumns={setCols} wide={(k) => k.startsWith('ad:')}>
+        <VirtualGrid items={entryKeys()} layout={rows() ? rowLayout : cardLayout} rowClass={rows() ? 'drows' : 'cards'} label={props.label} onEnd={props.onEnd} onViewerEnd={props.onViewerEnd} onColumns={setCols} wide={(k) => k.startsWith('ad:')}>
             {(key) => {
                 let kept: CardData | SponsoredItem
                 const entry = () => (kept = entryByKey().get(key) ?? kept)
