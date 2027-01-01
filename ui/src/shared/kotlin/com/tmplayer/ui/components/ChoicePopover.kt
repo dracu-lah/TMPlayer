@@ -232,7 +232,9 @@ private fun PopoverCard(
     var here by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // The card keeps clear of the status bar and the foot of the screen: a long list of years stood
     // over the clock on a phone on its side (phone round of build 17). Nothing on a television.
+    // The app's floating bar is drawn over its pages, so the card also ends above that.
     val safe = WindowInsets.safeDrawing
+    val chrome = LocalBottomChrome.current
     Box(Modifier.fillMaxSize().onGloballyPositioned { here = it }) {
         val origin = remember { mutableStateOf(TransformOrigin(0.5f, 1f)) }
         AnimatedVisibility(
@@ -245,7 +247,7 @@ private fun PopoverCard(
                 val own = here?.positionInWindow() ?: Offset.Zero
                 val top = (safe.getTop(this) - own.y.roundToInt()).coerceAtLeast(0)
                 val below = window.containerSize.height - (own.y.roundToInt() + constraints.maxHeight)
-                val bottom = (safe.getBottom(this) - below.coerceAtLeast(0)).coerceAtLeast(0)
+                val bottom = (maxOf(safe.getBottom(this), chrome.roundToPx()) - below.coerceAtLeast(0)).coerceAtLeast(0)
                 val tallest = if (constraints.hasBoundedHeight) (constraints.maxHeight - top - bottom - margin * 2).coerceAtLeast(0) else constraints.maxHeight
                 val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = tallest))
                 val button = anchor.bounds?.translate(-own.x, -own.y)
