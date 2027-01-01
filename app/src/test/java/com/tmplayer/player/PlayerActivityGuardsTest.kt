@@ -68,4 +68,11 @@ class PlayerActivityGuardsTest {
         assertTrue("com.tmplayer.data.runCatchingCancellable { Td.localFileAvailability(fileId) }" in wait)
         assertFalse(" runCatching { Td.localFileAvailability" in wait)
     }
+
+    @Test
+    fun `the next episode's preload is built on a binding of its own, never the player's`() {
+        val build = body("private fun buildWarmEntry(")
+        assertTrue("val preloadRenderers = buildRenderersFactory(spec, WarmPlayerPool.Binding(), decoderGate)" in build)
+        assertTrue("preloadRenderersFactory = preloadRenderers," in build)
+    }
 }

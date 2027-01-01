@@ -202,6 +202,8 @@ import com.tmplayer.data.release
 import com.tmplayer.data.updateScheduler
 import com.tmplayer.online.OnlineSubtitles
 import com.tmplayer.player.AudioDownmix
+import com.tmplayer.player.PlayerVolume
+import com.tmplayer.i18n.L
 import com.tmplayer.player.SubtitlePosition
 import com.tmplayer.player.SubtitleSize
 import com.tmplayer.player.SubtitleStyle
@@ -532,6 +534,7 @@ fun SettingsScreen(
     val autoplayNext by settings.autoplayNext.collectAsStateWithLifecycle(initialValue = true)
     val videosOpen by settings.videosOpen.collectAsStateWithLifecycle(initialValue = VideosOpen.Sideways)
     val deviceAudioDelay by settings.deviceAudioDelay.collectAsStateWithLifecycle(initialValue = 0L)
+    val playerVolume by settings.playerVolume.collectAsStateWithLifecycle(initialValue = PlayerVolume.FULL)
     val playChatOrder by settings.playChatOrder.collectAsStateWithLifecycle(initialValue = false)
     val playAllSkipWatched by settings.playAllSkipWatched.collectAsStateWithLifecycle(initialValue = false)
     val keepRepeat by settings.keepRepeat.collectAsStateWithLifecycle(initialValue = false)
@@ -1849,6 +1852,23 @@ fun SettingsScreen(
                                     // The row goes with the delay: the remote moves to the one above first.
                                     if (!touch) focus.moveFocus(FocusDirection.Up)
                                     scope.launch { settings.setDeviceAudioDelay(0) }
+                                },
+                            )
+                        }
+                    }
+
+                    // Turned down from the player's menu and kept for every video: here to be seen and put back.
+                    if (playerVolume < PlayerVolume.FULL) {
+                        item(key = "player_volume") {
+                            val focus = LocalFocusManager.current
+                            ActionRow(
+                                title = s.playerVolumeLevel,
+                                subtitle = L.messages.formatter.scalePercent(playerVolume),
+                                icon = ImageVector.vectorResource(R.drawable.ic_volume),
+                                action = s.playerVolumeLevelFull(L.messages.formatter.scalePercent(PlayerVolume.FULL)),
+                                onClick = {
+                                    if (!touch) focus.moveFocus(FocusDirection.Up)
+                                    scope.launch { settings.setPlayerVolume(PlayerVolume.FULL) }
                                 },
                             )
                         }

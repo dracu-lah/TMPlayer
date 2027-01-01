@@ -71,6 +71,24 @@ class LibraryIndexTest {
     private fun ids(result: LibraryResult) = result.hits.map { it.entry.messageId }
 
     @Test
+    fun `a row kept under a title cut at its decade is read again from its name`() {
+        fun now(id: Long, name: String) = LibraryIndex.entryOf(video(id, name))
+        fun cutAt1970(id: Long, name: String) =
+            now(id, name).let { it.copy(year = 1970, showKey = if (it.showKey.isEmpty()) "" else "harbour lights in the") }
+
+        val episode = "Harbour_Lights_in_the_1970s_S01E01.mkv"
+        val single = "Harbour.Lights.of.the.1970s.1080p.mkv"
+        val dated = "Harbour Notes (1970) x264.mkv"
+        val kept = listOf(cutAt1970(1, episode), cutAt1970(2, single), now(3, dated))
+        LibraryIndex.load(LibraryIndex.epoch(), LibraryFile(kept, false))
+
+        val read = LibraryIndex.snapshot().file.entries.associateBy { it.messageId }
+        assertEquals(now(1, episode), read[1L])
+        assertEquals(0, read.getValue(2).year)
+        assertEquals(now(3, dated), read[3L])
+    }
+
+    @Test
     fun `a listed video is found, through KnownMedia`() {
         KnownMedia.note(listOf(video(1), video(2)))
         assertEquals(listOf(2L, 1L), ids(ask()))

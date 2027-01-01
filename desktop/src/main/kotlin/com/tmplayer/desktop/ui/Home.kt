@@ -1,6 +1,7 @@
 package com.tmplayer.desktop.ui
 
 import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.TmMenuItem
 import com.tmplayer.ui.components.pressScale
@@ -1043,6 +1044,8 @@ internal fun ContinueCell(
     // Parsed once per card, not on each recomposition.
     val lines = remember(item, s) { com.tmplayer.ui.browse.continueLines(item, s) }
     val factsLine = remember(lines, chatTitle, item) { com.tmplayer.ui.browse.continueFactsLine(lines, telegramFacts(chatTitle, item)) }
+    val toast = rememberToast()
+    val undoToast = com.tmplayer.ui.components.rememberActionToast()
     Poster(
         state = state,
         nav = null,
@@ -1058,6 +1061,16 @@ internal fun ContinueCell(
         titleText = lines.title,
         // The episode ("S2 E4") first, then where it came from and what the file is: Telegram's facts.
         subtitle = factsLine,
+        // The History page's line: at once, with Undo. Undo runs on the process's scope, as the card
+        // has left the page by the time it is pressed.
+        extraMenu = { close ->
+            TmMenuItem(text = { Text(s.browseRemoveFromHistory) }, onClick = {
+                close()
+                runHistoryEdit(com.tmplayer.platform.Background.scope, state, undoToast, toast, { s.browseRemovedFromHistory(it) }, s.browseUndo) { st, w ->
+                    com.tmplayer.data.HistoryEdits.removeContinueCards(st, w, listOf(record))
+                }
+            })
+        },
         onDetails = { refocus ->
             state.openDetail(DetailRequest(item = item, chatTitle = chatTitle, outsideChat = true, onClosed = refocus))
         },
