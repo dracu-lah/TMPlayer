@@ -324,6 +324,11 @@ if (flags.has('newfiles')) {
     fill(150, (i) => msg(quiet, `Spool ${letters(i)}.mp4`, { file: 'h264-aac.mp4', video: true }))
     fill(100, (i) => msg(quiet, `Late Reel ${letters(i)}.mkv`, { file: 'h264-aac.mkv' }))
 }
+// `buriedvideos`: 150 videos, then six hundred documents newer than all of them, more than one page's rounds read.
+if (flags.has('buriedvideos')) {
+    fill(150, (i) => msg(quiet, `Spool ${letters(i)}.mp4`, { file: 'h264-aac.mp4', video: true }))
+    fill(600, (i) => msg(quiet, `Leaflet ${letters(i)}.pdf`, { size: 2000 }))
+}
 if (flags.has('longrare')) fill(3000, (i) => msg(quiet, `Spool ${letters(i)}${i % 300 === 299 ? ' HDR' : ''}.mp4`, { file: 'h264-aac.mp4', video: true }))
 if (flags.has('longshows')) fill(3000, (i) => msg(quiet, `Kite Harbour ${'abcde'[i % 5]} S${1 + Math.floor(i / 500)}E${1 + (Math.floor(i / 5) % 100)}.mp4`, { file: 'h264-aac.mp4', video: true }))
 if (flags.has('longold')) {
@@ -506,6 +511,7 @@ if (flags.has('tagged')) {
 const filterOf = (m: Msg) => ((m.media.type as string) === 'photo' ? 'inputMessagesFilterPhotos' : m.isVideo ? 'inputMessagesFilterVideo' : 'inputMessagesFilterDocument')
 
 const fold = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+let videoFloodEnds = 0
 /** The picker's counts asked so far (the `countflood` case refuses after twenty). */
 let countsAsked = 0
 /** Group ids whose topics were asked once already (the `topicflood` case answers a flood wait the first time only). */
@@ -756,6 +762,13 @@ export class TelegramClient {
         // `showfails`: a chat's search with words fails while the flag is on (the video page's read for its show).
         if (p.query && (await live()).has('showfails')) throw rpcError('INTERNAL_SERVER_ERROR', 500)
         const wantVideo = p.filter._ === 'inputMessagesFilterVideo'
+        // `videoflood:N`: the quiet chat's video search is told to wait, for N seconds from the first ask; its files still answer.
+        const halfFlood = [...flags].find((f) => f.startsWith('videoflood:'))
+        if (halfFlood && wantVideo && p.chatId === quiet.id) {
+            videoFloodEnds ||= Date.now() + Number(halfFlood.split(':')[1]) * 1000
+            const left = Math.ceil((videoFloodEnds - Date.now()) / 1000)
+            if (left > 0) throw Object.assign(rpcError(`FLOOD_WAIT_${left}`, 420), { seconds: left })
+        }
         if (hugeCount(p.chatId) > 0) {
             // The account of the scale test: a page of the chat's places, newest first, made now.
             const chat = peers.get(p.chatId)!

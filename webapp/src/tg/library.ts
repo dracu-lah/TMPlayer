@@ -24,7 +24,7 @@ import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
 import { forgetFolderPages } from './folderPage'
 import { firstThenSpelled } from './spelled'
-import { arrangedFor, listedOf, newestFirst, readPage, readPast, readRound, type PageFeed } from './chatFeed.ts'
+import { arrangedFor, listedOf, missingOf, newestFirst, readPage, readPast, readRound, type PageFeed } from './chatFeed.ts'
 import { createFollow, unheard } from './followChats'
 import { ALBUM_READS, keptOrder, readTyped, searchFeeds, tileIds, trustedIds, type SearchFeed } from './searchKeep'
 import type { ArchiveRow, Browsed, CopyRef, ChatPage, ChatView, Found, GenreChoice, GenreRow, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
@@ -240,12 +240,12 @@ const threadOf = (s: ChatState) => (s.topic ? { threadId: s.topic.id } : {})
 /** The chat's next page: the next hundred of the kinds (videos, files) that hold its listing back ([readRound]), through the rules. */
 async function loadPage(tg: TelegramClient, s: ChatState): Promise<void> {
     const r = await rules()
-    await readPage(s.feeds, () => listedOf(r, s.videos.values(), s.feeds).length, () => loadRound(tg, r, s))
+    await readPage(s.feeds, () => listedOf(r, s.videos.values(), s.feeds).length, (skip) => loadRound(tg, r, s, skip))
 }
 
-async function loadRound(tg: TelegramClient, r: Rules, s: ChatState): Promise<void> {
+async function loadRound(tg: TelegramClient, r: Rules, s: ChatState, skip: Set<PageFeed>): Promise<boolean> {
     try {
-        await readRound<Feed & PageFeed, Message>(
+        const asked = await readRound<Feed & PageFeed, Message>(
             r,
             s.feeds,
             async (f) => {
@@ -256,8 +256,10 @@ async function loadRound(tg: TelegramClient, r: Rules, s: ChatState): Promise<vo
                 for (const m of messages) s.found.delete(`${s.id}:${m.id}`)
                 absorb(r, s, [...messages, ...(await albumPhotosFor(tg, r, s, messages))], s.videos)
             },
+            skip,
         )
         await readPieceHeads(tg, r, [...s.videos.values()])
+        return asked
     } finally {
         s.version++
     }
@@ -761,7 +763,10 @@ export async function chatPage(tg: TelegramClient, chatId: number, view: ChatVie
         while (chats.size > KEEP_CHATS) chats.delete(chats.keys().next().value!)
     }
     const arranged = arrangedFor(signal, () => arrange(s!, view))
-    return query && s.searches.get(query.toLowerCase())?.later ? { ...arranged, spellingsPending: true } : arranged
+    // Not part of the kept page: a wait's seconds run down.
+    const missing = query ? undefined : missingOf(s.feeds)
+    if (query && s.searches.get(query.toLowerCase())?.later) return { ...arranged, spellingsPending: true }
+    return missing ? { ...arranged, missing } : arranged
 }
 
 /** Home's chats, read from their newest message and kept a few minutes; an opened chat's own state is reused. */

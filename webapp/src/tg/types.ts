@@ -236,6 +236,8 @@ export interface ChatPage {
     done: boolean
     /** An Added filter's edge has been passed: older posts cannot match, though the chat goes on. */
     ended?: boolean
+    /** One of the chat's searches (videos, files) failed, so its videos are not all listed: the flood wait's seconds left, 0 for none. */
+    missing?: { wait: number }
     /** The compressed files posted in the chat, which cannot be played. */
     archives: ArchiveRow[]
     selfDestructing: number

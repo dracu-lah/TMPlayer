@@ -66,6 +66,14 @@ export function readsByItself(o: { state: FilterState; auto: number; total: numb
     return o.idle < IDLE_PAGES
 }
 
+/**
+ * Whether Keep looking is offered on an unfinished chat: nothing more is read by itself. With a filter on, its
+ * budget is spent; with none, [IDLE_PAGES] pages added no card, or there is no card at all (an empty grid never asks).
+ */
+export function offersKeepLooking(o: { state: FilterState; auto: number; total: number; idle: number; shown: number }): boolean {
+    return !readsByItself(o) || (!filtering(o.state) && o.shown === 0)
+}
+
 /** Pages in a row that brought no new card before a grid with no filter stops paging by itself. */
 export const IDLE_PAGES = 3
 

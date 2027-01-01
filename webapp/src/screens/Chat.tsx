@@ -18,7 +18,7 @@ import { showToast } from '../ui/Toast'
 import { createLatest, isAbort } from '../ui/loadStates'
 import { idle, type WorkStatus } from '../ui/workStatus'
 import { WorkStatusLine } from '../ui/WorkStatusLine'
-import { AUTO_PAGES, AUTO_TOTAL, cleanFacets, filtering, filterLabel, filterState, filtersOn, IDLE_PAGES, NO_FACETS, NO_PREF, randomScope, readsByItself, wantsMore, type ChatFilter, type ChatPref, type Facets } from '../ui/videoFilter'
+import { AUTO_TOTAL, cleanFacets, filtering, filterLabel, filterState, filtersOn, NO_FACETS, NO_PREF, offersKeepLooking, randomScope, readsByItself, wantsMore, type ChatFilter, type ChatPref, type Facets } from '../ui/videoFilter'
 import { ChatPicture } from './ChatPicture'
 import { knownChat } from '../ui/chatState'
 import { chatName, StarButton } from './Chats'
@@ -187,6 +187,9 @@ export function Chat() {
             setMoreFailed(false)
             return { wait }
         }
+        // Half the chat's searches failed: sit its wait out, or stop where asking again at once would only fail.
+        const missing = page()?.missing
+        if (missing) return missing.wait > 0 ? { wait: missing.wait } : 'failed'
         return page()?.done ? 'done' : 'more'
     }
     const readAll = () => {
@@ -204,6 +207,14 @@ export function Chat() {
     createEffect(on(() => [chatId(), topic(), search.q], stopReading, { defer: true }))
     onCleanup(stopReading)
     onCleanup(onGlobal(document, 'visibilitychange', () => document.visibilityState === 'hidden' && stopReading()))
+
+    // One search told to wait: asked again once the wait is over.
+    createEffect(() => {
+        const wait = page()?.missing?.wait
+        if (!wait) return
+        const timer = window.setTimeout(() => !busy() && whole() === null && run('more'), wait * 1000 + 250)
+        onCleanup(() => clearTimeout(timer))
+    })
 
     // Nothing more for this view: the chat is read, or an Added filter's edge has been passed.
     const finished = () => !!page()?.done || !!page()?.ended
@@ -276,7 +287,9 @@ export function Chat() {
             run('more')
         }
     })
-    const keepLookingFilter = () => (state() === 'hides-all' || state() === 'hides-some') && !!page() && !finished() && !busy() && !moreFailed() && (autoPages() >= AUTO_PAGES || autoTotal() >= AUTO_TOTAL)
+    const keepLooking = () =>
+        !!page() && !finished() && !busy() && !moreFailed() && whole() === null && offersKeepLooking({ state: state(), auto: autoPages(), total: autoTotal(), idle: idlePages(), shown: page()!.tiles.length })
+    const keepLookingFilter = () => filtering(state()) && keepLooking()
     // The visit's budget of pages read by itself is spent: said, with Keep looking as the way on (one page a press).
     const budgetSpent = () => keepLookingFilter() && autoTotal() >= AUTO_TOTAL
     const why = () =>
@@ -650,13 +663,23 @@ export function Chat() {
             <VideoList cards={cards()} label={title()} onEnd={atEnd} onViewerEnd={readOnAsked} sponsored={page()?.sponsored} sponsoredBetween={page()?.sponsoredBetween} />
             <div class="list-foot">
                 <WorkStatusLine status={footStatus()} />
+                <Show when={!moreFailed() && whole() === null && page()?.missing}>
+                    {(missing) => (
+                        <>
+                            <p class="error" role="alert">{missing().wait ? t('errors.flood_wait', { wait: waitPhrase(missing().wait) }) : t('grid.more_failed')}</p>
+                            <Show when={!missing().wait}>
+                                <button class="link" type="button" disabled={!!busy()} onClick={() => run('more')}>{t('common.try_again')}</button>
+                            </Show>
+                        </>
+                    )}
+                </Show>
                 <Show when={moreFailed()}>
                     <p class="error" role="alert">{t('grid.more_failed')}</p>
                     <button class="link" type="button" onClick={() => run('more')}>{t('common.try_again')}</button>
                 </Show>
-                {/* Reading stopped short of the chat's start (no new card for a while, or a search with none yet): the rest on a press, as the apps' Keep looking. A filter has its own, above. */}
-                <Show when={page() && !finished() && !busy() && !moreFailed() && whole() === null && !filtering(state()) && (idlePages() >= IDLE_PAGES || (!!view().query && !page()!.tiles.length))}>
-                    <button class="link" type="button" onClick={readOnAsked}>
+                {/* Reading stopped short of the chat's start (no new card for a while, or none at all): the rest on a press, as the apps' Keep looking. A filter that hides videos has its own, above. */}
+                <Show when={state() !== 'hides-all' && state() !== 'hides-some' && keepLooking()}>
+                    <button class="link" type="button" onClick={readOnAsked} data-tv-first={page()!.tiles.length ? undefined : true}>
                         {t('common.keep_looking')}
                     </button>
                 </Show>
