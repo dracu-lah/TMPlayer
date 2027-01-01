@@ -376,7 +376,8 @@ export function AddChats() {
 
     // The TV's remote moves by where things stand, and Done floats at the foot of the page, so no arrow reaches it from the rows:
     // Right from a star goes to it, and Left, Up or Down from it back to the row the remote was on. Left from a star is its
-    // own row's tick: a row under the floating Done (a 720 p screen, the All chats switch above) would otherwise find Done nearer.
+    // own row's tick, and Right from a tick its own row's star: a row under the floating Done (a 720 p screen, the All chats switch
+    // above) would otherwise find Done nearer, by a pixel that differs between engines.
     let lastRow: HTMLElement | null = null
     let doneButton!: HTMLButtonElement
     const toDone = (el: HTMLElement) =>
@@ -392,6 +393,15 @@ export function AddChats() {
             if (dir !== 'right' || doneButton.disabled) return
             e.preventDefault()
             doneButton.focus()
+        })
+    const toStar = (el: HTMLElement) =>
+        el.addEventListener('tvmove', (e) => {
+            if ((e as CustomEvent).detail !== 'right') return
+            const star = el.closest('.chat-row')?.querySelector<HTMLElement>('.star')
+            // Right to left, the star stands on the other side: the focus map finds it.
+            if (!star || star.getBoundingClientRect().left < el.getBoundingClientRect().left) return
+            e.preventDefault()
+            star.focus()
         })
     const fromDone = (el: HTMLElement) =>
         el.addEventListener('tvmove', (e) => {
@@ -598,7 +608,7 @@ export function AddChats() {
                     ) : 'note' in item ? (
                         <p class="muted small picker-note">{item.note}</p>
                     ) : item.row.chat ? (
-                        <PickRowView chat={item.row.chat} disabled={allChats()} on={allChats() || shown().has(item.row.id)} onToggle={() => toggle(item.row.id)} onStar={() => (touched = true)} onFocused={(el) => (lastRow = el)} onStarRef={toDone} onShown={() => rowDwell.enter(String(item.row.id), () => {})} onGone={() => rowDwell.leave(String(item.row.id))} reason={item.row.band === 'recommended' ? t(belowBar() ? 'picker.reason_some' : 'picker.reason_many') : ''} />
+                        <PickRowView chat={item.row.chat} disabled={allChats()} on={allChats() || shown().has(item.row.id)} onToggle={() => toggle(item.row.id)} onStar={() => (touched = true)} onFocused={(el) => (lastRow = el)} onStarRef={toDone} onTickRef={toStar} onShown={() => rowDwell.enter(String(item.row.id), () => {})} onGone={() => rowDwell.leave(String(item.row.id))} reason={item.row.band === 'recommended' ? t(belowBar() ? 'picker.reason_some' : 'picker.reason_many') : ''} />
                     ) : (
                         <div class="picker-gone-row">
                             <span class="chat-name">{item.row.title}</span>
@@ -657,14 +667,14 @@ export function AddChats() {
     )
 }
 
-function PickRowView(props: { chat: ChatItem; on: boolean; disabled: boolean; onToggle: () => void; onStar: () => void; onShown: () => void; onGone: () => void; onFocused: (el: HTMLElement) => void; onStarRef: (el: HTMLElement) => void; reason: string }) {
+function PickRowView(props: { chat: ChatItem; on: boolean; disabled: boolean; onToggle: () => void; onStar: () => void; onShown: () => void; onGone: () => void; onFocused: (el: HTMLElement) => void; onStarRef: (el: HTMLElement) => void; onTickRef: (el: HTMLElement) => void; reason: string }) {
     // On screen: the picker counts it once it has stayed (the row is drawn only while it is near the screen).
     onMount(props.onShown)
     onCleanup(props.onGone)
     return (
         <div class="chat-row" onFocusIn={(e) => props.onFocused(e.target as HTMLElement)}>
             <label class="pick-chat">
-                <input type="checkbox" class="chat-tick" checked={props.on} disabled={props.disabled} onChange={props.onToggle} aria-label={chatName(props.chat)} />
+                <input type="checkbox" class="chat-tick" ref={props.onTickRef} checked={props.on} disabled={props.disabled} onChange={props.onToggle} aria-label={chatName(props.chat)} />
                 <ChatPicture photo={props.chat.photo} name={chatName(props.chat)} self={props.chat.self} />
                 <span class="chat-text">
                     <span class="chat-name">{chatName(props.chat)}</span>
