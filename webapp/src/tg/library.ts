@@ -24,6 +24,7 @@ import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
 import { forgetFolderPages } from './folderPage'
 import { firstThenSpelled } from './spelled'
+import { listedOf, newestFirst, readPage, readRound, type PageFeed } from './chatFeed.ts'
 import { createFollow, unheard } from './followChats'
 import { ALBUM_READS, keptOrder, readTyped, searchFeeds, tileIds, trustedIds, type SearchFeed } from './searchKeep'
 import type { ArchiveRow, Browsed, CopyRef, ChatPage, ChatView, Found, GenreChoice, GenreRow, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
@@ -96,7 +97,7 @@ interface ChatState {
     protected: boolean
     /** A channel, which carries Telegram's sponsored messages. */
     channel: boolean
-    feeds: Feed[]
+    feeds: (Feed & PageFeed)[]
     videos: Map<string, Video>
     items: Map<string, VideoItem>
     /**
@@ -235,24 +236,30 @@ async function openState(tg: TelegramClient, chatId: number, topic = 0): Promise
 /** A topic's reads go through its thread: only its messages come. */
 const threadOf = (s: ChatState) => (s.topic ? { threadId: s.topic.id } : {})
 
-/** The next hundred of each kind (videos, files) the chat has not sent yet, through the rules. */
+/** The chat's next page: the next hundred of the kinds (videos, files) that hold its listing back ([readRound]), through the rules. */
 async function loadPage(tg: TelegramClient, s: ChatState): Promise<void> {
     const r = await rules()
-    const pages = await Promise.all(
-        s.feeds
-            .filter((f) => !f.done)
-            .map(async (f) => {
+    await readPage(s.feeds, () => listedOf(r, s.videos.values(), s.feeds).length, () => loadRound(tg, r, s))
+}
+
+async function loadRound(tg: TelegramClient, r: Rules, s: ChatState): Promise<void> {
+    try {
+        await readRound<Feed & PageFeed, Message>(
+            r,
+            s.feeds,
+            async (f) => {
                 const res = await tg.searchMessages({ chatId: s.id, filter: f.filter, limit: PAGE, offset: f.next, ...threadOf(s) })
-                f.next = res.next
-                f.done = res.next === undefined || res.length === 0
-                return res as Message[]
-            }),
-    )
-    const messages = pages.flat()
-    for (const m of messages) s.found.delete(`${s.id}:${m.id}`)
-    absorb(r, s, [...messages, ...(await albumPhotosFor(tg, r, s, messages))], s.videos)
-    await readPieceHeads(tg, r, [...s.videos.values()])
-    s.version++
+                return { messages: res as Message[], next: res.next }
+            },
+            async (messages) => {
+                for (const m of messages) s.found.delete(`${s.id}:${m.id}`)
+                absorb(r, s, [...messages, ...(await albumPhotosFor(tg, r, s, messages))], s.videos)
+            },
+        )
+        await readPieceHeads(tg, r, [...s.videos.values()])
+    } finally {
+        s.version++
+    }
 }
 
 /** Reads the heads that tell whole videos named as split parts from byte pieces (pieceHeads.ts). */
@@ -624,16 +631,19 @@ export function groupOf(id: string): { videos: Video[]; items: Map<string, Video
     return groups.get(id)
 }
 
-function arrange(s: ChatState, view: ChatView): ChatPage {
-    const key = `${copyEpoch}|${genreEpoch}|${rulesNow!.wholePartsCount()}|${JSON.stringify(view)}`
+/** `everything` lists what lies past the pages too (the player's neighbours of a video found there). */
+function arrange(s: ChatState, view: ChatView, everything = false): ChatPage {
+    const key = `${everything}|${copyEpoch}|${genreEpoch}|${rulesNow!.wholePartsCount()}|${JSON.stringify(view)}`
     if (s.kept && s.kept.version === s.version && s.kept.view === key) return s.kept.page
     const r = rulesNow!
     const query = view.query.trim()
     // The Last played order's times, by the version the view names (held once, not posted with every view).
     const lastPlayed = touchesFor(view.touches)
-    // Under words, what Telegram's search found beyond the loaded pages is listed with them.
-    const videos = [...s.videos.values()]
+    // Newest message first, and only as far back as the pages have read both kinds (chatFeed.ts). Words list
+    // everything, what Telegram's search found beyond the loaded pages with them.
+    const videos = query || everything ? [...s.videos.values()] : listedOf(r, s.videos.values(), s.feeds)
     if (query) for (const [id, v] of s.hits) if (!s.videos.has(id)) videos.push(v)
+    if (query || everything) newestFirst(videos)
     // Words list what Telegram found, whatever the chat's filters say: a filter would hide the very thing looked for.
     const shelf = r.shelfView(
         videos,
@@ -674,7 +684,7 @@ function arrange(s: ChatState, view: ChatView): ChatPage {
         languages: shelf.languages.slice(0, 40),
         years: shelf.years,
         genres: choicesOf(r, shelf.genres),
-        loaded: s.videos.size,
+        loaded: query ? s.videos.size : videos.length,
         lengths: { videos: shelf.videos, seconds: shelf.seconds, unlengthed: shelf.unlengthed },
         done: query ? searchDone(s, query) : done(s),
         archives: [...s.archives.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row),
@@ -1368,8 +1378,14 @@ async function cutRarSet(tg: TelegramClient, s: ChatState, id: string): Promise<
  */
 async function chatOrderAround(tg: TelegramClient, s: ChatState, view: ChatView, id: string): Promise<{ previous: VideoItem | null; next: VideoItem | null } | null> {
     for (let round = 0; ; round++) {
-        const tiles = arrange(s, { ...view, query: '', chatOrder: undefined }).tiles
-        const at = tiles.findIndex((tile) => videoId(tile.item) === id)
+        const order = { ...view, query: '', chatOrder: undefined }
+        let tiles = arrange(s, order).tiles
+        let at = tiles.findIndex((tile) => videoId(tile.item) === id)
+        // One found past the pages (a show page, an address) has its neighbours among everything held.
+        if (at < 0) {
+            tiles = arrange(s, order, true).tiles
+            at = tiles.findIndex((tile) => videoId(tile.item) === id)
+        }
         if (at < 0) return null
         if (at < tiles.length - 1 || done(s) || round >= MORE_PAGES) return { previous: tiles[at - 1]?.item ?? null, next: tiles[at + 1]?.item ?? null }
         try {

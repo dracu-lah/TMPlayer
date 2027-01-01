@@ -312,6 +312,24 @@ const messages = new Map<number, Msg[]>([
 
 // `genres`: two dozen dated releases in the quiet chat, enough for its Year and Genre groups.
 if (flags.has('genres')) for (let i = 0; i < 24; i++) messages.get(quiet.id)!.push(msg(quiet, `Paper.Kite.${2000 + i}.1080p.WEB-DL.mkv`, { file: 'h264-aac.mkv' }))
+// Long chats in the quiet room, for the chat grid's order and its reading on (filter.spec.ts). Names are made up, and
+// lettered rather than numbered so none reads as an episode or a part. `newfiles`: 150 videos, then a hundred files
+// newer than all of them. `longrare`: 3,000 videos, ten of them 4K. `longshows`: 3,000 episodes of five shows.
+// `longold`: 2,850 videos from years ago, then 150 from the last days.
+const letters = (i: number) => [2, 1, 0].map((k) => String.fromCharCode(97 + (Math.floor(i / 26 ** k) % 26))).join('')
+const fill = (count: number, make: (i: number) => Msg) => {
+    for (let i = 0; i < count; i++) messages.get(quiet.id)!.push(make(i))
+}
+if (flags.has('newfiles')) {
+    fill(150, (i) => msg(quiet, `Spool ${letters(i)}.mp4`, { file: 'h264-aac.mp4', video: true }))
+    fill(100, (i) => msg(quiet, `Late Reel ${letters(i)}.mkv`, { file: 'h264-aac.mkv' }))
+}
+if (flags.has('longrare')) fill(3000, (i) => msg(quiet, `Spool ${letters(i)}${i % 300 === 0 ? ' 2160p' : ''}.mp4`, { file: 'h264-aac.mp4', video: true }))
+if (flags.has('longshows')) fill(3000, (i) => msg(quiet, `Kite Harbour ${'abcde'[i % 5]} S${1 + Math.floor(i / 500)}E${1 + (Math.floor(i / 5) % 100)}.mp4`, { file: 'h264-aac.mp4', video: true }))
+if (flags.has('longold')) {
+    fill(2850, (i) => ({ ...msg(quiet, `Spool ${letters(i)}.mp4`, { file: 'h264-aac.mp4', video: true }), date: new Date(Date.UTC(2020, 0, 1) + i * 3600_000) }))
+    fill(150, (i) => ({ ...msg(quiet, `Late Reel ${letters(i)}.mp4`, { file: 'h264-aac.mp4', video: true }), date: new Date(Date.now() - (150 - i) * 60_000) }))
+}
 // `manyrecent`: four hundred more videos in Test Clips, for Recently added's See all to page through.
 if (flags.has('manyrecent')) {
     const letters = (n: number) => [0, 1, 2].map((k) => String.fromCharCode(97 + (Math.floor(n / 26 ** k) % 26))).join('')

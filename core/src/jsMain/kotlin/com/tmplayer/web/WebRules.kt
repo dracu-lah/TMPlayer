@@ -3,6 +3,7 @@
 
 package com.tmplayer.web
 
+import com.tmplayer.data.PageHorizon
 import com.tmplayer.data.AlbumPhoto
 import com.tmplayer.data.AlbumPosts
 import com.tmplayer.data.ArchiveFile
@@ -837,6 +838,22 @@ private fun mapped(raw: RawVideo): MediaItem? {
         ContentProtection.Verdict.Full -> item
         else -> item.copy(canBeSaved = false)
     }
+}
+
+/**
+ * Which of a chat's searches (videos, files) its next page asks, by core's [PageHorizon]: [next] is the
+ * oldest message id each has been read back to (0 for one not read yet). A [failed] search is asked
+ * again beside the others and holds nothing back.
+ */
+fun pageToAsk(next: Array<Double>, done: Array<Boolean>, failed: Array<Boolean>): Array<Boolean> {
+    val lanes = next.indices.map { PageHorizon.Lane(next[it].toLong(), done[it] || failed[it]) }
+    return PageHorizon.toAsk(lanes).mapIndexed { i, ask -> ask || (failed[i] && !done[i]) }.toTypedArray()
+}
+
+/** The oldest message id a chat's listing reaches while its searches are as these are: 0 for everything. */
+fun pageHorizon(next: Array<Double>, done: Array<Boolean>, failed: Array<Boolean>): Double {
+    val lanes = next.indices.map { PageHorizon.Lane(next[it].toLong(), done[it]) }
+    return PageHorizon.line(lanes, failed.toList(), lanes.map { null }).toDouble()
 }
 
 /** The apps' [AlbumPhoto] for a photo the worker read: its file is only known to the worker, so any picture is file 1. */

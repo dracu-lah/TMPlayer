@@ -1,0 +1,77 @@
+// A chat's grid is two searches (videos, files), each a hundred a page from its own place. A page of files reaches
+// further back than one of videos, so the grid lists only what every open search has been read back past (core's
+// PageHorizon, as the apps' chat grid): newest message first, and a later page only adds at the foot. Worker only.
+
+import type { Rules, Video } from '../rules'
+
+export interface PageFeed {
+    /** Where the search's next page starts, as Telegram said it. */
+    next: number | undefined
+    done: boolean
+    /** The oldest message id read so far; none before the first page. */
+    reached?: number
+    /** Its last ask failed: asked again with the next page, holding nothing back meanwhile. */
+    failed?: boolean
+}
+
+/** Rounds one page reads at most while it lists nothing new (newer files that are no videos). */
+export const PAGE_ROUNDS = 5
+
+const lanes = (feeds: readonly PageFeed[]) => [feeds.map((f) => f.reached ?? 0), feeds.map((f) => f.done), feeds.map((f) => !!f.failed)] as const
+
+/** The videos the grid may list (without words), newest message first. */
+export function listedOf(r: Rules, videos: Iterable<Video>, feeds: readonly PageFeed[]): Video[] {
+    const edge = feeds.every((f) => f.done) ? 0 : r.pageHorizon(...lanes(feeds))
+    const out: Video[] = []
+    for (const v of videos) if (v.messageId >= edge) out.push(v)
+    return newestFirst(out)
+}
+
+export const newestFirst = (videos: Video[]) => videos.sort((a, b) => b.messageId - a.messageId)
+
+export interface FeedAnswer<M> {
+    messages: M[]
+    next: number | undefined
+}
+
+/**
+ * One round: asks the searches that hold the listing back, and hands what they sent to `take` before
+ * their places move, so the listing never reaches further than the videos it has. Throws when every
+ * search asked for failed.
+ */
+export async function readRound<F extends PageFeed, M extends { id: number }>(
+    r: Rules,
+    feeds: readonly F[],
+    ask: (feed: F) => Promise<FeedAnswer<M>>,
+    take: (messages: M[]) => Promise<void>,
+): Promise<void> {
+    const wanted = r.pageToAsk(...lanes(feeds))
+    const asked = feeds.filter((_, i) => wanted[i])
+    const answers = await Promise.allSettled(asked.map(ask))
+    const failure = answers.find((a) => a.status === 'rejected')
+    asked.forEach((f, i) => (f.failed = answers[i].status === 'rejected'))
+    if (failure && answers.every((a) => a.status === 'rejected')) throw failure.reason
+    await take(answers.flatMap((a) => (a.status === 'fulfilled' ? a.value.messages : [])))
+    asked.forEach((f, i) => {
+        const a = answers[i]
+        if (a.status !== 'fulfilled') return
+        f.next = a.value.next
+        f.done = a.value.next === undefined || a.value.messages.length === 0
+        for (const m of a.value.messages) f.reached = Math.min(f.reached ?? m.id, m.id)
+    })
+}
+
+/** One page of the chat: rounds until the listing grew, every search ran out, or [PAGE_ROUNDS]. */
+export async function readPage(feeds: readonly PageFeed[], listed: () => number, round: () => Promise<void>): Promise<void> {
+    const had = listed()
+    for (let i = 0; i < PAGE_ROUNDS && !feeds.every((f) => f.done); i++) {
+        try {
+            await round()
+        } catch (e) {
+            // A later round failing leaves the page with what the first ones brought.
+            if (i === 0) throw e
+            return
+        }
+        if (listed() > had) return
+    }
+}

@@ -1,6 +1,6 @@
 // A chat's filters on the Sort menu (U6) and Play random (U16), over the fake Telegram, in every form.
 import { expect, test, type Page } from '@playwright/test'
-import { goTo, noSizeFloor, openDetail } from './helpers'
+import { fakeCase, goTo, noSizeFloor, openDetail } from './helpers'
 import { shotsDir, writeShots } from './shots'
 
 test.beforeEach(async ({ page }) => {
@@ -215,4 +215,10 @@ test('Watch later has Play random, and a list has it too', async ({ page }) => {
     await expect(page.getByRole('link', { name: 'Mix' })).toBeVisible()
     // Nothing in it yet: nothing to play.
     await expect(page.getByRole('button', { name: 'Play random' })).toHaveCount(0)
+})
+
+test('Newest is newest first across videos and files: files newer than every video lead the grid', async ({ page, context }) => {
+    await fakeCase(context, 'newfiles')
+    await page.goto('/chat/-1004')
+    await expect(page.locator('.card').first()).toContainText('Late Reel')
 })
