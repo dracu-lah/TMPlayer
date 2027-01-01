@@ -13,7 +13,7 @@ import { createSearchGate, type SearchRun } from './searchGate'
 import { cleanContext, correctionLines, NO_COPY_CONTEXT, type CopyContext } from './copyFit'
 import { copyRows, groupRefs, playCopy } from './copyPick'
 import { versionsOf } from './episodeVersions'
-import { readOn } from './readOn'
+import { fillShow, readOn } from './readOn'
 import { touchesFor } from './touchCache'
 import { createVideoCounter } from './counts'
 import { createGoneCheck, type Ref } from './goneCheck'
@@ -114,6 +114,8 @@ interface ChatState {
     topic: { id: number; name: string } | null
     /** Bumped each time videos come in, so a kept arrangement knows it is stale. */
     version: number
+    /** Shows searched for to the end ([fillShowFor]): their page asks nothing again. */
+    filled: Set<string>
     loading: Promise<void> | null
     kept: { version: number; view: string; page: ChatPage } | null
     sponsored: SponsoredItem[]
@@ -128,6 +130,7 @@ const topicChats = new Map<string, ChatState>()
 const KEEP_TOPIC_CHATS = 3
 
 export function forgetAll() {
+    stopFillShow()
     chats.clear()
     topicChats.clear()
     forgetDialogs()
@@ -207,6 +210,7 @@ async function openState(tg: TelegramClient, chatId: number, topic = 0): Promise
         selfDestructing: 0,
         topic: topic ? { id: topic, name: await topicName(tg, chatId, topic) } : null,
         version: 0,
+        filled: new Set(),
         loading: null,
         kept: null,
         sponsored: [],
@@ -1399,6 +1403,59 @@ export async function readOnForNext(tg: TelegramClient, chatId: number, messageI
         MORE_PAGES,
     )
     return s.videos.size !== before
+}
+
+/** Bumped by each [fillShowFor] and by [stopFillShow]; apart from the player's, which a closing video page must not end. */
+let fillTurn = 0
+
+export function stopFillShow() {
+    fillTurn++
+}
+
+/** Pages [fillShowFor] reads at most, of each kind: a browser meets flood waits sooner than the apps. */
+const FILL_PAGES = 10
+
+/**
+ * For the video page: the chat searched for an episode's show ([fillShow]), so the seasons list more
+ * than the pages loaded hold. `added` when [watchInfo] has something new to say.
+ */
+export async function fillShowFor(tg: TelegramClient, chatId: number, messageId: number): Promise<{ added: boolean; failed: boolean }> {
+    const turn = ++fillTurn
+    const r = await rules()
+    rulesNow = r
+    const s = await stateFor(tg, chatId)
+    const current = s.videos.get(`${chatId}:${messageId}`)
+    const show = current && r.steps(current, [...s.videos.values()]).current?.show
+    if (!current || !show || done(s) || s.filled.has(show) || turn !== fillTurn) return { added: false, failed: false }
+    const { added, failed, complete } = await fillShow(
+        r,
+        current,
+        {
+            videos: () => [...s.videos.values()],
+            search: (query) => {
+                let feeds = [VIDEO_FILTER, DOC_FILTER].map((filter) => ({ filter, offset: undefined as number | undefined }))
+                return async () => {
+                    const answers = await Promise.all(
+                        feeds.map(async (f) => {
+                            const res = await tg.searchMessages({ chatId, query, filter: f.filter, limit: PAGE, offset: f.offset, ...threadOf(s) })
+                            return { filter: f.filter, offset: res.next, messages: res as Message[] }
+                        }),
+                    )
+                    feeds = answers.filter((a) => a.offset !== undefined && a.messages.length > 0)
+                    const messages = answers.flatMap((a) => a.messages)
+                    const had = s.videos.size
+                    absorb(r, s, messages, s.videos)
+                    await readPieceHeads(tg, r, [...s.videos.values()])
+                    if (s.videos.size !== had) s.version++
+                    return { ids: messages.map((m) => `${chatId}:${m.id}`), more: feeds.length > 0 }
+                }
+            },
+            open: () => turn === fillTurn,
+        },
+        FILL_PAGES,
+    )
+    if (complete) s.filled.add(show)
+    return { added, failed }
 }
 
 /**

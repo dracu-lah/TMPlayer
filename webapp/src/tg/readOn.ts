@@ -45,3 +45,52 @@ export async function readOn(r: Rules, current: Video, from: ReadOn, pages: numb
         console.warn('[next episode]', e)
     }
 }
+
+export interface FillShow {
+    /** The videos loaded so far. */
+    videos(): Video[]
+    /** A pager over Telegram's search of the chat for the query: each call reads the next page, adds its hits to the loaded videos and names them. */
+    search(query: string): () => Promise<{ ids: string[]; more: boolean }>
+    /** Whether the page that asked is still open. */
+    open(): boolean
+}
+
+/**
+ * For a show's page, the web's smaller SeriesFill: the chat is searched for the show's name to the end, and by its
+ * release spellings only when that found nothing new and not even this video ("Quiet.Hills" is one word to Telegram),
+ * so a single video costs one search. `pages` bounds all of it. Nothing is asked for a video that is no episode; the
+ * first failure ends it (a flood wait is not asked into again). `complete` when it was read as far as it goes.
+ */
+export async function fillShow(r: Rules, current: Video, from: FillShow, pages: number): Promise<{ added: boolean; failed: boolean; complete: boolean }> {
+    const show = r.steps(current, from.videos()).current?.show
+    const had = from.videos().length
+    const result = (failed: boolean) => ({ added: from.videos().length > had, failed, complete: !failed && from.open() })
+    if (!show) return result(false)
+    const episodes = () => (r.steps(current, from.videos()).series?.seasons ?? []).reduce((n, s) => n + s.episodes.length, 0)
+    const known = episodes()
+    let left = pages
+    // Reads one spelling to its end; whether this video was among what it found.
+    const read = async (query: string) => {
+        const next = from.search(query)
+        let self = false
+        while (left > 0 && from.open()) {
+            left--
+            const page = await next()
+            self ||= page.ids.includes(current.id)
+            if (!page.more) break
+        }
+        return self
+    }
+    try {
+        if (!(await read(show))) {
+            for (const spelling of r.chatSearchReleaseSpellings(show)) {
+                if (episodes() > known) break
+                await read(spelling)
+            }
+        }
+    } catch (e) {
+        console.warn('[show episodes]', e)
+        return result(true)
+    }
+    return result(false)
+}

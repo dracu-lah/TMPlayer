@@ -4,6 +4,7 @@ import { A, useLocation, useNavigate, useParams } from '@solidjs/router'
 import { ArrowLeft02Icon, ClapperboardIcon, Clock01Icon, Download04Icon, Edit02Icon, InformationCircleIcon, LeftToRightListBulletIcon, ListVideoIcon, RepeatIcon, Search01Icon, Share08Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { api, errorText } from '../tg/rpc'
 import { back } from '../session'
+import { locked } from '../accounts'
 import { formatDate, formatNumber, t } from '../i18n'
 import { hasOwnPoster, ownPosterUrl } from '../store/ownPoster'
 import { filterMin, dropResume, getResume, laterIds, namedLists, progress as readProgress, setLater, setSetting, setWatched, settings, watchedList, watchedTick } from '../store'
@@ -81,10 +82,50 @@ export function Detail() {
         query: '',
     })
     // Asked again when a file is kept apart or a copy chosen (HX38), once the worker has it.
-    const [info] = createResource(
+    const [info, { refetch: readInfo }] = createResource(
         () => (seen.state === 'ready' ? { ...ids(), view: view(), tick: copiesTick() } : null),
-        ({ chatId, messageId, view }) => api.watch(chatId, messageId, view).catch((e) => (console.warn('[detail]', e), null)),
+        // Asked again for the same video, a failure keeps what is shown.
+        ({ chatId, messageId, view }, { value, refetching }): Promise<WatchInfo | null> =>
+            api.watch(chatId, messageId, view).catch((e) => (console.warn('[detail]', e), refetching ? (value ?? null) : null)),
     )
+    // An episode of a chat not read to the end: its show is searched for once per video opened, so the page lists the
+    // season and not only the pages loaded. Leaving the video ends it.
+    const [fill, setFill] = createSignal<FillState>(null)
+    const [tries, setTries] = createSignal(0)
+    let filledFor = ''
+    const key = () => `${params.chatId}:${params.messageId}`
+    createEffect(() => {
+        key()
+        onCleanup(() => {
+            filledFor = ''
+            setFill(null)
+            void api.stopFillShow().catch(() => {})
+        })
+    })
+    createEffect(() => {
+        tries()
+        const asked = key()
+        const now = info.state === 'ready' ? info() : null
+        if (!now?.episode || !now.partial || locked() || filledFor === asked) return
+        filledFor = asked
+        setFill('reading')
+        const { chatId, messageId } = ids()
+        const here = () => filledFor === asked
+        void api
+            .fillShow(chatId, messageId)
+            .then(async ({ added, failed }) => {
+                if (added && here()) await readInfo()
+                if (here()) setFill(failed ? 'failed' : null)
+            })
+            .catch((e) => {
+                console.warn('[detail]', e)
+                if (here()) setFill('failed')
+            })
+    })
+    const retry = () => {
+        filledFor = ''
+        setTries((n) => n + 1)
+    }
     const close = () => back(navigate)
 
     return (
@@ -103,11 +144,14 @@ export function Detail() {
                 </div>
             </Match>
             <Match when={video()} keyed>
-                {(item) => <Page item={item} info={info() ?? null} infoSettled={info.state === 'ready' || info.state === 'errored'} onClose={close} />}
+                {(item) => <Page item={item} info={info() ?? null} infoSettled={info.state === 'ready' || info.state === 'errored' || (info.state === 'refreshing' && fill() !== null)} fill={fill()} onRetry={retry} onClose={close} />}
             </Match>
         </Switch>
     )
 }
+
+/** The show's other episodes still being read for, or the read that failed. */
+type FillState = 'reading' | 'failed' | null
 
 /** What TMDB says of the title: the poster answer (title, year, overview, wide picture) and the extras. */
 interface Meta {
@@ -115,7 +159,7 @@ interface Meta {
     extras: Extras | null
 }
 
-function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boolean; onClose: () => void }) {
+function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boolean; fill: FillState; onRetry: () => void; onClose: () => void }) {
     const item = props.item
     const navigate = useNavigate()
     const [art, setArt] = createSignal<string | null>(null)
@@ -237,6 +281,8 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
     const copyItems = () => props.info?.group.length ? props.info.group : (props.info?.copies.map((c) => c.item) ?? [])
     const fix = () => openFix(item, props.info?.title || item.title, copyItems(), props.info?.seasons.flatMap((s) => s.episodes.map((e) => e.item)) ?? [])
     const ep = () => props.info?.episode ?? null
+    // Stands where the Episodes section will, while there is none to draw yet.
+    const filling = () => (props.info?.episode && !props.info.seasons.length ? props.fill : null)
     const episodeName = () => extras()?.episode?.name || ep()?.name || ''
     const resolution = () => props.info?.quality ?? (props.info?.height ? `${props.info.height}p` : '')
     const container = () => (props.info?.fileName ?? item.title).match(/\.([a-z0-9]{2,4})$/i)?.[1]?.toUpperCase() ?? ''
@@ -484,7 +530,18 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                 <Show when={props.info?.seasons.length}>
                     <Episodes info={props.info!} current={item} extras={extras()} tmdbId={tmdbShow()} />
                 </Show>
-                <Show when={!props.info?.seasons.length && props.info?.more.length}>
+                <Show when={filling()}>
+                    <section class="detail-episodes" id="detail-episodes">
+                        <h2 class="detail-section with-icon">
+                            <Icon icon={ListVideoIcon} size={20} />
+                            {t('detail.episodes')}
+                        </h2>
+                        <Show when={filling() === 'failed'} fallback={<p class="muted" role="status">{t('common.loading')}</p>}>
+                            <button type="button" class="link" onClick={props.onRetry}>{t('common.try_again')}</button>
+                        </Show>
+                    </section>
+                </Show>
+                <Show when={!filling() && !props.info?.seasons.length && props.info?.more.length}>
                     <More info={props.info!} />
                 </Show>
             </div>

@@ -443,3 +443,64 @@ test('a chosen chip is solid; the card menu is in groups, Remove from history a 
     await expect(row).toHaveCSS('outline-width', '2px')
     await expect(menu.locator('.menu-row').first()).toHaveCSS('outline-width', '1px')
 })
+
+// Reports 3568 to 3573: an old episode opened from Search stands alone in the pages loaded, so its page listed none.
+const BURIED = 'Quiet.Hills.2026.S01E01.1080p.WEB-DL.mkv'
+
+// A link on a phone, a button in the wide search.
+const buriedCard = (page: Page) => page.locator('a, button').filter({ hasText: '1 season · 28 eps' }).first()
+
+async function openBuried(page: Page) {
+    await page.goto('/search')
+    await page.getByRole('searchbox').first().fill('Quiet Hills')
+    await buriedCard(page).click()
+    await expect(page).toHaveURL(/\/video\//)
+}
+
+/** The chat searches the page has made for the show: its feeds name the chat. */
+const showSearches = (page: Page) =>
+    Promise.all(page.workers().map((w) => w.evaluate(() => (globalThis as { fakeCalls?: string[] }).fakeCalls ?? []))).then((all) => all.flat().filter((c) => c.startsWith('searchMessages -1015 ')).length)
+
+test('an old episode of a show, in a chat with 450 newer videos, lists the season', async ({ page, context }) => {
+    await fakeCase(context, 'buried:450')
+    await openBuried(page)
+    await expect(page.locator('.episode')).toHaveCount(28)
+    await expect(page.locator('.more-from')).toHaveCount(0)
+    const section = await page.locator('.detail-episodes').boundingBox()
+    const about = await page.locator('.detail-about').boundingBox()
+    if (page.viewportSize()!.width < 840) expect(section!.y).toBeLessThan(about!.y)
+    // Reopened: nothing is searched again.
+    const asked = await showSearches(page)
+    await page.goBack()
+    await buriedCard(page).click()
+    await expect(page.locator('.episode')).toHaveCount(28)
+    expect(await showSearches(page)).toBe(asked)
+    // By its address, in a page that has read nothing.
+    await page.reload()
+    await expect(page.locator('.episode')).toHaveCount(28)
+})
+
+test('the read for the show failing shows Try again, which then lists the season', async ({ page, context }) => {
+    await fakeCase(context, 'buried:450')
+    await openBuried(page)
+    await expect(page.locator('.episode')).toHaveCount(28)
+    const address = page.url()
+    await fakeCase(context, 'buried:450', 'showfails')
+    await page.goto(address)
+    const again = page.locator('.detail-episodes button', { hasText: 'Try again' })
+    await expect(again).toBeVisible()
+    await fakeCase(context, 'buried:450')
+    await again.click()
+    await expect(page.locator('.episode')).toHaveCount(28)
+})
+
+test('on a TV the season arrives with the focus left on the actions', async ({ page, context }) => {
+    test.skip(test.info().project.name !== 'chromium', 'the TV layout is one form: run once')
+    await fakeCase(context, 'buried:450')
+    await page.addInitScript(() => localStorage.setItem('tmplayer-layout', 'tv'))
+    // By its address (the address a phone's Search card has): the TV's Search is typed on its own keyboard.
+    await page.goto('/video/-1015/30')
+    await expect(page.locator('html')).toHaveAttribute('data-form', 'tv')
+    await expect(page.locator('.episode')).toHaveCount(28)
+    expect(await page.evaluate(() => !!document.activeElement?.closest('.detail-actions'))).toBe(true)
+})

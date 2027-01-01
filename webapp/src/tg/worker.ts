@@ -9,7 +9,7 @@ import { cryptoProvider } from './crypto'
 import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
 import { provePassword, twoStepOn, type Proof, type TwoStepClient } from './twoStep'
 import { homePage, rowShown } from './home'
-import { browse, captionTitle, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, searchGate, readOnForNext, setCopyContext, stopReadOn, videoCounts, watchInfo } from './library'
+import { browse, captionTitle, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, searchGate, readOnForNext, fillShowFor, setCopyContext, stopFillShow, stopReadOn, videoCounts, watchInfo } from './library'
 import { createStore, del, get, set, type UseStore } from 'idb-keyval'
 import { keepHeads } from './pieceHeads.ts'
 import { archivedList, chatList, folderChats, folderList, onUpgrades, rankChats, topicSources } from './dialogs'
@@ -704,6 +704,13 @@ export const api = {
     },
     async stopReadOn(_: Ctx): Promise<void> {
         stopReadOn()
+    },
+    /** Searches the chat for the show of the video whose page is open; `added` when [watch] is worth asking again. */
+    async fillShow(_: Ctx, chatId: number, messageId: number): Promise<{ added: boolean; failed: boolean }> {
+        return fillShowFor(tg, chatId, messageId)
+    },
+    async stopFillShow(_: Ctx): Promise<void> {
+        stopFillShow()
     },
 
     async captionTitle(_: Ctx, chatId: number, messageId: number): Promise<string> {
