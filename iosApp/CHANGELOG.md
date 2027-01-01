@@ -19,6 +19,11 @@ The version and build are the ones the tag names: apple-v1.28.5 releases 1.28.5,
 apple-v1.28.5-2 its build 2. docs/IOS.md, "Releasing", has the rest.
 -->
 
+## 1.29.18 (2027-01-01)
+
+- Episodes named with the number first and a year now form one show
+- A decade such as 1970s stays in the title instead of being read as the year
+
 ## 1.29.17 (2027-01-01)
 
 - Home can show new releases from your own chats first, in a row of their own. Hide it or move it in Edit Home

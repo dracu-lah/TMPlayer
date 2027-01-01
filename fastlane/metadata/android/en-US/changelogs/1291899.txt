@@ -1,0 +1,5 @@
+- Sound settings work again on a next episode loaded ahead
+- Settings can put Player volume back to 100%
+- Number first episode names with a year form one show
+- A decade such as 1970s stays in the title
+- Phone subtitles wait for the controls to fade
