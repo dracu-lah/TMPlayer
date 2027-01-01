@@ -24,6 +24,19 @@ class PureCoreTest {
     private fun parse(name: String) = MediaName.parse(name, maxYear = 2027)
 
     @Test
+    fun aDecadeIsPartOfTheTitleNotAYear() {
+        for (decade in listOf("1970s", "1970S", "1970's", "1970\u2019s", "1970er", "1970-\u0445")) {
+            val episode = parse("Harbour_Lights_in_the_${decade}_S01E01.mkv")
+            assertEquals("Harbour Lights in the $decade", episode.title)
+            assertNull(episode.year)
+            assertEquals(1, episode.episode)
+        }
+        assertEquals("Life in the 1970s", MediaName.episodeName("Harbour Notes S01E02 Life in the 1970s 1080p"))
+        assertEquals(1970, parse("Harbour Lights 1970 S01E01.mkv").year)
+        assertEquals(1970, parse("Harbour Lights 1970S01E01.mkv").year)
+    }
+
+    @Test
     fun mediaNameReadsTheSameEverywhere() {
         val film = parse("City.Archive.1999.1080p.BluRay.x264-GROUP.mkv")
         assertEquals("City Archive", film.title)
