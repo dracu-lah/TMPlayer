@@ -19,17 +19,21 @@ export interface HeadStore {
 /** A store that does not answer holds the first list up this long at most. */
 const STORE_MS = 2_000
 /** Done once what was stored is in: no head is read before, or a reload would read them all again. */
-let restored: Promise<unknown> = Promise.resolve()
+let restore: () => Promise<unknown> = () => Promise.resolve()
 
-/** Puts what was stored under this session's answers and writes each new one. */
-export function keepHeads(r: Rules, store: HeadStore): Promise<unknown> {
+/** Writes each new answer, and puts what was stored under this session's answers before the first read. */
+export function keepHeads(r: Rules, store: HeadStore): void {
     r.onPieceHeads((text) => void store.write(text).catch(() => {}))
-    const read = store.read().then(
-        (held) => typeof held === 'string' && r.restorePieceHeads(held),
-        () => {},
-    )
-    restored = Promise.race([read, new Promise((resolve) => setTimeout(resolve, STORE_MS))])
-    return restored
+    let restored: Promise<unknown> | undefined
+    // Not read before it is wanted: opening the database creates it, and the check page leaves none.
+    restore = () =>
+        (restored ??= Promise.race([
+            store.read().then(
+                (held) => typeof held === 'string' && r.restorePieceHeads(held),
+                () => {},
+            ),
+            new Promise((resolve) => setTimeout(resolve, STORE_MS)),
+        ]))
 }
 
 /** Reads the heads `videos` still want. Never fails: what is not read joins by its size. */
@@ -50,7 +54,7 @@ export async function readHeads(r: Rules, videos: readonly Video[], read: (video
         }
     }
     try {
-        await restored
+        await restore()
         await r.askPieceHeads([...videos], head)
     } catch (e) {
         console.warn('[rules] piece heads', e)

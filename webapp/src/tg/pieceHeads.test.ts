@@ -95,23 +95,34 @@ test('two uploads of one name each read a head of their own', async () => {
     assert.deepEqual(asked.sort(), [first[1].id, second[1].id].sort())
 })
 
+test('the store is not opened before a list wants it', async () => {
+    let opened = 0
+    keepHeads(r, { read: async () => void opened++, write: async () => {} })
+    assert.equal(opened, 0)
+    await readHeads(r, [], async () => null)
+    await readHeads(r, [], async () => null)
+    assert.equal(opened, 1)
+})
+
 test('a stored answer spares the read, and garbage in the store is skipped', async () => {
     r.clearPieceHeads()
     const videos = upload('Snow Walk')
     let kept = ''
-    await keepHeads(r, { read: async () => null, write: async (text) => void (kept = text) })
+    keepHeads(r, { read: async () => null, write: async (text) => void (kept = text) })
     await readHeads(r, videos, reader(MKV).read)
     await new Promise((resolve) => setTimeout(resolve, 20))
     assert.match(kept, / 1$/)
 
+    const stored = kept
     for (const garbage of [{ a: 1 }, 'x'.repeat(200_000), '<script>\n-5:abc:1 1\n\u0000 9', 42]) {
         r.clearPieceHeads()
-        await keepHeads(r, { read: async () => garbage, write: async () => {} })
+        keepHeads(r, { read: async () => garbage, write: async () => {} })
+        await readHeads(r, [], async () => null)
         assert.equal(r.wholePartsCount(), 0)
     }
 
     r.clearPieceHeads()
-    await keepHeads(r, { read: async () => `nonsense\n${kept}`, write: async () => {} })
+    keepHeads(r, { read: async () => `nonsense\n${stored}`, write: async () => {} })
     const { asked, read } = reader(MKV)
     await readHeads(r, videos, read)
     assert.equal(asked.length, 0)
