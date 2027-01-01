@@ -19,6 +19,21 @@ The version and build are the ones the tag names: apple-v1.28.5 releases 1.28.5,
 apple-v1.28.5-2 its build 2. docs/IOS.md, "Releasing", has the rest.
 -->
 
+## 1.29.17 (2027-01-01)
+
+- Home can show new releases from your own chats first, in a row of their own. Hide it or move it in Edit Home
+- Recently added has filters: New releases, Unwatched, shows or single videos, chat and more, and can be sorted by release date
+- Two whole videos named as parts now play one after the other
+- Subtitles stay clear of the player's controls
+- Settings have a clearer look: filled buttons for the chosen option, and related settings grouped together
+- Reduce blur is now a setting of its own, and Fast mode shows its choices in words
+- Menus, sheets and downloaded episodes are grouped into cards, and running times no longer shift sideways
+- Titles and posters from Spain when the app is in Spanish and your device is set to Spain, or by choice in Settings
+- Choosing which lists to keep on a device takes fewer words, with clear buttons
+- What the labels mean is now behind an info button
+- A saved place past the end of a video starts it from the beginning
+- Many smaller fixes
+
 ## 1.29.15 (2026-12-31)
 
 - Home has new rows you can add: My channels, your Telegram folders, Watch later, Unwatched videos and New episodes. Edit Home adds, removes, renames and reorders them
