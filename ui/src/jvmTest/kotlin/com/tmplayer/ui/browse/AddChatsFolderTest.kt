@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.AddedChat
 import com.tmplayer.data.AddedChats
@@ -18,6 +19,8 @@ import com.tmplayer.data.SyncFolder
 import com.tmplayer.i18n.L
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -53,11 +56,17 @@ class AddChatsFolderTest {
 
     @After
     fun reset() {
+        // A model left running dispatches to Main while the next test sets it, which fails that test.
+        runBlocking { models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         AddedChats.set(AddedChoice())
         Dispatchers.resetMain()
         screen.close()
         dir.deleteRecursively()
     }
+
+    private val models = mutableListOf<AddChatsViewModel>()
+
+    private fun track(model: AddChatsViewModel) = model.also { models += it }
 
     private val folder = ChatFolderSummary(5, "Woodwork", "Custom", -1)
     private val chats = (1L..3L).map { ChatSummary(it, "Chat $it", miniThumbnail = null, photoFileId = 0, kind = ChatKind.Channel, folderIds = listOf(5)) }
@@ -65,7 +74,7 @@ class AddChatsFolderTest {
     private val dir = Files.createTempDirectory("add-folder").toFile()
     private val store by lazy { SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME))) }
 
-    private suspend fun picker(me: Long = 7): AddChatsViewModel = AddChatsViewModel(store, null, myId = { me }).also { model ->
+    private suspend fun picker(me: Long = 7): AddChatsViewModel = track(AddChatsViewModel(store, null, myId = { me })).also { model ->
         model.open()
         model.knowMembers(chats)
         eventually { model.state.value.added.isNotEmpty() }
@@ -216,11 +225,11 @@ class AddChatsFolderTest {
         }
         // 6 is another folder here than the one chosen there, and 9 is none.
         val folders = listOf(SyncFolder(5, "Woodwork", listOf(2L)), SyncFolder(6, "Cooking"), SyncFolder(9, "Gone"))
-        val model = AddChatsViewModel(
+        val model = track(AddChatsViewModel(
             store, null, myId = { 7 },
             peek = { SyncChats(false, emptyList(), at = 5, folders = folders) },
             syncOn = {},
-        )
+        ))
         model.open()
         model.lookForOffer()
         eventually { model.state.value.offer != null }
@@ -237,11 +246,11 @@ class AddChatsFolderTest {
 
     @Test
     fun `a short list keeps the offer, so a retry can add the rest`() = onScreen {
-        val model = AddChatsViewModel(
+        val model = track(AddChatsViewModel(
             store, null, myId = { 7 },
             peek = { SyncChats(false, listOf(1L, 2L), at = 5) },
             syncOn = {},
-        )
+        ))
         model.open()
         model.lookForOffer()
         eventually { model.state.value.offer != null }
