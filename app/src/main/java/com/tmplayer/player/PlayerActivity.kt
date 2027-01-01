@@ -1953,6 +1953,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val now = SystemClock.elapsedRealtime()
         val fromPress = if (pressedAt > 0) "press to first frame ${now - pressedAt} ms, " else ""
         Log.i(START_TAG, "${fromPress}open to first frame ${now - openedAt} ms (file $fileId, resume $resumeMs ms, ${if (downloadedVideo != null) "download" else "stream"})")
+        // Once a video, for a "too quiet" report: every sound setting that changes how loud it is. No names.
+        Log.i(
+            START_TAG,
+            "Sound: player volume $playerVolumePercent%, boost $boostPercent%, night $nightModeOn, even out $evenVolumeOn, " +
+                "downmix ${AudioDownmix.wanted(downmixChoice, FormFactor.isTv(this))}, passthrough $audioPassthrough (file $fileId)",
+        )
         openedAt = 0L
         pressedAt = 0L
         openedGate.complete(Unit)
