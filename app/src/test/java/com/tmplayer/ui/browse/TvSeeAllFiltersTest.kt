@@ -289,6 +289,28 @@ class TvSeeAllFiltersTest {
         pill.assertIsDisplayed()
     }
 
+    /** The first OK on New releases waits for the video index; the remote does not move for it. */
+    @Test
+    fun theRemoteStaysOnTheNewReleasesPillWhileTheIndexAnswers() {
+        val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        val shelf = listOf(watched, video(3, "Harbour news $year.mp4"))
+        com.tmplayer.data.ChatGate.set(setOf(-1L))
+        com.tmplayer.data.AddedChats.set(com.tmplayer.data.AddedChoice(com.tmplayer.data.AddedMode.All))
+        com.tmplayer.data.LibraryIndex.note(shelf)
+        try {
+            open(shelf, { false })
+            key(Key.DirectionUp)
+            focused("see-all-fresh")
+            key(Key.DirectionCenter)
+            // The row under the page holds it once; the page's grid adds its own once the index has answered.
+            rule.waitUntil(5_000) { rule.onAllNodes(hasText("Harbour news", substring = true), useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
+            settle()
+            focused("see-all-fresh")
+        } finally {
+            com.tmplayer.data.ChatGate.set(null)
+        }
+    }
+
     @Test
     fun upAlongOkDownAndBack() {
         open(listOf(watched, fresh), { it == watched })
