@@ -380,11 +380,23 @@ if (flags.has('dolby')) messages.get(clips.id)!.push(msg(clips, 'Dolby Five.mp4'
 if (flags.has('crosscopies')) messages.get(quiet.id)!.push(msg(quiet, 'Big.Buck.Bunny.2008.480p.DVDRip.x264.mkv', { file: 'h264-aac.mkv' }))
 
 const dialogs: Peer[] = [me, clips, shows, locked, quiet, copies]
+// `buried:N`: a chat (-1015) of one show of 28 episodes with N newer videos over it, so an episode found by Search
+// stands alone in the pages loaded. Behind its flag, and made after the rest, so no other id moves.
+const buried = [...flags].find((f) => f.startsWith('buried:'))
 // `archived`: a small group with one video, which only its own search finds (searchGlobal leaves it out).
 const ARCHIVED = -5000
 if (flags.has('archived')) messages.set(ARCHIVED, [msg(peer(ARCHIVED, 'Group 0', 'chat'), 'Cellar Notes.mp4', { file: 'h264-aac.mp4', video: true })])
 if (!flags.has('huge')) for (let i = 0; i < 1500; i++) dialogs.push(peer(-5000 - i, `Group ${i}`, 'chat'))
 dialogs.push(lighthouse)
+if (buried) {
+    const room = peer(-1015, 'Buried Room', 'chat', { chatType: 'channel' })
+    const letters = (n: number) => [0, 1, 2].map((k) => String.fromCharCode(97 + (Math.floor(n / 26 ** k) % 26))).join('')
+    messages.set(room.id, [
+        ...Array.from({ length: 28 }, (_, i) => msg(room, `Quiet.Hills.2026.S01E${String(i + 1).padStart(2, '0')}.1080p.WEB-DL.mkv`, { file: 'h264-aac.mkv' })),
+        ...Array.from({ length: Number(buried.slice('buried:'.length)) || 0 }, (_, i) => msg(room, `Filler ${letters(i)} Reel.mkv`, { file: 'h264-aac.mkv' })),
+    ])
+    dialogs.splice(6, 0, room)
+}
 
 // `links` (WB16, Telegram links): chats with ids as real Telegram ones are (-100 and a number), which the fake's small ids are not.
 // Link Room is public (@linkroom) with a plain video and one in a forum topic (9); Back Room is a private channel with no
@@ -716,6 +728,8 @@ export class TelegramClient {
         if (p.chatId === 'self') return (await cloud.all(me)).filter((m) => m.text.includes(p.query ?? '')).slice(0, p.limit)
         if (!p.filter) throw rpcError('FILTER_MISSING')
         if (!peers.has(p.chatId)) throw rpcError('PEER_ID_INVALID')
+        // `showfails`: a chat's search with words fails while the flag is on (the video page's read for its show).
+        if (p.query && (await live()).has('showfails')) throw rpcError('INTERNAL_SERVER_ERROR', 500)
         const wantVideo = p.filter._ === 'inputMessagesFilterVideo'
         if (hugeCount(p.chatId) > 0) {
             // The account of the scale test: a page of the chat's places, newest first, made now.

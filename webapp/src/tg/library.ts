@@ -13,7 +13,7 @@ import { createSearchGate, type SearchRun } from './searchGate'
 import { cleanContext, correctionLines, NO_COPY_CONTEXT, type CopyContext } from './copyFit'
 import { copyRows, groupRefs, playCopy } from './copyPick'
 import { versionsOf } from './episodeVersions'
-import { readOn } from './readOn'
+import { fillShow, readOn, showFill, type ShowFill } from './readOn'
 import { touchesFor } from './touchCache'
 import { createVideoCounter } from './counts'
 import { createGoneCheck, type Ref } from './goneCheck'
@@ -114,6 +114,10 @@ interface ChatState {
     topic: { id: number; name: string } | null
     /** Bumped each time videos come in, so a kept arrangement knows it is stale. */
     version: number
+    /** The searches for each show a video page asked about ([fillShowFor]), with where they stopped. */
+    fills: Map<string, ShowFill>
+    /** Videos a search or an address brought in that the chat's pages have not reached: Home's reading of the chat leaves them out. */
+    found: Set<string>
     loading: Promise<void> | null
     kept: { version: number; view: string; page: ChatPage } | null
     sponsored: SponsoredItem[]
@@ -128,6 +132,7 @@ const topicChats = new Map<string, ChatState>()
 const KEEP_TOPIC_CHATS = 3
 
 export function forgetAll() {
+    stopFillShow()
     chats.clear()
     topicChats.clear()
     forgetDialogs()
@@ -207,6 +212,8 @@ async function openState(tg: TelegramClient, chatId: number, topic = 0): Promise
         selfDestructing: 0,
         topic: topic ? { id: topic, name: await topicName(tg, chatId, topic) } : null,
         version: 0,
+        fills: new Map(),
+        found: new Set(),
         loading: null,
         kept: null,
         sponsored: [],
@@ -233,6 +240,7 @@ async function loadPage(tg: TelegramClient, s: ChatState): Promise<void> {
             }),
     )
     const messages = pages.flat()
+    for (const m of messages) s.found.delete(`${s.id}:${m.id}`)
     absorb(r, s, [...messages, ...(await albumPhotosFor(tg, r, s, messages))], s.videos)
     await readPieceHeads(tg, r, [...s.videos.values()])
     s.version++
@@ -300,6 +308,12 @@ async function albumPhotosFor(tg: TelegramClient, r: Rules, s: ChatState, messag
 
 /** How long an album read with no photo is taken at its word (AlbumMemo.PARTIAL_MS in core). */
 const ALBUM_RETRY_MS = 10 * 60 * 1000
+
+/** Messages found ahead of the chat's pages, into its videos: those new to it are marked as such ([ChatState.found]). */
+function absorbAhead(r: Awaited<ReturnType<typeof rules>>, s: ChatState, messages: Message[]) {
+    const known = new Set(s.videos.keys())
+    for (const v of absorb(r, s, messages, s.videos)) if (!known.has(v.id)) s.found.add(v.id)
+}
 
 /**
  * Messages Telegram sent for the chat, through the rules, into `into` (and their items into the chat's). Returns the videos added.
@@ -740,7 +754,9 @@ export async function newestOf(tg: TelegramClient, chatId: number): Promise<{ vi
         homeStates.set(chatId, s)
         for (const [id, held] of homeStates) if (Date.now() - held.time > HOME_KEEP_MS) homeStates.delete(id)
     } else if (s.loading) await s.loading
-    return { videos: [...s.videos.values()], items: s.items, complete: done(s) }
+    // An old video found ahead of the pages would date the chat as read back to it, which weakens the holdback of issue 44.
+    const videos = [...s.videos.values()].filter((v) => done(s) || !s.found.has(v.id))
+    return { videos, items: s.items, complete: done(s) }
 }
 
 // Search across chats, within the size limits
@@ -1255,6 +1271,7 @@ async function addMessage(tg: TelegramClient, s: ChatState, messageId: number): 
     const [v] = r.screen([raw]).videos
     const item = v && itemOf(msg, v.title, r.posterAsk(v), r.continueTitle(v), undefined, r.tileTag(v))
     if (!v || !item) return null
+    if (!done(s)) s.found.add(v.id)
     s.videos.set(v.id, v)
     s.items.set(v.id, item)
     s.version++
@@ -1385,7 +1402,7 @@ export async function readOnForNext(tg: TelegramClient, chatId: number, messageI
                     [VIDEO_FILTER, DOC_FILTER].map((filter) => tg.searchMessages({ chatId, query, filter, limit: PAGE, ...threadOf(s) })),
                 )
                 const had = s.videos.size
-                absorb(r, s, answers.flat() as Message[], s.videos)
+                absorbAhead(r, s, answers.flat() as Message[])
                 await readPieceHeads(tg, r, [...s.videos.values()])
                 if (s.videos.size !== had) s.version++
             },
@@ -1399,6 +1416,54 @@ export async function readOnForNext(tg: TelegramClient, chatId: number, messageI
         MORE_PAGES,
     )
     return s.videos.size !== before
+}
+
+/** Bumped by each [fillShowFor] and by [stopFillShow]; apart from the player's, which a closing video page must not end. */
+let fillTurn = 0
+
+export function stopFillShow() {
+    fillTurn++
+}
+
+/** Pages [fillShowFor] reads at most for one show, of each kind: a browser meets flood waits sooner than the apps. */
+const FILL_PAGES = 10
+
+/**
+ * For the video page: the chat searched for an episode's show ([fillShow]), so the seasons list more
+ * than the pages loaded hold. `added` when [watchInfo] has something new to say.
+ */
+export async function fillShowFor(tg: TelegramClient, chatId: number, messageId: number): Promise<{ added: boolean; failed: boolean }> {
+    const turn = ++fillTurn
+    const r = await rules()
+    rulesNow = r
+    const s = await stateFor(tg, chatId)
+    const current = s.videos.get(`${chatId}:${messageId}`)
+    const show = current && r.steps(current, [...s.videos.values()]).current?.show
+    if (!current || !show || done(s) || turn !== fillTurn) return { added: false, failed: false }
+    let fill = s.fills.get(show)
+    if (!fill) {
+        const search = (query: string) => {
+            let feeds = [VIDEO_FILTER, DOC_FILTER].map((filter) => ({ filter, offset: undefined as number | undefined }))
+            return async () => {
+                // Through the search's gate: nothing is sent while a flood wait runs, and one refused here holds the others.
+                const gate = searchGate.run(new Map())
+                const answers = await Promise.all(
+                    feeds.map(async (f) => {
+                        const res = await gate.send(f.filter._, () => tg.searchMessages({ chatId, query, filter: f.filter, limit: PAGE, offset: f.offset, ...threadOf(s) }))
+                        return { filter: f.filter, offset: res.next, messages: res as Message[] }
+                    }),
+                )
+                feeds = answers.filter((a) => a.offset !== undefined && a.messages.length > 0)
+                const had = s.videos.size
+                absorbAhead(r, s, answers.flatMap((a) => a.messages))
+                await readPieceHeads(tg, r, [...s.videos.values()])
+                if (s.videos.size !== had) s.version++
+                return feeds.length > 0
+            }
+        }
+        s.fills.set(show, (fill = showFill(r, show, search, FILL_PAGES)))
+    }
+    return fillShow({ videos: () => [...s.videos.values()], open: () => turn === fillTurn }, fill)
 }
 
 /**
