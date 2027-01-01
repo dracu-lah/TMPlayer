@@ -573,6 +573,9 @@ class MainActivity : FragmentActivity() {
         // TDLib or the network, so what the viewer waits on is drawn behind it (HomeCache's rows).
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        // When Home may ask for episode dates (HomeInput): keys and touches are heard here.
+        com.tmplayer.online.HomeInput.watched = true
+        com.tmplayer.online.HomeInput.playing = { com.tmplayer.data.WatchCache.anyPlaying() || com.tmplayer.player.PlaybackService.running }
         if (Updates.viaStore) com.tmplayer.data.Store.updates.attach(storeUpdateLauncher)
         // `--ez lowend true` on a debug build: the low-end device verdict, short of memory and of
         // storage, so the setup step, the Settings card and the hint can be seen anywhere (CP68).
@@ -739,6 +742,7 @@ class MainActivity : FragmentActivity() {
     override fun onUserInteraction() {
         super.onUserInteraction()
         lastInputAt = android.os.SystemClock.elapsedRealtime()
+        com.tmplayer.online.HomeInput.touched()
     }
 
     override fun onDestroy() {
@@ -2283,6 +2287,7 @@ private fun Root() {
                     },
                     homeRows = homeRows.value,
                     homeRowsReady = homeViewModel.loadState(homeRows.value).ready,
+                    homeReleasesRead = homeViewModel.releasesRead.collectAsStateWithLifecycle().value,
                     homeFromSaved = homeViewModel.restored,
                     homeAllWatched = homeViewModel.allWatched,
                     // Until the setting is read, the layout Home had last: for drawing only.
@@ -2301,7 +2306,7 @@ private fun Root() {
                             is HomeRow.Chat -> homeViewModel.request(row.chatId)
                             is HomeRow.Recent -> homeViewModel.requestRecent()
                             is HomeRow.FolderVideos -> homeViewModel.folderShown(row.folderId)
-                            is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                            is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Releases -> Unit
                         }
                     },
                     onHomeRowSeen = { row ->
@@ -2309,7 +2314,7 @@ private fun Root() {
                             is HomeRow.Chat -> homeViewModel.rowShown(row.chatId)
                             is HomeRow.Recent -> homeViewModel.requestRecent()
                             is HomeRow.FolderVideos -> homeViewModel.folderShown(row.folderId)
-                            is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                            is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Releases -> Unit
                         }
                     },
                     onHomeRowLeft = { row ->

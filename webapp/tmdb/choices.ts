@@ -13,6 +13,8 @@ export interface Choice {
     kind: 'film' | 'show'
     title: string
     year: number | null
+    /** "YYYY-MM-DD"; absent when unknown. */
+    released?: string
     /** TMDB's `original_language`, ISO 639-1; empty when unknown. */
     language: string
     overview: string
@@ -51,6 +53,7 @@ export function mergeChoices(ask: Ask, lists: { film: boolean; candidates: Candi
         kind: film ? 'film' : 'show',
         title: c.names.find((n) => n.trim()) ?? '',
         year: c.year,
+        ...(c.released ? { released: c.released } : {}),
         language: c.originalLanguage.toLowerCase().slice(0, 3),
         overview: (c.overview ?? '').trim().replace(/\s+/g, ' ').slice(0, OVERVIEW_MAX),
         poster: c.poster,

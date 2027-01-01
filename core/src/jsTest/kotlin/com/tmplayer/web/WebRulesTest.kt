@@ -107,7 +107,7 @@ class WebRulesTest {
         // Kind "video": a document's own duration is not trusted (toItem reads 0 for it).
         val videos = screen(
             arrayOf(
-                raw(1, "A.mkv", size = 10 * mb, kind = "video", duration = 600.0),
+                raw(1, "A.mkv", size = 10 * mb, kind = "video", duration = 60.0),
                 raw(2, "B.mkv", kind = "video", duration = 3600.0),
                 raw(3, "C.mkv", kind = "video", duration = 0.0),
                 raw(4, "D.mkv", kind = "video", duration = 90.0),
@@ -115,7 +115,7 @@ class WebRulesTest {
         ).videos
         val none = emptyArray<String>()
         val view = shelfView(videos, "Newest", "All", null, 50 * mb, 8 * 1024 * mb, none, none, none, emptyArray(), 1_700_100_000.0)
-        // A is under the floor: three videos count, 3,690 s, one without a length.
+        // A is small and short, so under the floor: three videos count, 3,690 s, one without a length.
         assertEquals(1, view.hiddenBySize)
         assertEquals(3, view.videos)
         assertEquals(3690.0, view.seconds)
@@ -322,7 +322,10 @@ class WebRulesTest {
         assertTrue(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay part1.rar", 2_000 * mb))
         assertTrue(looksLikeVideoArchive("holiday_trip_part1.rar", 2_000 * mb))
         assertFalse(looksLikeVideoArchive("holiday_photos_part1.rar", 2_000 * mb))
-        assertFalse(looksLikeVideoArchive("holiday_trip_part1.rar", 20 * mb))
+        // A small part is listed for its set's total to judge, and alone it is never a card.
+        assertTrue(looksLikeVideoArchive("holiday_trip_part1.rar", 20 * mb))
+        val lone = screen(arrayOf(raw(9, "holiday_trip_part1.rar", size = 20 * mb))).videos
+        assertEquals(0, shelf(lone, "Newest", 50 * mb, 8 * 1024 * mb, emptyArray(), emptyArray()).tiles.size)
         val pieces = (1..3).map { raw(it, "Quiet.Valley.2019.1080p.mkv.00$it", size = 3_900 * mb, mime = "application/octet-stream") }
         val videos = screen(pieces.toTypedArray()).videos
         val tile = shelf(videos, "Newest", 50 * mb, 8 * 1024 * mb, emptyArray(), emptyArray()).tiles.single()
@@ -443,6 +446,31 @@ class WebRulesTest {
         // Before the search across chats answers, Recently added holds its place.
         val waiting = home(emptyArray(), arrayOf(starredChat, saved), arrayOf(2.0), emptyArray(), null, true, layout(), null, false)
         assertFalse(waiting.first { it.kind == "recent" }.loaded)
+    }
+
+    @Test
+    fun `New releases takes the kept days, never the premiere for a later season, and junk reads as none`() {
+        val saved = chat(1.0, "Me", saved = true)
+        val mine = videosIn(1.0, 1 to "Alpha.mkv", 2 to "Bravo.mkv", 3 to "Cedar.mkv", 4 to "Delta.mkv", 5 to "Harbour.Notes.S02E01.mkv", 6 to "Ember.mkv")
+        mine.forEach { it.asDynamic().date = 20_000 * 86_400 }
+        val dates = mine.map { v ->
+            val o: dynamic = js("({})")
+            o.id = v.id
+            o.show = v.title.startsWith("Harbour")
+            o.released = if (v.messageId == 6.0) "9999-99-99" else "2024-09-01"
+            o.seasons = emptyArray<WebSeasonDay>()
+            o.unsafeCast<WebReleased>()
+        }.toTypedArray()
+        val rows = home(
+            emptyArray(), arrayOf(saved), emptyArray(), arrayOf(chatVideos(1.0, mine)), emptyArray(), false,
+            layout(), null, false, dates = dates, today = 20_000,
+        )
+        val row = rows.first { it.kind == "releases" }
+        assertEquals(setOf(1.0, 2.0, 3.0, 4.0), row.tiles.mapNotNull { it.video?.messageId }.toSet())
+        assertEquals("recent", rows[rows.indexOf(row) + 1].kind)
+        val page = recentView(mine, "Released", true, false, "Singles", 0.0, "junk", arrayOf(1.0), 0.0, 1e12, emptyArray(), emptyArray(), dates, emptyArray(), 20_000, 20_000 * 86_400.0)
+        assertEquals(4, page.tiles.size)
+        assertEquals(0, recentView(mine, "Newest", false, false, "", 7.0, null, arrayOf(1.0), 0.0, 1e12, emptyArray(), emptyArray(), dates, emptyArray(), 20_000, 0.0).tiles.size)
     }
 
     private fun layout(

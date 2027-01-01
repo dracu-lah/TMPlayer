@@ -345,6 +345,14 @@ export function Player(props: {
             setFacts(p.facts)
             setConverting(p.transcode && !p.native)
             setAudios(p.audios)
+            // A place at or past the end (a link's time, a longer copy's) has nothing to play, and
+            // WebKit sent there never starts: from the beginning, now the file's own length is read.
+            if (at > 0) {
+                at = (await api.startInside(at * 1000, p.duration * 1000).catch(() => at * 1000)) / 1000
+                if (gen !== generation) return p.input.dispose()
+                openingAt = at
+                if (!at) setResumedAt(null)
+            }
             const wanted = await wantedAudio(p.audios)
             if (gen !== generation) return p.input.dispose()
             setAudio(wanted ?? p.audios[0] ?? null)
@@ -611,7 +619,16 @@ export function Player(props: {
             onDetail: (d: string) => setDetails(`${container}. ${d}`),
             onSlow: slowHere,
         }
-        const e = canvas ? await (await import('./libavcanvas')).CanvasEngine.open(f, video, container, source().duration, at, events) : await LibavEngine.open(f, video, container, source().duration, at, events)
+        // AVI and the like come here unprobed: their length is first read with the header (ResumeRewind.inside).
+        const place = async (duration: number) => {
+            if (!(at > 0)) return at
+            const inside = (await api.startInside(at * 1000, duration * 1000).catch(() => at * 1000)) / 1000
+            if (gen !== generation) return inside
+            at = openingAt = inside
+            if (!inside) setResumedAt(null)
+            return inside
+        }
+        const e = canvas ? await (await import('./libavcanvas')).CanvasEngine.open(f, video, container, source().duration, at, events, place) : await LibavEngine.open(f, video, container, source().duration, at, events, place)
         if (gen !== generation) return e.destroy()
         engine = e
         // Before the sound: another track starts over from where the element stands.

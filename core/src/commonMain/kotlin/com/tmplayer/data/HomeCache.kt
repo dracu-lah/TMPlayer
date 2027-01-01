@@ -209,6 +209,7 @@ object HomeCache {
         if (snapshot.rows.isEmpty()) return snapshot
         // Unwatched is read from the library after Home is up, never drawn from the last session.
         val kept = snapshot.rows
+            .mapNotNull(::writable)
             .filter { it !is HomeRow.Unwatched && it.hasContent() }
             .take(MAX_BUILT_ROWS)
             .map { row ->
@@ -231,6 +232,7 @@ object HomeCache {
                     is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders -> row
                     is HomeRow.NewEpisodes -> row
                     is HomeRow.Unwatched -> row
+                    is HomeRow.Releases -> row.copy(chatIds = row.chatIds.take(MAX_LIST_ITEMS))
                     is HomeRow.FolderVideos -> row.copy(
                         chatIds = row.chatIds.take(MAX_LIST_ITEMS),
                         more = row.more.take(HomeCacheRules.WHOLE_ROW_CARDS),
@@ -243,6 +245,21 @@ object HomeCache {
                 }
             }
         return if (kept == snapshot.rows) snapshot else snapshot.copy(rows = kept)
+    }
+
+    /**
+     * [row] as it may be written: New releases never keeps a card that is 18+ or in a chat the kids
+     * lock holds now, since the next start may not be allowed to show it.
+     */
+    private fun writable(row: HomeRow): HomeRow? {
+        if (row !is HomeRow.Releases) return row
+        val allowed = ChatGate.allowed.value
+        val entries = row.entries.filter { entry -> HomeRows.filesOf(entry).all { !it.sensitive && KidsLock.allows(allowed, it.chatId) } }
+        return when {
+            entries.isEmpty() -> null
+            entries.size == row.entries.size -> row
+            else -> row.copy(entries = entries)
+        }
     }
 
     /** Drops what was read, so the next [load] reads the file again: a new process, in a test. */
@@ -268,7 +285,9 @@ object HomeCache {
     // ---- binary format (TMHC v3) --------------------------------------------------------------
 
     private const val BINARY_MAGIC = 0x544D4843 // "TMHC"
-    private const val BINARY_VERSION: Byte = 7
+    private const val BINARY_VERSION: Byte = 8
+    /** Still read: version 7 has no New releases row ([ROW_RELEASES]) and no [HomeRow.Recent.beside]. */
+    private const val BINARY_VERSION_NO_RELEASES: Byte = 7
     /** Still read: version 6 ends at the rows, without [Snapshot.heroKeys], [Snapshot.layout] and [Snapshot.cardsLandscape]. */
     private const val BINARY_VERSION_NO_HERO: Byte = 6
     /** Still read: version 5 is the same, without the folder video rows ([ROW_FOLDER_VIDEOS]). */
@@ -302,6 +321,7 @@ object HomeCache {
     private const val ROW_MY_CHANNELS = 7
     private const val ROW_FOLDERS = 8
     private const val ROW_FOLDER_VIDEOS = 9
+    private const val ROW_RELEASES = 10
 
     private const val ENTRY_FILE = 1
     private const val ENTRY_SHOW = 2
@@ -349,14 +369,18 @@ object HomeCache {
         snapshot.loaded.values.forEach { list -> list.forEach { val _ = intern(it) } }
         snapshot.recent?.forEach { val _ = intern(it) }
         snapshot.art.values.forEach { val _ = intern(it) }
-        val rows = snapshot.rows.filterNot { it is HomeRow.Unwatched }
+        val rows = snapshot.rows.filterNot { it is HomeRow.Unwatched }.mapNotNull(::writable)
         rows.forEach { row ->
             when (row) {
                 is HomeRow.Chat -> {
                     row.entries.forEach(::internEntry)
                     row.more.forEach { val _ = intern(it) }
                 }
-                is HomeRow.Recent -> row.entries.forEach(::internEntry)
+                is HomeRow.Recent -> {
+                    row.entries.forEach(::internEntry)
+                    row.beside?.forEach(::internEntry)
+                }
+                is HomeRow.Releases -> row.entries.forEach(::internEntry)
                 is HomeRow.FolderVideos -> {
                     row.entries.forEach(::internEntry)
                     row.more.forEach { val _ = intern(it) }
@@ -477,6 +501,7 @@ object HomeCache {
             if (version !in BINARY_VERSION_NO_COVER..BINARY_VERSION) return null
             reader.largeCovers = version >= BINARY_VERSION_NO_COLOR
             reader.folderColors = version >= BINARY_VERSION_COLOR
+            reader.releases = version > BINARY_VERSION_NO_RELEASES
             val expectedChecksum = reader.readInt()
             val actualChecksum = fnv1a32(bytes, BINARY_HEADER_BYTES, bytes.size)
             if (expectedChecksum != actualChecksum) return null
@@ -844,6 +869,19 @@ object HomeCache {
                     for (id in row.chatIds) writeLong(id)
                     writeCount(row.entries.size, MAX_LIST_ITEMS)
                     for (e in row.entries) writeShelfEntry(e, intern)
+                    val beside = row.beside
+                    writeBoolean(beside != null)
+                    if (beside != null) {
+                        writeCount(beside.size, MAX_LIST_ITEMS)
+                        for (e in beside) writeShelfEntry(e, intern)
+                    }
+                }
+                is HomeRow.Releases -> {
+                    writeByte(ROW_RELEASES)
+                    writeCount(row.chatIds.size, MAX_LIST_ITEMS)
+                    for (id in row.chatIds) writeLong(id)
+                    writeCount(row.entries.size, MAX_LIST_ITEMS)
+                    for (e in row.entries) writeShelfEntry(e, intern)
                 }
             }
         }
@@ -923,6 +961,9 @@ object HomeCache {
 
         /** Whether the file read carries [MediaItem.largeCoverFileId]. */
         var largeCovers = true
+
+        /** Whether the file read carries [HomeRow.Recent.beside]. */
+        var releases = true
 
         /** Whether the file read carries [ChatFolderSummary.color]. */
         var folderColors = true
@@ -1169,8 +1210,23 @@ object HomeCache {
                 val entryCount = readCount(MAX_LIST_ITEMS)
                 val entries = ArrayList<ShelfEntry>(entryCount)
                 repeat(entryCount) { readShelfEntry(pool)?.let(entries::add) }
+                var beside: List<ShelfEntry>? = null
+                if (releases && readBoolean()) {
+                    val count = readCount(MAX_LIST_ITEMS)
+                    val read = ArrayList<ShelfEntry>(count)
+                    repeat(count) { readShelfEntry(pool)?.let(read::add) }
+                    beside = read.ifEmpty { null }
+                }
                 if ((!loaded || entries.isEmpty()) && !noneChosen) null
-                else HomeRow.Recent(entries, loaded, starredOnly, chatIds, asRow, noneChosen)
+                else HomeRow.Recent(entries, loaded, starredOnly, chatIds, asRow, noneChosen, beside)
+            }
+            ROW_RELEASES -> {
+                val idCount = readCount(MAX_LIST_ITEMS)
+                val chatIds = List(idCount) { readLong() }
+                val entryCount = readCount(MAX_LIST_ITEMS)
+                val entries = ArrayList<ShelfEntry>(entryCount)
+                repeat(entryCount) { readShelfEntry(pool)?.let(entries::add) }
+                if (entries.isEmpty()) null else HomeRow.Releases(entries, chatIds)
             }
             ROW_MY_CHANNELS -> {
                 val name = readString().ifEmpty { null }

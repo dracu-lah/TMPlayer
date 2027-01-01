@@ -153,6 +153,8 @@ class PlayerLaunchPrefsTest {
         store.noteDownload(item, "Shows", localPath = "/tmp/ep1.mp4")
 
         assertEquals(420_000L, store.resumeStartFor(item))
+        // Past the end of a shorter copy: from the beginning (ResumeRewind.inside).
+        assertEquals(0L, store.resumeStartFor(item.copy(durationSec = 300)))
         assertEquals(500L, store.syncDelays(50L, 60L).subtitleMs)
         assertTrue(store.isKeptDownload(50L, 60L))
         assertTrue(store.nightModeNow())

@@ -127,6 +127,7 @@ class LibraryIndexDisk(private val base: File) {
                 decoded
             }.getOrNull()
             LibraryIndex.load(at, kept)
+            if (kept != null) Logger.i(TAG, LibraryIndex.shares())
         }
     }
 

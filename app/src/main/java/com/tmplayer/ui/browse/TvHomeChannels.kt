@@ -40,6 +40,7 @@ object HomeLaunch {
             .flatMap { row ->
                 when (row) {
                     is HomeRow.Recent -> row.entries.asSequence()
+                    is HomeRow.Releases -> row.entries.asSequence()
                     is HomeRow.Chat -> row.entries.asSequence()
                     else -> emptySequence()
                 }

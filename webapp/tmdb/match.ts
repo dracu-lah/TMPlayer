@@ -10,6 +10,8 @@ export interface Candidate {
     /** The title and the original title. */
     names: string[]
     year: number | null
+    /** The day it came out, "YYYY-MM-DD" (the title's: a film's release, a show's first episode); absent when unknown. */
+    released?: string
     poster: string | null
     /** TMDB's `original_language`, ISO 639-1. */
     originalLanguage: string
@@ -23,6 +25,15 @@ export interface Candidate {
     backdrop?: string | null
     /** The title's runtime in minutes when read off its own page, else null or absent. */
     runtime?: number | null
+}
+
+/** `v` when it is a real calendar day written "YYYY-MM-DD" (1801 to 2199), else undefined. */
+export function dayOf(v: unknown): string | undefined {
+    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return undefined
+    const y = Number(v.slice(0, 4))
+    const ms = Date.parse(`${v}T00:00:00Z`)
+    // A day a month does not have (30 February) rolls over, so it does not print back as written.
+    return y > 1800 && y < 2200 && !Number.isNaN(ms) && new Date(ms).toISOString().startsWith(v) ? v : undefined
 }
 
 /** What a video's name asks (MetaQuery, as the page's rules read it: WebRules' PosterAsk). */

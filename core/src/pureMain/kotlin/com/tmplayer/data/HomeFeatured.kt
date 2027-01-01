@@ -116,16 +116,48 @@ object HomeFeatured {
     }
 
     /**
+     * A fill's new candidates from the Recently added row: New releases' first, in that row's order
+     * ([HomeRow.Recent.lead], at most [LIMIT] so the rest still have places to fill where one has
+     * no picture), then what [pick] takes of the row. With no lead, [pick] alone.
+     */
+    fun candidates(
+        recent: HomeRow.Recent,
+        limit: Int = CANDIDATES - LIMIT,
+        online: (MediaItem) -> String? = SameTitle::onlineKey,
+    ): List<FeaturedPick> {
+        val added = pick(recent.entries, limit, online)
+        if (recent.lead.isEmpty()) return added
+        val seen = HashSet<String>()
+        val first = recent.lead.asSequence()
+            .map { entry ->
+                val alone = FeaturedPick(entry)
+                // Where Recently added has the title too, its card is the fuller one: it has the picture.
+                val mine = keys(alone, online).toSet()
+                added.firstOrNull { other -> keys(other, online).any { it in mine } } ?: alone
+            }
+            .filter { fresh(it, seen, online) }
+            .take(LIMIT)
+            .toList()
+        return (first + added.filter { fresh(it, seen, online) }).take(limit)
+    }
+
+    /**
      * The carousel's pages kept from the last run by their [keys], found again in this run's
      * Recently added [entries] and in [watching], the videos of its Continue watching cards. Both
      * must already be filtered (kids lock, added chats, sizes): a key resolves against nothing
      * else. Null when none is there, which is "not known".
      */
-    fun saved(keys: List<String>?, entries: List<ShelfEntry>, watching: List<MediaItem>): List<FeaturedPick>? {
+    fun saved(
+        keys: List<String>?,
+        entries: List<ShelfEntry>,
+        watching: List<MediaItem>,
+        lead: List<ShelfEntry> = emptyList(),
+    ): List<FeaturedPick>? {
         if (keys.isNullOrEmpty()) return null
         val byKey = HashMap<String, FeaturedPick>()
         watching.forEach { item -> FeaturedPick(ShelfEntry.File(item)).let { byKey.getOrPut(it.key) { it } } }
         pick(entries, CANDIDATES - LIMIT).forEach { byKey.getOrPut(it.key) { it } }
+        pick(lead, Releases.LIMIT).forEach { byKey.getOrPut(it.key) { it } }
         return keys.mapNotNull(byKey::get).distinctBy { it.key }.take(LIMIT).ifEmpty { null }
     }
 
@@ -302,15 +334,13 @@ object HomeFeatured {
     ): List<FeaturedPick>? {
         if (decided == null) return shown
         if (shown.isNullOrEmpty()) return decided
-        fun keys(pick: FeaturedPick): List<String> =
-            listOfNotNull(pick.key, identity(pick)?.first) + SameTitle.keysOf(pick.entry, online)
         // A row still being read says nothing about what is gone.
         val reading = rows.any { it is HomeRow.Recent && !it.loaded }
         val held = HashSet<String>()
         val records = HashSet<Pair<Long, Long>>()
         rows.forEach { row ->
             val entries = when (row) {
-                is HomeRow.Recent -> row.entries
+                is HomeRow.Recent -> row.entries + row.lead
                 is HomeRow.Chat -> row.entries
                 is HomeRow.Continue -> {
                     (row.records + row.more).forEach { records += it.chatId to it.messageId }
@@ -318,26 +348,74 @@ object HomeFeatured {
                 }
                 else -> emptyList()
             }
-            entries.forEach { held += keys(FeaturedPick(it)) }
+            entries.forEach { held += keys(FeaturedPick(it), online) }
         }
         val next = ArrayDeque(decided)
         val used = HashSet<String>()
         // What the new fill says of a held video (a better match, another copy) under the held page's key.
         val kept = shown.map { old ->
-            val mine = keys(old).toSet()
-            val again = next.firstOrNull { pick -> keys(pick).any { it in mine } }
+            val mine = keys(old, online).toSet()
+            val again = next.firstOrNull { pick -> keys(pick, online).any { it in mine } }
             val here = reading || again != null || mine.any { it in held } ||
                 (old.item.chatId to old.item.messageId) in records
             if (!here) return@map null
             used += mine
             if (again == null) return@map old
             next.remove(again)
-            used += keys(again)
+            used += keys(again, online)
             if (again.key == old.key) again else old
         }
-        next.removeAll { pick -> keys(pick).any { it in used } }
+        next.removeAll { pick -> keys(pick, online).any { it in used } }
         return (kept.mapNotNull { it ?: next.removeFirstOrNull() } + next).take(limit)
     }
+
+    /**
+     * [pages] without those [rows] no longer hold, or with a video from a chat none of [rows] shows:
+     * a chat just locked or hidden, or another profile's, must not stand while the next fill is
+     * being decided. Null, "not known", when none is left.
+     */
+    fun present(
+        pages: List<FeaturedPick>?,
+        rows: List<HomeRow>,
+        online: (MediaItem) -> String? = SameTitle::onlineKey,
+    ): List<FeaturedPick>? {
+        if (pages.isNullOrEmpty()) return pages
+        val held = HashSet<String>()
+        val chats = HashSet<Long>()
+        val records = HashSet<Pair<Long, Long>>()
+        rows.forEach { row ->
+            val entries = when (row) {
+                is HomeRow.Recent -> row.entries + row.lead
+                is HomeRow.Chat -> row.entries
+                is HomeRow.Continue -> {
+                    (row.records + row.more).forEach {
+                        records += it.chatId to it.messageId
+                        chats += it.chatId
+                    }
+                    emptyList()
+                }
+                else -> emptyList()
+            }
+            entries.forEach { entry ->
+                held += keys(FeaturedPick(entry), online)
+                files(entry).forEach { chats += it.chatId }
+            }
+        }
+        val kept = pages.filter { pick ->
+            files(pick.entry).all { it.chatId in chats } &&
+                ((pick.item.chatId to pick.item.messageId) in records || keys(pick, online).any { it in held })
+        }
+        return if (kept.size == pages.size) pages else kept.ifEmpty { null }
+    }
+
+    private fun files(entry: ShelfEntry): List<MediaItem> = when (entry) {
+        is ShelfEntry.File -> listOf(entry.item) + entry.item.versions
+        is ShelfEntry.Show -> entry.series.episodes.flatMap { listOf(it.item) + it.copies }
+    }
+
+    /** Every key [pick] goes by. */
+    private fun keys(pick: FeaturedPick, online: (MediaItem) -> String?): List<String> =
+        listOfNotNull(pick.key, identity(pick)?.first) + SameTitle.keysOf(pick.entry, online)
 
     /**
      * The series page [pick] opens, or null when it is no show's and its own page is the one. A

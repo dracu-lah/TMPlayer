@@ -10,6 +10,7 @@ import { across, lookup, newestOf, goneAmong, tilesOf, unwatchedVideos } from '.
 import { chatItem, chatList, knownChats } from './dialogs'
 import { rememberHomeChats } from './recent'
 import { chatProtects, itemOf, rawOf } from './media'
+import { heldFromReleases, noteListed } from './releases'
 import type { ChatItem, HomePage, HomeRow, HomeView, Tile, VideoItem } from './types'
 
 /** Chats read at once: enough to fill a screen quickly, few enough to stay polite to Telegram (HomeViewModel.PARALLEL). */
@@ -33,7 +34,7 @@ const EAGER_ROWS = 8
 /** Rows kept as on screen at once: a screen shows a handful, so more is garbage; past it the oldest is let go. */
 const SHOWN_MAX = 120
 /** Every row on: Home as it was before Settings > Home. */
-const ALL_ON: HomeView['layout'] = { carousel: true, continueWatching: true, recentlyAdded: true, starredRows: true, hideWatched: false, order: '', added: '' }
+const ALL_ON: HomeView['layout'] = { carousel: true, continueWatching: true, recentlyAdded: true, starredRows: true, hideWatched: false, order: '', added: '', releases: false }
 
 /** A chat row's read that has not answered in this long counts as failed (LS-26): its row leaves and the page's foot says so, with Try again. */
 const ROW_READ_MS = 45_000
@@ -51,6 +52,8 @@ const chatGone = (e: unknown) => /^(CHANNEL_PRIVATE|CHAT_FORBIDDEN|USER_BANNED_I
 
 /** The chats whose rows are on screen now (HX54), kept here so a Home asked again starts from them. */
 const shown = new Set<number>()
+/** New releases stands already, so it stays down to fewer cards (HomeRows.RELEASES_KEEP). */
+let releasesShown = false
 /** What the running Home does when a row comes or goes: read it, or drop its read that has not started. */
 let running: { wake(): void; unask(chatId: number): void } | null = null
 
@@ -83,8 +86,8 @@ export async function homePage(tg: TelegramClient, view: HomeView, signal: Abort
     const stars = new Set(view.starred)
     const allowed = (id: number) => !gate || gate.has(id) || stars.has(id)
     // Settings > Home (HomeLayout): a row that is off is not built and nothing is read for it.
-    const layout = view.layout ?? ALL_ON
-    const needsRecent = layout.carousel || layout.recentlyAdded
+    const layout = { ...ALL_ON, ...view.layout, releases: !!view.layout?.releases }
+    const needsRecent = layout.carousel || layout.recentlyAdded || !!layout.releases
     const off = new Set((view.off ?? []).slice(0, 2000))
     // The chats Recently added reads one by one: the added ones (HomeLayout.chosenChats), none before the picker is answered.
     const chosenWanted = !needsRecent ? [] : (view.added ?? [])
@@ -176,7 +179,10 @@ export async function homePage(tg: TelegramClient, view: HomeView, signal: Abort
         // Read only while the row is on; a video deleted since it was listed is not offered.
         const unwatched = layout.added.split(',').includes('unwatched') ? unwatchedVideos(r, view, [...[...loaded.values()].flatMap((l) => l.videos), ...(recent ?? [])], items).filter((v) => !deleted.has(v.id)) : []
         offered = unwatched.flatMap((v) => items.get(v.id) ?? [])
-        const built = r.home(resumes ?? [], pickedChats, view.starred, [...loaded.values()], recent, plan.autoPick && !listEnough(), layout, plan.recentFrom ?? null, plan.noneChosen, view.watched, unwatched)
+        noteListed(items)
+        const held = heldFromReleases([...[...loaded.values()].flatMap((l) => l.videos), ...(recent ?? [])], items)
+        const built = r.home(resumes ?? [], pickedChats, view.starred, [...loaded.values()], recent, plan.autoPick && !listEnough(), layout, plan.recentFrom ?? null, plan.noneChosen, view.watched, unwatched, view.days ?? [], held, Math.floor(Date.now() / 86_400_000), releasesShown)
+        releasesShown = built.some((row) => row.kind === 'releases')
         // The copies a row's cards choose among (HX38), looked up only when a card has more than one.
         const videoOf = lookup((function* () {
             for (const l of loaded.values()) yield* l.videos

@@ -28,11 +28,14 @@ import com.tmplayer.data.GlobalSearch
 import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeOrder
 import com.tmplayer.data.LibraryRules
+import com.tmplayer.data.PieceHeads
 import com.tmplayer.online.Genre
 import com.tmplayer.online.GenreBook
 import com.tmplayer.data.HomeRow
 import com.tmplayer.data.HideWatched
 import com.tmplayer.data.HomeRows
+import com.tmplayer.data.ProgressKeys
+import com.tmplayer.data.Releases
 import com.tmplayer.data.LessonSteps
 import com.tmplayer.data.MediaFacts
 import com.tmplayer.data.MediaItem
@@ -79,6 +82,7 @@ import com.tmplayer.i18n.Translator
 import com.tmplayer.online.ChatLanguageHints
 import com.tmplayer.online.MetaKind
 import com.tmplayer.online.SubtitlePickKeys
+import com.tmplayer.platform.Background
 import com.tmplayer.player.PlaybackWatch
 import com.tmplayer.player.PlayerKeyMap
 import com.tmplayer.player.SpeedMemory
@@ -90,7 +94,12 @@ import com.tmplayer.player.SubtitleTrackInfo
 import com.tmplayer.player.SubtitlePick
 import com.tmplayer.player.LanguageOrder
 import com.tmplayer.data.TrackChoice
+import kotlin.js.Promise
 import kotlin.math.roundToInt
+import kotlinx.coroutines.await
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.promise
 
 // The app's own rules for the web player (webapp/, CP104), exported as one ES module that runs in
 // the page's Telegram worker: what counts as a video and what it is called, how a chat's videos
@@ -243,6 +252,83 @@ fun shelfView(
         "seconds" to split.kept.sumOf { it.durationSec.coerceAtLeast(0).toLong() }.toDouble(),
         "unlengthed" to split.kept.count { it.durationSec <= 0 },
     )
+}
+
+/**
+ * Recently added's See all under its own filters (SeeAllFilters in the apps): the videos arranged,
+ * in "Newest" or "Released" order, then screened by the New releases chip [fresh], [unwatched],
+ * [type] ("Shows", "Singles", anything else is any), the chat [chatId] (0 for every chat) and
+ * [facets]. [chats] are the chats Recently added reads now: a picked one that left them lists nothing.
+ */
+fun recentView(
+    videos: Array<Video>,
+    order: String,
+    fresh: Boolean,
+    unwatched: Boolean,
+    type: String,
+    chatId: Double,
+    facets: String?,
+    chats: Array<Double>,
+    minBytes: Double,
+    maxBytes: Double,
+    watched: Array<String>,
+    started: Array<String>,
+    dates: Array<WebReleased>,
+    sensitive: Array<String>,
+    today: Int,
+    nowSec: Double,
+): ShelfView {
+    val split = SizeFilter.shown(videos.map(::toItem), minBytes.toLong(), maxBytes.toLong())
+    val done = watched.toHashSet()
+    val going = started.toHashSet()
+    val entries = releaseEntries(split.kept, dates, sensitive.toHashSet())
+    var led = sortedEntries(split.kept, "Newest", watched, started, emptyArray(), emptyArray())
+    if (order == VideoSort.Released.name) {
+        val days = Releases.dates(entries, today)
+        led = VideoSorting.sort(led, VideoSort.Released, released = { days["${it.chatId}:${it.messageId}"] })
+    }
+    var kept = led
+    if (chatId != 0.0) {
+        val picked = chatId.toLong()
+        kept = if (chats.isNotEmpty() && chatId !in chats) emptyList() else kept.filter { entry -> filesOf(entry).any { it.chatId == picked } }
+    }
+    if (fresh) {
+        val ids = Releases.cards(
+            entries, today, split.kept.mapTo(HashSet()) { it.chatId },
+            done = webWatchedKeys(watched) + webWatchedKeys(started), limit = entries.size,
+        ).flatMapTo(HashSet()) { card -> filesOf(card.entry).map { it.id } }
+        kept = kept.filter { entry -> filesOf(entry).any { it.id in ids } }
+    }
+    val progress: (MediaItem) -> VideoSorting.Progress = { item ->
+        when (item.id) {
+            in done -> VideoSorting.Progress.Watched
+            in going -> VideoSorting.Progress.InProgress
+            else -> VideoSorting.Progress.Untouched
+        }
+    }
+    if (unwatched) kept = VideoFiltering.filter(kept, VideoFilter.Unwatched, progress)
+    if (type == "Shows") kept = VideoFiltering.filter(kept, VideoFilter.Shows)
+    if (type == "Singles") kept = VideoFiltering.filter(kept, VideoFilter.Singles)
+    val parsed = VideoFacets.decode(facets).copy(genre = null)
+    val faceted = VideoFaceting.screen(kept, parsed, nowSec.toLong())
+    return plain(
+        "tiles" to faceted.shown.map(::tile).toTypedArray(),
+        "hiddenBySize" to split.hidden,
+        "total" to led.size,
+        "hiddenByFilter" to (led.size - faceted.shown.size),
+        "unknown" to faceted.unknown,
+        "languages" to VideoFaceting.languagesIn(led, keep = parsed.language).toTypedArray(),
+        "years" to VideoFaceting.yearsIn(led, keep = parsed.year).toTypedArray(),
+        "genres" to emptyArray<Int>(),
+        "videos" to split.kept.size,
+        "seconds" to 0.0,
+        "unlengthed" to 0,
+    )
+}
+
+private fun filesOf(entry: ShelfEntry): List<MediaItem> = when (entry) {
+    is ShelfEntry.File -> listOf(entry.item)
+    is ShelfEntry.Show -> entry.series.episodes.flatMap { it.copies }
 }
 
 /** The episodes either side of [current] among [videos], the chat's, as the player steps them. */
@@ -407,6 +493,9 @@ fun protection(canBeSaved: Boolean, chatProtected: Boolean, selfDestructs: Boole
 /** Where a video saved at [savedMs] opens, with the rewind taken off. */
 fun resumeStart(savedMs: Double, rewindMs: Double): Double = ResumeRewind.start(savedMs.toLong(), rewindMs.toLong()).toDouble()
 
+/** [startMs] where it is inside a video [durationMs] long, else 0 (ResumeRewind.inside). */
+fun startInside(startMs: Double, durationMs: Double): Double = ResumeRewind.inside(startMs.toLong(), durationMs.toLong()).toDouble()
+
 /** What to save at [positionMs] for a video resumed from [savedMs] (null when it started fresh). */
 fun resumeKept(savedMs: Double?, positionMs: Double, rewindMs: Double): Double =
     ResumeRewind.kept(savedMs?.toLong(), positionMs.toLong(), rewindMs.toLong()).toDouble()
@@ -510,6 +599,11 @@ fun home(
     watched: Array<String> = emptyArray(),
     /** Videos nobody has started, one per show, for the Unwatched row ([libraryOptionalRows]). */
     unwatched: Array<Video> = emptyArray(),
+    /** For the New releases row: the kept days, the ids marked 18+, today (days since 1970), and whether the row stands already. */
+    dates: Array<WebReleased> = emptyArray(),
+    sensitive: Array<String> = emptyArray(),
+    today: Int = 0,
+    releasesShown: Boolean = false,
 ): Array<WebHomeRow> {
     val records = resumes.map { r ->
         val v = r.video
@@ -528,6 +622,13 @@ fun home(
             caption = v.caption,
         )
     }
+    val rules = homeLayout(layout)
+    val releases = if (!rules.isOn(HomeOrder.RELEASES)) emptyList() else Releases.cards(
+        releaseEntries(loaded.flatMap { it.videos.map(::toItem) } + recent.orEmpty().map(::toItem), dates, sensitive.toHashSet()),
+        today,
+        chatIds = (recentFrom ?: chats.map { it.id }.toTypedArray()).mapTo(HashSet()) { it.toLong() },
+        done = webWatchedKeys(watched) + records.map { ProgressKeys.of(it.chatId, it.messageId) },
+    ).map { it.entry }
     val rows = HomeRows.build(
         continueWatching = records,
         favourites = chats.map(::summary),
@@ -539,7 +640,9 @@ fun home(
         recentMinStarred = 1,
         autoFill = true,
         chatsPending = chatsPending,
-        layout = homeLayout(layout),
+        layout = rules,
+        releases = releases,
+        releasesShown = releasesShown,
         recentFrom = recentFrom?.map { it.toLong() },
         noneChosen = noneChosen,
         unwatched = unwatched.map(::toItem),
@@ -562,7 +665,7 @@ fun home(
             )
             is HomeRow.Recent -> plain<WebHomeRow>(
                 *base, "kind" to "recent", "chatId" to null, "title" to null, "loaded" to row.loaded, "starredOnly" to row.starredOnly,
-                "resumes" to emptyArray<String>(), "tiles" to row.entries.map(::tile).toTypedArray(),
+                "resumes" to emptyArray<String>(), "tiles" to row.drawn.map(::tile).toTypedArray(),
             )
             is HomeRow.Chat -> plain<WebHomeRow>(
                 *base, "kind" to "chat", "chatId" to row.chatId.toDouble(), "title" to row.title, "loaded" to row.loaded, "starredOnly" to true,
@@ -570,6 +673,10 @@ fun home(
             )
             is HomeRow.Unwatched -> plain<WebHomeRow>(
                 *base, "kind" to "unwatched", "chatId" to null, "title" to null, "loaded" to true, "starredOnly" to false,
+                "resumes" to emptyArray<String>(), "tiles" to row.entries.map(::tile).toTypedArray(),
+            )
+            is HomeRow.Releases -> plain<WebHomeRow>(
+                *base, "kind" to "releases", "chatId" to null, "title" to null, "loaded" to true, "starredOnly" to false,
                 "resumes" to emptyArray<String>(), "tiles" to row.entries.map(::tile).toTypedArray(),
             )
             // Watch later and New episodes are the page's own, as its lists' rows are (lists.ts).
@@ -601,6 +708,8 @@ interface WebHomeLayout {
     val order: String?
     /** The rows that start off and were switched on, as stored: row keys of [libraryOptionalRows], comma separated. */
     val added: String?
+    /** New releases as stored (HomeLayout.releases): on, off, or null when never said. */
+    val releases: Boolean?
 }
 
 /** Which of Home's chats are read, and where Recently added comes from, as HomeViewModel picks them. */
@@ -625,6 +734,7 @@ private fun homeLayout(l: WebHomeLayout) = HomeLayout(
     hideWatched = l.hideWatched,
     order = HomeOrder.parse(l.order),
     added = HomeOrder.parse(l.added).filterTo(HashSet()) { it in HomeOrder.OPTIONAL },
+    releases = l.releases,
 )
 
 /**
@@ -856,6 +966,34 @@ private fun label(tag: EpisodeTag): EpisodeLabel = plain(
     "season" to tag.season,
     "episode" to tag.episode,
 )
+
+// ---- whole videos named as split parts (PieceHeads) -----------------------------------------
+
+/**
+ * Reads, through [head] (a video id to the file's first bytes), one later part of each upload in
+ * [videos] named "Name.part002.mkv" that has no answer yet, a few at a time. Resolves after a
+ * moment at most; the rest finish on their own. A head that fails or never comes joins by size.
+ */
+fun askPieceHeads(videos: Array<Video>, head: (String) -> Promise<ByteArray?>): Promise<Unit> =
+    Background.scope.promise { PieceHeads.ask(videos.map(::toItem)) { head(it.id).await() } }
+
+/** How many files are known to be whole videos: an arrangement made at another count is stale. */
+fun wholePartsCount(): Int = PieceHeads.wholeParts.value.size
+
+/** The line to Telegram is back: the latest reads that failed are asked again. */
+fun pieceHeadsLineBack() {
+    PieceHeads.lineBack()
+}
+
+/** Calls [take] with every answer, as [restorePieceHeads] reads it, each time one comes in. */
+fun onPieceHeads(take: (String) -> Unit) {
+    Background.scope.launch { PieceHeads.state.drop(1).collect { take(PieceHeads.encode(it)) } }
+}
+
+/** Takes what was stored; anything that is not an answer is skipped. */
+fun restorePieceHeads(text: String) = PieceHeads.restore(text)
+
+fun clearPieceHeads() = PieceHeads.clear()
 
 // ---- subtitle files posted in the chat (EG-F48) ---------------------------------------------
 
@@ -1190,7 +1328,7 @@ fun facetsWith(line: String?, field: String, value: String?): String {
 fun videoFilters(): Array<String> = VideoFilter.entries.map { it.name }.toTypedArray()
 
 /** The orders in the order the menu lists them ([VideoSort]). */
-fun videoSorts(): Array<String> = VideoSort.entries.map { it.name }.toTypedArray()
+fun videoSorts(): Array<String> = VideoSort.inChats.map { it.name }.toTypedArray()
 
 /**
  * Which of [videos] "Play random" plays (U16, [RandomPick]): unwatched while any is left ([watched]

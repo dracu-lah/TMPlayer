@@ -198,12 +198,23 @@ class OnlineMetadata(
     }
 
     /**
-     * Keeps the genres of [info] with [item] in the index, for the Genre chip. No request.
-     * [replaces]: the viewer picked this title, so one without genres takes the old ones off.
+     * Keeps the genres of [info] with [item] in the index, for the Genre chip, and its release
+     * days. No request. [replaces]: the viewer picked this title, so what it does not say is taken off.
      */
     fun noteGenres(item: MediaItem, info: MetaInfo, replaces: Boolean = false) {
-        if (!store.now.enabled || (info.genreMask == 0L && !replaces)) return
-        com.tmplayer.data.LibraryIndex.setGenres(mapOf(item.id to info.genreMask), (now() / 1000).toInt())
+        if (!store.now.enabled) return
+        val at = (now() / 1000).toInt()
+        if (info.genreMask != 0L || replaces) com.tmplayer.data.LibraryIndex.setGenres(mapOf(item.id to info.genreMask), at)
+        val film = info.kind == MetaKind.Film
+        val season = if (film) null else info.episode?.season ?: item.parsedName.season ?: info.titleSeason
+        val number = info.episode?.number ?: item.parsedName.episode
+        // The premiere is the first season's day, not a later one's.
+        val released = if (film) info.released else info.seasonDays[season] ?: info.released.takeIf { season == null || season == 1 }
+        val aired = if (film) null else releaseDay(info.episode?.airDate)
+            ?: releaseDay(info.lastAired?.takeIf { it.season == season && it.episode == number }?.airDate)
+        if (released != null || aired != null || replaces) {
+            com.tmplayer.data.LibraryIndex.setReleased(item.id, released, aired, at, replaces)
+        }
     }
 
     fun setSkipTimes(value: Boolean) = store.update { it.copy(skipTimes = value) }
@@ -1159,6 +1170,9 @@ class OnlineMetadata(
         originalLanguage = candidate.originalLanguage.lowercase(),
         incomplete = incomplete,
         genreMask = candidate.genreMask,
+        released = candidate.released,
+        seasonDays = candidate.seasonDays,
+        lastAired = candidate.lastAired,
     )
 
     private fun splitTrailingSeason(title: String): Pair<String, Int>? {
@@ -1347,6 +1361,7 @@ class OnlineMetadata(
                 language = ENGLISH,
                 incomplete = bridge is BridgeResult.Failed,
                 genreMask = show.genreMask,
+                released = show.released,
             ),
         )
     }
@@ -1423,6 +1438,7 @@ class OnlineMetadata(
                 language = ENGLISH,
                 aliases = found.names.filter { it.isNotBlank() }.distinct().take(ALIASES),
                 genreMask = found.genreMask,
+                released = found.released,
             ),
         )
     }
@@ -1486,6 +1502,99 @@ class OnlineMetadata(
             // streaming list) names this one by its absolute number, or the show's words stand for it.
             MetaProvider.AniList -> animeEpisodeFor(show, season, number, query.title)
         }
+    }
+
+    // ---- episode dates for New releases --------------------------------------------------------
+
+    /** One request at a time ([askEpisodeDates]). */
+    private val datesLock = Mutex()
+
+    /**
+     * Learns when the episodes of one of [shows] (their files in the index, the latest upload's
+     * first) aired, and keeps the days in the index. At most one request a call: TMDB's page of
+     * the show with the seasons of its new uploads. Only for a show already matched on this device
+     * whose premiere is over a year old and whose new uploads have no date yet; one request a show
+     * a week, [EpisodeDates.limit] a day, a failed one counted. [mayAsk] is asked again right
+     * before the request. When to call it at all is the caller's ([HomeRest]).
+     */
+    suspend fun askEpisodeDates(
+        shows: List<List<com.tmplayer.data.LibraryEntry>>,
+        weak: Boolean,
+        mayAsk: () -> Boolean = { true },
+    ): EpisodeDates.Outcome = datesLock.withLock {
+        val s = store.now
+        if (!s.enabled || !tmdbUsable(s) || paused(MetaProvider.Tmdb)) return@withLock EpisodeDates.Outcome.Nothing
+        val lang = tmdbLanguage()
+        val today = (now() / MetaKeep.DAY_MS).toInt()
+        val since = (today - EpisodeDates.RECENT_DAYS).toLong() * (MetaKeep.DAY_MS / 1000)
+        val corrections = com.tmplayer.data.VideoCorrections.current
+        var applied = false
+        for (files in shows) {
+            val recent = files.filter { it.date >= since && it.aired == null && it.episode > 0 }
+            if (recent.isEmpty() || files.any { corrections[it.id]?.wrongMatch == true }) continue
+            val info = keptShow(files, lang) ?: continue
+            if (info.provider != MetaProvider.Tmdb || !beganLongAgo(info, today)) continue
+            // A title that is a season's own name: its files count from 1.
+            val asked = { season: Int -> info.titleSeason?.takeIf { season <= 1 } ?: season.coerceAtLeast(1) }
+            val seasons = recent.map { asked(it.season) }.distinct().take(TmdbApi.APPEND_LIMIT)
+            val kept = cache.episodeDays(info.id)
+                // A show whose page was opened has its seasons on disk already.
+                ?: seasons.map { cache.season(seasonKey(info, it, lang)) }.takeIf { lists -> lists.all { it != null } }
+                    ?.let { lists -> airDays(lists.flatMap { it.orEmpty() }) }
+            if (kept != null) {
+                applied = applyDays(files, kept, asked) || applied
+                continue
+            }
+            if (cache.releaseAsks(today) >= EpisodeDates.limit(weak)) {
+                return@withLock if (applied) EpisodeDates.Outcome.Learnt else EpisodeDates.Outcome.Spent
+            }
+            // Counted and marked before the request, so a failure or a killed app counts too.
+            if (!mayAsk()) return@withLock if (applied) EpisodeDates.Outcome.Learnt else EpisodeDates.Outcome.Later
+            if (!cache.noteReleaseAsk(today)) break
+            cache.putEpisodeDays(info.id, null)
+            val key = activeKey(s)
+            val reply = tmdb.seasons(key, info.id, seasons, lang)
+            when (trouble(MetaProvider.Tmdb, reply, key)) {
+                null -> {
+                    val days = airDays((reply as MetaReply.Ok).value.values.flatten())
+                    cache.putEpisodeDays(info.id, days)
+                    val _ = applyDays(files, days, asked)
+                }
+                Outcome.Nothing -> cache.putEpisodeDays(info.id, emptyMap())
+                else -> Unit
+            }
+            return@withLock EpisodeDates.Outcome.Learnt
+        }
+        if (applied) EpisodeDates.Outcome.Learnt else EpisodeDates.Outcome.Nothing
+    }
+
+    /** The show [files] were matched to, from what is kept on this device only. */
+    private fun keptShow(files: List<com.tmplayer.data.LibraryEntry>, lang: String): MetaInfo? =
+        files.sortedByDescending { it.date }.asSequence().take(KEPT_SHOW_FILES)
+            .mapNotNull { com.tmplayer.data.VideoCorrections.queryOf(it.asItem()) }
+            .map { it.showOnly() }.distinctBy { it.cacheKey(lang) }
+            .firstNotNullOfOrNull { (remembered(keptKey(it, lang, memoryOnly = false)) as? MetaResult.Found)?.info?.takeIf { info -> info.kind == MetaKind.Show } }
+
+    private fun beganLongAgo(info: MetaInfo, today: Int): Boolean {
+        info.released?.let { return today - it > EpisodeDates.PREMIERE_DAYS }
+        // The year alone: two calendar years back is over a year whatever the day.
+        val year = info.year ?: return false
+        return releaseDay("${year + 1}-12-31")?.let { today - it > EpisodeDates.PREMIERE_DAYS } == true
+    }
+
+    private fun airDays(episodes: List<MetaEpisode>): Map<String, Int> =
+        episodes.mapNotNull { e -> releaseDay(e.airDate)?.let { "${e.season}:${e.number}" to it } }.toMap()
+
+    private fun applyDays(files: List<com.tmplayer.data.LibraryEntry>, days: Map<String, Int>, asked: (Int) -> Int): Boolean {
+        val at = (now() / 1000).toInt()
+        var any = false
+        for (file in files) {
+            val day = days["${asked(file.season)}:${file.episode}"] ?: continue
+            if (file.aired == day) continue
+            com.tmplayer.data.LibraryIndex.setReleased(file.id, released = null, aired = day, at = at)
+            any = true
+        }
+        return any
     }
 
     // ---- the detail page's extras -------------------------------------------------------------
@@ -3003,6 +3112,9 @@ class OnlineMetadata(
         const val IMAGE_PARALLEL = 6
         const val LOOKUP_PARALLEL = 12
         private const val MEMORY_ENTRIES = 600
+        /** Files of a show tried against the kept answers ([keptShow]). */
+        private const val KEPT_SHOW_FILES = 6
+
         /** Older show answers asked again for their season's name in one run ([claimSeasonRead]). */
         private const val SEASON_READS = 8
         /** A mean calendar year, near enough to tell this year's titles. */

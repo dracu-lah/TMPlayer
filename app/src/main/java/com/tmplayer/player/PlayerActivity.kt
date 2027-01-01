@@ -4379,6 +4379,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         (topBar as? PlayerTopBar)?.onSecondLine = { corner?.translationY = it.toFloat() }
         // On a phone the top bar owns the top edge, so the corner chips sit under it.
         val underTheBar = if (phone) (TOP_BAR_DP * resources.displayMetrics.density).toInt() else 0
+        // The row moves after it has come up, the system bars' insets first of all.
+        SubtitleLift.followRow(cluster) {
+            if (controlsUp) {
+                liftSubtitles()
+                liftCornerOffers()
+            }
+        }
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val reported = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
@@ -5499,8 +5506,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         twin.visibility = subtitleView.visibility
         twin.alpha = subtitleView.alpha
         twin.translationY = subtitleView.translationY
-        twin.setCues(shownCues)
         subtitleTwin = twin
+        drawCues()
     }
 
     private fun dropSubtitleTwin() {
@@ -5518,12 +5525,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 applySubtitleStyle()
             }
         }
-        subtitleView.setCues(cues)
-        subtitleTwin?.setCues(cues)
+        drawCues()
         // A taller line than the row came up over may need the centre buttons higher.
         if (controlsUp && !FormFactor.isTv(this)) liftSubtitles()
         // The small window sizes the text so these lines fit.
         if (inPictureInPicture) applySubtitleStyle()
+    }
+
+    /** [shownCues] as the view's climb stands now ([SubtitleLift.holdTop]). */
+    private fun drawCues() {
+        val cues = SubtitleLift.holdTop(shownCues, -subtitleView.translationY, subtitleView.height, subtitleTextFraction())
+        subtitleView.setCues(cues)
+        subtitleTwin?.setCues(cues)
     }
 
     /** Fits the subtitles again after 3D changed, as the picture's next layout would. */
@@ -12605,12 +12618,24 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             centreRaised = maxOf(before, place.centreLift)
             centreRaisedIn = root.height
             centre.riseTo(-centreRaised.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = centreRaised > 0)
+            // A line at the top stays put through every frame of the climb.
+            subtitleView.animate().setUpdateListener { drawCues() }
             for (view in listOfNotNull(subtitleView, subtitleTwin)) {
-                view.riseTo(-place.lift.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
+                val up = -place.lift.toFloat()
+                // A phone's lines go up at once, clear of the bar from the first frame of the row's
+                // fade: a climb as long as the fade crossed it. They still come down gently.
+                if (!tv && up < view.translationY) {
+                    view.animate().cancel()
+                    view.translationY = up
+                } else {
+                    view.riseTo(up, com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
+                }
                 view.moveTo(com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
                     .alpha(if (place.hidden) 0f else 1f)
                     .start()
             }
+            // With motion off the climb is already there.
+            drawCues()
         }
     }
 
@@ -14612,7 +14637,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // A Telegram copy (CP80) travels as the upload and a wish for that copy, so the
                 // player still knows the upload's file for the place, a download and its copies.
                 if (picked.playingQuality != 0) com.tmplayer.data.QualityWish.request(picked.chatId, picked.messageId, picked.playingQuality)
-                val item = com.tmplayer.data.TelegramQualities.upload(picked)
+                val item = com.tmplayer.data.SplitPieces.asPlayed(com.tmplayer.data.TelegramQualities.upload(picked))
                 // A film's other copies go with it, for the player's copy button.
                 if (item.versions.size > 1) CopyHandoff.offer(item.versions, mapOf(item.chatId to chatTitle).filterValues { it.isNotBlank() })
                 putExtra(EXTRA_FILE_ID, item.fileId)

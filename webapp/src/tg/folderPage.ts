@@ -5,7 +5,7 @@ import type { Message, TelegramClient } from '@mtcute/web'
 import { rules, type Video } from '../rules'
 import { folderChats } from './dialogs'
 import { lanesOf, nextLanes, olderInChats, readLane, shownVideos, stateKey, type Lane } from './folderFeed'
-import { addedSetOf, DOC_FILTER, newestOf, PAGE, tilesOf, VIDEO_FILTER } from './library'
+import { addedSetOf, DOC_FILTER, newestOf, PAGE, readPieceHeads, tilesOf, VIDEO_FILTER } from './library'
 import { chatProtects, itemOf, rawOf, videoId } from './media'
 import type { FolderPage, ListView, ResumeMark, Tile, VideoItem } from './types'
 
@@ -56,6 +56,7 @@ async function open(tg: TelegramClient, members: number[]): Promise<State> {
         s.videos.set(v.id, v)
         s.items.set(v.id, item)
     }
+    await readPieceHeads(tg, r, [...s.videos.values()])
     return s
 }
 

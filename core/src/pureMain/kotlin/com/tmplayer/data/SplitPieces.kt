@@ -312,11 +312,36 @@ object SplitPieces {
 
     /**
      * Whether [ordered] files named like ordinary ones are whole videos each: a later one states a
-     * length of its own, which takes a header, and a raw byte piece after the first has none. Such
-     * files play one after another ([MediaItem.parts]), their bytes never joined. A later file sent
-     * as a document states no length and is judged by its size alone ([cutAlike]).
+     * length of its own, which takes a header, or was read and opens as a container itself
+     * ([PieceHeads]), and a raw byte piece after the first does neither. Such files play one after
+     * another ([MediaItem.parts]), their bytes never joined. A later file sent as a document and not
+     * read is judged by its size alone ([cutAlike]).
      */
-    fun wholeVideos(ordered: List<MediaItem>): Boolean = ordered.drop(1).any { it.durationSec > 0 }
+    fun wholeVideos(ordered: List<MediaItem>): Boolean =
+        ordered.drop(1).any { it.durationSec > 0 || PieceHeads.answer(it) == true }
+
+    /** A "Name.part002.mkv": a splitter's byte piece, or a whole video that is one part of several. */
+    internal fun namedAsPartVideo(item: MediaItem): Boolean = item.splitPiece?.certain == false &&
+        item.fileName.trim().substringAfterLast('.', "").lowercase() in MediaText.VIDEO_EXTENSIONS
+
+    /**
+     * The video to hand a player for [item]: a card joined before its parts were read as whole
+     * videos ([PieceHeads]) plays its first file as it is, and any other item is itself. Its other
+     * copies stay with it, each read the same way, so the player still offers the switch.
+     */
+    fun asPlayed(item: MediaItem): MediaItem {
+        val played = firstFile(item)
+        val versions = item.versions.map(::firstFile)
+        if (played === item && versions.indices.all { versions[it] === item.versions[it] }) return item
+        return played.copy(versions = versions).keptReads(played)
+    }
+
+    private fun firstFile(item: MediaItem): MediaItem =
+        if (item.pieces.size > 1 && item.pieces.all { it.splitPiece?.certain == false } && wholeVideos(item.pieces)) {
+            item.pieces.first()
+        } else {
+            item
+        }
 
     /** The number of a file named by a number alone, "001.mkv", or null for any other name. */
     fun bareNumber(fileName: String): Int? {

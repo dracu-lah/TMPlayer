@@ -62,4 +62,34 @@ class HomeLiveMergeTest {
         val merged = HomeLiveMerge.merge(previous = listOf(recent(ShelfEntry.File(gone), ShelfEntry.File(kept))), next = listOf(recent(card)))
         assertEquals(listOf(card), (merged.rows.single() as HomeRow.Recent).entries)
     }
+
+    @Test
+    fun `a held hero still draws beside New releases as the build says`() {
+        val first = ShelfEntry.File(film(1, "Night Ferry"))
+        val second = ShelfEntry.File(film(2, "Quiet Coast"))
+        fun recent(beside: List<ShelfEntry>?) =
+            HomeRow.Recent(listOf(first, second), loaded = true, starredOnly = true, chatIds = listOf(1L), beside = beside)
+        for (dwell in listOf(true, false)) {
+            val merged = HomeLiveMerge.merge(previous = listOf(recent(null)), next = listOf(recent(listOf(second))), holdHeroDwell = dwell)
+            val row = merged.rows.single() as HomeRow.Recent
+            assertEquals(listOf(second), row.drawn)
+            assertEquals(listOf(first, second), row.entries)
+            assertEquals(false, merged.heroDeferred)
+        }
+    }
+
+    @Test
+    fun `kept New releases cards pass the kids lock and the added chats again`() {
+        val entries = (1L..4L).map { ShelfEntry.File(film(it, "Title $it").copy(chatId = if (it == 4L) 2L else 1L)) }
+        val rows = listOf<HomeRow>(
+            HomeRow.Releases(entries, listOf(1L, 2L)),
+            HomeRow.Recent(entries, loaded = true, chatIds = listOf(1L, 2L), beside = entries.takeLast(2)),
+        )
+        val kept = HomeLiveMerge.filterCachedRows(rows, allowedChats = setOf(1L), addedChats = null, minBytes = null, maxBytes = null)
+        assertEquals(entries.take(3), (kept[0] as HomeRow.Releases).entries)
+        assertEquals(listOf(entries[2]), (kept[1] as HomeRow.Recent).drawn)
+        // Down to one card there is no row, and an 18+ card never comes back.
+        val marked = HomeRow.Releases(listOf(entries[0], ShelfEntry.File(film(2, "Marked").copy(sensitive = true))), listOf(1L))
+        assertEquals(emptyList<HomeRow>(), HomeLiveMerge.filterCachedRows(listOf(marked), setOf(1L), null, null, null))
+    }
 }

@@ -696,7 +696,7 @@ internal fun rememberFeatured(recent: HomeRow.Recent?, resume: HomeRow.Continue?
     val enabled = online?.settings?.collectAsState()?.value?.enabled == true
     // More than a carousel's worth, so pages without a match or a picture can be passed over.
     val fresh = remember(recent) {
-        recent?.takeIf { it.loaded }?.let { HomeFeatured.pick(it.entries, HomeFeatured.CANDIDATES - HomeFeatured.LIMIT) }
+        recent?.takeIf { it.loaded }?.let(HomeFeatured::candidates)
     }
     val going = remember(resume, art) {
         resume?.records.orEmpty().mapNotNull { art[com.tmplayer.data.SettingsStore.progressKey(it.chatId, it.messageId)] }
@@ -711,8 +711,10 @@ internal fun rememberFeatured(recent: HomeRow.Recent?, resume: HomeRow.Continue?
     val latestResumable by androidx.compose.runtime.rememberUpdatedState(resumable)
     val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
     val hasOwnPosters = remember(corrections) { corrections.values.any { it.ownPoster } }
-    var decided by remember { mutableStateOf<List<FeaturedPick>?>(null) }
-    LaunchedEffect(fresh, resumeKeys, online, enabled, corrections) {
+    // Nothing decided for one profile is ever handed to another.
+    val profile = com.tmplayer.data.Accounts.stamp
+    var decided by remember(profile) { mutableStateOf<List<FeaturedPick>?>(null) }
+    LaunchedEffect(profile, fresh, resumeKeys, online, enabled, corrections) {
         val resumable = latestResumable
         if (!enabled && !hasOwnPosters) {
             decided = emptyList()
@@ -730,7 +732,28 @@ internal fun rememberFeatured(recent: HomeRow.Recent?, resume: HomeRow.Continue?
         }
         decided = com.tmplayer.ui.online.mixedFeatured(fresh.orEmpty(), resumable, resumeFirst = false, scope = this)
     }
-    return if (!enabled && !hasOwnPosters) emptyList() else decided
+    return heldWhileLed(recent, resume, if (!enabled && !hasOwnPosters) emptyList() else decided, profile)
+}
+
+/**
+ * [decided], and while New releases leads the fill, with the pages already up on this visit kept at
+ * their places ([HomeFeatured.hold]): the row answering a few seconds in must not take the page on
+ * screen away. Never a page the rows no longer show ([HomeFeatured.present]).
+ */
+@Composable
+internal fun heldWhileLed(
+    recent: HomeRow.Recent?,
+    resume: HomeRow.Continue?,
+    decided: List<FeaturedPick>?,
+    profile: com.tmplayer.data.AccountStamp,
+): List<FeaturedPick>? {
+    val up = remember(profile) { arrayOfNulls<List<FeaturedPick>>(1) }
+    return remember(decided, recent, resume, profile) {
+        val rows = listOfNotNull(recent, resume)
+        // Nothing to feature passes through: held pages would stand for good with the lookups off.
+        val pages = if (recent?.lead.isNullOrEmpty() || decided?.isEmpty() == true) decided else HomeFeatured.hold(up[0], decided, rows)
+        HomeFeatured.present(pages, rows).also { up[0] = it }
+    }
 }
 
 /**

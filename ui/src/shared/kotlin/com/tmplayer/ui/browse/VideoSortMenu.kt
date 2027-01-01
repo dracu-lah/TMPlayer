@@ -24,6 +24,7 @@ fun videoSortLabel(sort: VideoSort, s: Messages): String = when (sort) {
     VideoSort.Longest -> s.gridSortLongest
     VideoSort.LastPlayed -> s.gridSortLastPlayed
     VideoSort.Unwatched -> s.gridSortUnwatched
+    VideoSort.Released -> s.gridSortReleased
 }
 
 /**
@@ -39,6 +40,7 @@ fun videoSortIcon(sort: VideoSort): ImageVector = when (sort) {
     VideoSort.Longest -> TmIcons.Frames
     VideoSort.LastPlayed -> TmIcons.History
     VideoSort.Unwatched -> TmIcons.PlayCircle
+    VideoSort.Released -> TmIcons.Flash
 }
 
 /** What [filter] is called in the Show group, and in the "Showing ..." line over the grid. */
@@ -173,7 +175,24 @@ class VideoMenuState(
     val genres: List<Genre> = emptyList(),
     /** "Read all videos in this chat"; null once the chat is read to its start, or during a search. */
     val onReadAll: (() -> Unit)? = null,
+    /**
+     * The orders the menu offers, a chat's unless told otherwise ([VideoSort.inChats]); none leaves
+     * the Sort videos by group out.
+     */
+    val orders: List<VideoSort> = VideoSort.inChats,
+    /** Which groups are listed, in this order; null lists every group the state has something for. */
+    val groups: List<VideoMenuGroup>? = null,
+    /** A See all page's Type group ([SeeAllPicks]); left out while [onType] is null. */
+    val type: SeeAllType = SeeAllType.Any,
+    val onType: ((SeeAllType) -> Unit)? = null,
+    /** A See all page's Chat group, listed with two chats or more. */
+    val chats: List<Pair<Long, String>> = emptyList(),
+    val chat: Long? = null,
+    val onChat: ((Long?) -> Unit)? = null,
 )
+
+/** The groups of [videoMenuGroups], for a menu that lists only some of them. */
+enum class VideoMenuGroup { Play, Library, Sort, Layout, Type, Chat, Show, Size, Length, Picture, With, Language, Year, Genre, Added, Debug }
 
 /**
  * The menu's groups, as [GroupedChoicePopover] draws them and the television's sheet lists them:
@@ -182,25 +201,42 @@ class VideoMenuState(
  * and Added. "1080p and up" lives in Picture now; a chat that kept it under Show from an earlier
  * version still lists it there until another is picked.
  */
-fun videoMenuGroups(state: VideoMenuState, s: Messages): List<ChoiceGroup> = buildList {
+fun videoMenuGroups(state: VideoMenuState, s: Messages): List<ChoiceGroup> {
+    val built = LinkedHashMap<VideoMenuGroup, ChoiceGroup>()
+    fun add(id: VideoMenuGroup, group: ChoiceGroup) {
+        built[id] = group
+    }
     // First, where the thumb and the remote land: one press away from the Sort button.
     val plays = listOfNotNull(
         state.onPlayAll?.let { play -> GroupedChoice(s.browsePlayAll, TmIcons.Play, false, play) },
         state.onShuffle?.let { play -> GroupedChoice(s.browseShuffle, TmIcons.Shuffle, false, play) },
         state.onPlayRandom?.let { play -> GroupedChoice(s.gridPlayRandom, TmIcons.Shuffle, false, play) },
     )
-    if (plays.isNotEmpty()) add(ChoiceGroup(s.commonPlay, plays))
-    state.onReadAll?.let { read -> add(ChoiceGroup(s.libraryHeading, listOf(GroupedChoice(s.libraryReadAll, TmIcons.Download, false, read)))) }
+    if (plays.isNotEmpty()) add(VideoMenuGroup.Play, ChoiceGroup(s.commonPlay, plays))
+    state.onReadAll?.let { read -> add(VideoMenuGroup.Library, ChoiceGroup(s.libraryHeading, listOf(GroupedChoice(s.libraryReadAll, TmIcons.Download, false, read)))) }
     val facets = state.facets
     val pick: (VideoFacets) -> Unit = state.onFacets
-    add(ChoiceGroup(s.gridSortLabel, VideoSort.entries.map { sort -> GroupedChoice(videoSortLabel(sort, s), videoSortIcon(sort), sort == state.sort) { state.onSort(sort) } }))
+    if (state.orders.isNotEmpty()) add(VideoMenuGroup.Sort, ChoiceGroup(s.gridSortLabel, state.orders.map { sort -> GroupedChoice(
+        // A See all page says which newest: the other order there is Release date.
+        if (sort == VideoSort.Newest && state.onType != null) s.homeSeeAllNewestAdded else videoSortLabel(sort, s),
+        videoSortIcon(sort), sort == state.sort,
+    ) { state.onSort(sort) } }))
     state.onLayout?.let { pickLayout ->
-        add(ChoiceGroup(s.gridLayoutLabel, com.tmplayer.data.VideoLayout.entries.map { layout ->
+        add(VideoMenuGroup.Layout, ChoiceGroup(s.gridLayoutLabel, com.tmplayer.data.VideoLayout.entries.map { layout ->
             GroupedChoice(videoLayoutLabel(layout, s), if (layout == com.tmplayer.data.VideoLayout.Posters) TmIcons.Grid else TmIcons.List, layout == state.layout) { pickLayout(layout) }
         }))
     }
+    state.onType?.let { pickType ->
+        add(VideoMenuGroup.Type, ChoiceGroup(s.homeSeeAllType, SeeAllType.entries.map { type ->
+            GroupedChoice(seeAllTypeLabel(type, s), seeAllTypeIcon(type), type == state.type) { pickType(type) }
+        }))
+    }
+    state.onChat?.takeIf { state.chats.size >= 2 || state.chat != null }?.let { pickChat ->
+        add(VideoMenuGroup.Chat, ChoiceGroup(s.homeSeeAllChat, listOf(GroupedChoice(s.gridFilterAny, TmIcons.Grid, state.chat == null) { pickChat(null) }) +
+            state.chats.map { (id, title) -> GroupedChoice(title, TmIcons.Chats, state.chat == id) { pickChat(id) } }))
+    }
     val shows = VideoFilter.entries.filter { it != VideoFilter.HighDefinition || state.filter == VideoFilter.HighDefinition }
-    add(ChoiceGroup(s.gridFilterLabel, shows.map { filter -> GroupedChoice(videoFilterLabel(filter, s), videoFilterIcon(filter), filter == state.filter) { state.onFilter(filter) } }))
+    add(VideoMenuGroup.Show, ChoiceGroup(s.gridFilterLabel, shows.map { filter -> GroupedChoice(videoFilterLabel(filter, s), videoFilterIcon(filter), filter == state.filter) { state.onFilter(filter) } }))
     state.onHideSmall?.let { toggle ->
         val size = com.tmplayer.data.SizeFilter.label(com.tmplayer.data.SizeFilter.CLIP_MIN)
         val lines = buildList {
@@ -209,39 +245,40 @@ fun videoMenuGroups(state: VideoMenuState, s: Messages): List<ChoiceGroup> = bui
             val reset = state.onResetLimits
             if (custom != null && reset != null) add(GroupedChoice(s.gridSizeLimitOn(custom), TmIcons.Close, true, reset))
         }
-        add(ChoiceGroup(s.gridFilterSizeLabel, lines))
+        add(VideoMenuGroup.Size, ChoiceGroup(s.gridFilterSizeLabel, lines))
     }
-    add(ChoiceGroup(s.gridFilterLengthLabel, VideoFacets.Length.entries.map { length ->
+    add(VideoMenuGroup.Length, ChoiceGroup(s.gridFilterLengthLabel, VideoFacets.Length.entries.map { length ->
         GroupedChoice(videoLengthLabel(length, s), if (length == VideoFacets.Length.Any) TmIcons.Grid else TmIcons.Clock, facets.length == length) { pick(facets.copy(length = length)) }
     }))
-    add(ChoiceGroup(s.gridFilterPictureLabel, VideoFacets.Picture.entries.map { picture ->
+    add(VideoMenuGroup.Picture, ChoiceGroup(s.gridFilterPictureLabel, VideoFacets.Picture.entries.map { picture ->
         GroupedChoice(videoPictureLabel(picture, s), if (picture == VideoFacets.Picture.Any) TmIcons.Grid else TmIcons.AspectRatio, facets.picture == picture) { pick(facets.copy(picture = picture)) }
     }))
-    add(ChoiceGroup(s.gridFilterWithLabel, listOf(
+    add(VideoMenuGroup.With, ChoiceGroup(s.gridFilterWithLabel, listOf(
         GroupedChoice(s.gridFilterHdr, TmIcons.Theme, facets.hdr) { pick(facets.copy(hdr = !facets.hdr)) },
         GroupedChoice(s.gridFilterSubtitles, TmIcons.Subtitles, facets.subtitles) { pick(facets.copy(subtitles = !facets.subtitles)) },
     )))
     val languages = state.languages.let { found -> facets.language?.let { if (it in found) found else listOf(it) + found } ?: found }
     if (languages.isNotEmpty()) {
-        add(ChoiceGroup(s.gridFilterLanguageLabel, listOf(GroupedChoice(s.gridFilterAny, TmIcons.Grid, facets.language == null) { pick(facets.copy(language = null)) }) +
+        add(VideoMenuGroup.Language, ChoiceGroup(s.gridFilterLanguageLabel, listOf(GroupedChoice(s.gridFilterAny, TmIcons.Grid, facets.language == null) { pick(facets.copy(language = null)) }) +
             languages.map { code -> GroupedChoice(videoLanguageLabel(code, s), TmIcons.Language, facets.language == code) { pick(facets.copy(language = code)) } }))
     }
     val years = state.years.let { found -> facets.year?.let { if (it in found) found else found + it } ?: found }
     if (years.isNotEmpty()) {
-        add(ChoiceGroup(s.gridSortYear, listOf(GroupedChoice(s.gridFilterAny, TmIcons.Grid, facets.year == null) { pick(facets.copy(year = null)) }) +
+        add(VideoMenuGroup.Year, ChoiceGroup(s.gridSortYear, listOf(GroupedChoice(s.gridFilterAny, TmIcons.Grid, facets.year == null) { pick(facets.copy(year = null)) }) +
             years.map { year -> GroupedChoice(year.toString(), TmIcons.Clock, facets.year == year) { pick(facets.copy(year = year)) } }))
     }
     if (state.genres.isNotEmpty()) {
-        add(ChoiceGroup(s.libraryGenre, listOf(GroupedChoice(s.gridFilterAny, TmIcons.Grid, facets.genre == null) { pick(facets.copy(genre = null)) }) +
+        add(VideoMenuGroup.Genre, ChoiceGroup(s.libraryGenre, listOf(GroupedChoice(s.gridFilterAny, TmIcons.Grid, facets.genre == null) { pick(facets.copy(genre = null)) }) +
             state.genres.map { genre -> GroupedChoice(genreName(genre, s), TmIcons.Trailer, facets.genre == genre.bit) { pick(facets.copy(genre = genre.bit)) } }))
     }
-    add(ChoiceGroup(s.gridFilterAddedLabel, VideoFacets.Added.entries.map { added ->
+    add(VideoMenuGroup.Added, ChoiceGroup(s.gridFilterAddedLabel, VideoFacets.Added.entries.map { added ->
         GroupedChoice(videoAddedLabel(added, s), if (added == VideoFacets.Added.Any) TmIcons.Grid else TmIcons.History, facets.added == added) { pick(facets.copy(added = added)) }
     }))
     // Debug and preview builds only: the hook is null in a release, so there is no line and no words for it.
     DebugGridTools.hook?.let { hook ->
-        add(ChoiceGroup(hook.groupTitle, listOf(GroupedChoice(hook.noPosterLabel, TmIcons.Bug, DebugGridTools.noPosterOnly) { DebugGridTools.toggle() })))
+        add(VideoMenuGroup.Debug, ChoiceGroup(hook.groupTitle, listOf(GroupedChoice(hook.noPosterLabel, TmIcons.Bug, DebugGridTools.noPosterOnly) { DebugGridTools.toggle() })))
     }
+    return state.groups?.mapNotNull { built[it] } ?: built.values.toList()
 }
 
 /**
@@ -253,10 +290,13 @@ fun videoMenuGroups(state: VideoMenuState, s: Messages): List<ChoiceGroup> = bui
 @Composable
 fun VideoMenuPopover(open: Boolean, anchor: PopoverAnchor, state: VideoMenuState, onDismiss: () -> Unit) {
     val s = LocalStrings.current
-    val filtering = state.filter != VideoFilter.All || state.facets != VideoFacets.NONE
+    val filtering = state.filter != VideoFilter.All || state.facets != VideoFacets.NONE ||
+        state.type != SeeAllType.Any || state.chat != null
     val clear = {
         if (state.filter != VideoFilter.All) state.onFilter(VideoFilter.All)
         if (state.facets != VideoFacets.NONE) state.onFacets(VideoFacets.NONE)
+        if (state.type != SeeAllType.Any) state.onType?.invoke(SeeAllType.Any)
+        if (state.chat != null) state.onChat?.invoke(null)
     }
     GroupedChoicePopover(
         open = open,

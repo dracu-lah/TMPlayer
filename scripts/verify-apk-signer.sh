@@ -8,7 +8,7 @@
 #
 # What is checked
 #   1. `apksigner verify` passes (every signature scheme the APK carries is valid).
-#   2. Exactly one signer, whose certificate SHA-256 is the one in .github/release-signing-cert.sha256.
+#   2. The only certificate it is signed with has the SHA-256 in .github/release-signing-cert.sha256.
 #      That file holds the public certificate's digest (the same one `apksigner verify --print-certs`
 #      prints for any released APK), not anything secret. A key rotation changes it on purpose.
 #   3. With a versionName and versionCode: the package is com.tmplayer (the GitHub build's id, the one
@@ -54,14 +54,18 @@ certs="$("$apksigner" verify --print-certs "$apk" 2>/dev/null)" || {
   echo "apksigner verify failed for $apk: it is not validly signed" >&2
   exit 1
 }
-signers="$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' <<<"$certs" || true)"
-if [ "$signers" != "1" ]; then
-  echo "$apk has $signers signers, expected exactly one" >&2
+# Build-tools up to 36 print "Signer #1 certificate SHA-256 digest: ...", 37 prints one line per
+# signature scheme, "V2 Signer: certificate SHA-256 digest: ...". So every certificate named counts:
+# there has to be at least one, and all of them have to be the release key.
+got_cert="$(sed -n 's/^[^:]*Signer.* certificate SHA-256 digest: *//p' <<<"$certs" | tr -d ' :' | tr 'A-F' 'a-f' | sort -u)"
+lines="$(grep -c 'certificate SHA-256 digest:' <<<"$certs" || true)"
+read_lines="$(grep -c '^[^:]*Signer.* certificate SHA-256 digest:' <<<"$certs" || true)"
+if [ -z "$got_cert" ] || [ "$lines" != "$read_lines" ]; then
+  echo "$apk: could not read the signers apksigner named ($read_lines of $lines lines)" >&2
   exit 1
 fi
-got_cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: *//p' <<<"$certs" | tr -d ' :' | tr 'A-F' 'a-f')"
 if [ "$got_cert" != "$want_cert" ]; then
-  echo "$apk is signed by certificate $got_cert, not the release key $want_cert ($pin_file)" >&2
+  echo "$apk is signed by certificate $(paste -sd" " <<<"$got_cert"), not only by the release key $want_cert ($pin_file)" >&2
   exit 1
 fi
 echo "Signed by the release key ($got_cert)"

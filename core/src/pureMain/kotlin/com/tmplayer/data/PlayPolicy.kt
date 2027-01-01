@@ -1,5 +1,7 @@
 package com.tmplayer.data
 
+import kotlin.concurrent.Volatile
+
 /**
  * What the Google Play build leaves out, so its listing stays inside Play's IP and metadata rules.
  * One switch, set by the app from the existing Play gate (`BuildConfig.STORE_UPDATES`, the

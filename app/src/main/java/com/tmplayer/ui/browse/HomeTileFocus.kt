@@ -8,7 +8,8 @@ internal data class TileSpot(val row: String, val rowIndex: Int, val key: String
 
 private fun tilesOf(row: HomeRow): List<ShelfEntry> = when (row) {
     is HomeRow.Chat -> row.entries
-    is HomeRow.Recent -> row.entries
+    is HomeRow.Recent -> row.drawn
+    is HomeRow.Releases -> row.entries
     else -> emptyList()
 }
 

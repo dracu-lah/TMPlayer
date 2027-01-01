@@ -77,6 +77,13 @@ object HintIds {
      * for an install that had the gear; a fresh install has it marked seen by its first sign in screen.
      */
     const val NAV_ACCOUNT_MOVED = "nav_account_moved"
+
+    /**
+     * The line under New releases' heading that says the row is new: the starts it was shown on,
+     * [RELEASES_ROW_STARTS] at most. A fresh install has them all used up, since nothing is new to it.
+     */
+    const val RELEASES_ROW = "releases_row"
+    const val RELEASES_ROW_STARTS = 3
 }
 
 object HintRegistry {

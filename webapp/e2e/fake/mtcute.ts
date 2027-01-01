@@ -318,6 +318,12 @@ if (flags.has('manyrecent')) {
     for (let i = 0; i < 400; i++) messages.get(clips.id)!.push(msg(clips, `Reel ${letters(i)}.mp4`, { file: 'h264-aac.mp4' }))
 }
 
+// `hugerecent`: nine hundred videos, more than the six pages Release date order reads by itself.
+if (flags.has('hugerecent')) for (let i = 0; i < 900; i++) messages.get(clips.id)!.push(msg(clips, `Spool ${[0, 1, 2].map((k) => String.fromCharCode(97 + (Math.floor(i / 26 ** k) % 26))).join('')}.mp4`, { file: 'h264-aac.mp4' }))
+
+// `releases`: five made-up titles of this year in Test Clips, large enough to count by name alone, for New releases.
+if (flags.has('releases')) for (const name of ['Amber', 'Birch', 'Cobalt', 'Dune', 'Ember']) messages.get(clips.id)!.push(msg(clips, `${name}.Harbour.${new Date().getFullYear()}.1080p.mkv`, { size: 900_000_000 }))
+
 // A chat of its own at the very end (opened by its address, /chat/-1006), made last so no other id moves: 20 s,
 // chaptered, two episodes of one show, for the chapter, skip and autoplay tests.
 const lighthouse = peer(-1006, 'Lighthouse Show', 'chat')
@@ -338,6 +344,16 @@ if (flags.has('zipped')) {
         ...[1, 2, 4].map((i) => msg(zipped, `Gap.Clip.2026.1080p.WEB-DL.zip.00${i}`, { file: `zipped.zip.00${i}`, mime: zip })),
         ...[1, 2, 3].map((i) => msg(zipped, `Raw.Clip.2026.1080p.mkv.00${i}`, { file: `raw.mkv.00${i}`, mime: 'application/octet-stream' })),
         msg(zipped, 'IvyWalletBackup_20260930-1830.zip', { size: 165_710, mime: zip }),
+    ])
+}
+
+// `wholeparts`: a chat of its own (/chat/-1014, in no list): two whole videos named as split parts, and a video cut
+// into three raw pieces under the same kind of name.
+const wholeParts = peer(-1014, 'Parts Room', 'chat')
+if (flags.has('wholeparts')) {
+    messages.set(wholeParts.id, [
+        ...[1, 2].map((i) => msg(wholeParts, `Paper.Boat.2026.part00${i}.mkv`, { file: 'h264-aac.mkv' })),
+        ...[1, 2, 3].map((i) => msg(wholeParts, `Raw.Clip.2026.part00${i}.mkv`, { file: `raw.mkv.00${i}` })),
     ])
 }
 
@@ -807,7 +823,13 @@ export class TelegramClient {
             yield { peer: list[i], isPinned: p?.archived !== 'only' && i < 2, raw }
         }
     }
-    async downloadAsBuffer(t: { url: string; bytes?: Uint8Array; uniqueFileId?: string }) {
+    async downloadAsBuffer(t: { url: string; bytes?: Uint8Array; uniqueFileId?: string; location?: { file?: string | null } }, p?: { limit?: number }) {
+        // A message's own file, not a thumbnail: its first bytes, as a read of a piece's head asks for.
+        if (t.location?.file) {
+            calls.push(`head ${t.location.file}`)
+            const res = await fetch(`/__e2e/media/${t.location.file}`, { headers: { Range: `bytes=0-${(p?.limit ?? 4096) - 1}` } })
+            return new Uint8Array(await res.arrayBuffer())
+        }
         // A thumbnail fetch (e2e/home-defer.spec.ts counts them); `slowthumbs` answers after 150 ms, so a queue forms.
         thumbFetches.push(t.uniqueFileId ?? t.url)
         if (flags.has('slowthumbs')) await delay(150)

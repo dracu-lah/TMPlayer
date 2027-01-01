@@ -382,6 +382,10 @@ export interface RecentPage {
     starredOnly: boolean
     /** It stopped reading on at the most it keeps, with more still in Telegram. */
     capped: boolean
+    /** What Sort and filter offers: the languages and years the loaded names state, and the chats listed. */
+    languages: string[]
+    years: number[]
+    chats: { id: number; title: string }[]
 }
 
 /** Where a video was left, as the page keeps it (store.ts Resume). */
@@ -411,14 +415,40 @@ export interface HomeView extends ListView {
         order: string
         /** The rows that start off and were switched on: 'unwatched', 'watch-later'. */
         added: string
+        /** New releases is on (ui/homeOrder.ts releasesOn); left out reads as off. */
+        releases?: boolean
     }
+    /** The release days the browser keeps (screens/releases.ts). */
+    days?: ReleaseDays[]
+}
+
+/** What the browser keeps of one matched video's title (the rules' WebReleased). */
+export interface ReleaseDays {
+    /** "chatId:messageId". */
+    id: string
+    show: boolean
+    released: string | null
+    seasons: { number: number; airDate: string | null }[]
+}
+
+/** Recently added's See all filters, as the address states them (ui/seeAll.ts). */
+export interface RecentPicks {
+    order: 'Newest' | 'Released'
+    fresh: boolean
+    unwatched: boolean
+    type: '' | 'Shows' | 'Singles'
+    /** 0 for every chat. */
+    chat: number
+    /** VideoFacets' encoded line, as the rules read it. */
+    facets: string
+    days: ReleaseDays[]
 }
 
 /** One row of Home, as the app builds it (WebRules' home). A row not `loaded` is still waiting for Telegram. */
 export interface HomeRow {
     key: string
     /** 'list': one of the viewer's named lists (HX43), and 'later': Watch later, both built in the page from what it keeps; 'folders', 'channels' and 'carousel' are the page's too. */
-    kind: 'continue' | 'recent' | 'chat' | 'list' | 'folder' | 'folders' | 'channels' | 'carousel' | 'unwatched' | 'later'
+    kind: 'continue' | 'recent' | 'chat' | 'list' | 'folder' | 'folders' | 'channels' | 'carousel' | 'unwatched' | 'later' | 'releases'
     /** A named list's row: the list's id. */
     listId?: string
     /** A folder's video row: the folder. */

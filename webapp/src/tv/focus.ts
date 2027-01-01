@@ -13,6 +13,7 @@
 // goes into it (the bar is where Back always lands), and Down from the page's last item into one
 // at the foot. Inside, Left and Right walk its buttons, and Back, or an arrow off its edge back
 // the way the remote came, puts the remote back where it was; so does the notice going away.
+import { pageTookBack } from './pageBack.ts'
 import { createSignal } from 'solid-js'
 import { locked } from '../accounts'
 
@@ -577,7 +578,7 @@ export function createFocusMap(host: Host) {
         }
         if (path === '/signin' || path.startsWith('/signin?')) return false
         if (host.isSubPage(path)) {
-            host.back()
+            if (!pageTookBack()) host.back()
             return true
         }
         if (!inBar(active)) {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanHomeChats, cleanResume, cleanSettings, parseJournal, parseLast, readAddedMode } from './stored.ts'
+import { cleanHomeChats, cleanResume, cleanSettings, DEFAULT_MIN, filterMinOf, OLD_DEFAULT_MIN, parseJournal, parseLast, readAddedMode, sizePick } from './stored.ts'
 
 /** What storage can hand back that is not what was written: cut short, the wrong type, absurd. */
 const GARBAGE: unknown[] = [undefined, null, 0, -1, 1e999, NaN, '', 'x', 'x'.repeat(200_000), true, false, [], [1, 'a', null], {}, { a: 1 }, () => 1]
@@ -9,6 +9,34 @@ test('good settings stand', () => {
     const good = { theme: 'dark', sizeMin: 0, sizeMax: 1024, sizeChosen: true, sort: 'Name', posters: false, trailersInApp: true, searchOnlyMine: true, searchOnlyMineChosen: true, groupVersions: false, rewindMs: 5000, carousel: false, homeContinue: true, homeRecent: false, homeStarred: true, homeHideWatched: false, videoLayout: 'details', homeOrder: 'recent,continue', previewPictures: false }
     assert.deepEqual(cleanSettings(good), good)
     assert.deepEqual(cleanSettings({ rewindMs: null }), { rewindMs: null })
+})
+
+/** The floor the lists get for `saved`, as load.ts and filterMin() make it. */
+const floorOf = (saved: unknown) => {
+    const s = { sizeMin: DEFAULT_MIN, sizeChosen: false, ...cleanSettings(saved) }
+    return filterMinOf(s.sizeMin, s.sizeChosen)
+}
+const MB = 1024 * 1024
+
+test('smallest size never picked: the default, not held to', () => {
+    assert.equal(floorOf({}), DEFAULT_MIN)
+    assert.equal(floorOf({ sizeMin: DEFAULT_MIN, sizeChosen: false }), DEFAULT_MIN)
+    assert.equal(floorOf({ sizeMin: 0 }), DEFAULT_MIN)
+    // A largest size picked leaves the smallest as never picked.
+    assert.equal(floorOf({ sizeMin: DEFAULT_MIN, sizeChosen: false, ...sizePick({ sizeMax: 1024 * MB }) }), DEFAULT_MIN)
+})
+
+test('smallest size picked at 50 MB: held to', () => {
+    assert.equal(floorOf(sizePick({ sizeMin: DEFAULT_MIN })), DEFAULT_MIN + 1)
+})
+
+test('smallest size picked otherwise: kept as it is', () => {
+    for (const sizeMin of [0, 25 * MB, 100 * MB]) assert.equal(floorOf(sizePick({ sizeMin })), sizeMin)
+})
+
+test('garbage: a broken smallest size is never picked, whatever the mark says', () => {
+    for (const sizeMin of [undefined, null, -1, NaN, 1e999, 'x', {}, OLD_DEFAULT_MIN]) assert.equal(floorOf({ sizeMin, sizeChosen: true }), DEFAULT_MIN, String(sizeMin))
+    assert.equal(floorOf({ sizeMin: DEFAULT_MIN, sizeChosen: 'yes' }), DEFAULT_MIN)
 })
 
 test('garbage: a settings value of the wrong type is left out, so the default stands', () => {

@@ -237,6 +237,7 @@ fun main(args: Array<String>) {
         com.tmplayer.online.UserSkipMarks.open(com.tmplayer.online.FileSkipMarks(java.io.File(DesktopPaths.dataDir, "skip-marks.json")))
         // Home's thumbnails by Telegram's stable id, drawn sharp on a cold start's first frame (HomeThumbs, SP1).
         com.tmplayer.data.HomeThumbs.dir = DesktopPaths.cacheDir
+        com.tmplayer.data.PieceHeadsDisk.attach(java.io.File(DesktopPaths.dataDir, "piece-heads"))
         // The seek bar's own storyboard frames, kept while videos play (TP1).
         com.tmplayer.data.PreviewStore.dir = DesktopPaths.cacheDir
         // The lists from before a destructive sync answer, kept 30 days (HX96 review).
@@ -507,6 +508,17 @@ fun main(args: Array<String>) {
                             com.tmplayer.desktop.os.RendererChanges.note()
                         }
                     }
+                }
+                // When Home may ask for episode dates (HomeInput): keys and the mouse heard, and no video playing.
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    val heard = java.awt.event.AWTEventListener { com.tmplayer.online.HomeInput.touched() }
+                    val events = java.awt.AWTEvent.KEY_EVENT_MASK or java.awt.AWTEvent.MOUSE_EVENT_MASK or
+                        java.awt.AWTEvent.MOUSE_WHEEL_EVENT_MASK or java.awt.AWTEvent.MOUSE_MOTION_EVENT_MASK
+                    com.tmplayer.online.HomeInput.playing = { com.tmplayer.data.BeforeSwitch.playerCount > 0 }
+                    com.tmplayer.online.HomeInput.watched = runCatching {
+                        java.awt.Toolkit.getDefaultToolkit().addAWTEventListener(heard, events)
+                    }.isSuccess
+                    onDispose { runCatching { java.awt.Toolkit.getDefaultToolkit().removeAWTEventListener(heard) } }
                 }
                 // How the screens do, for a report of lag (WindowMeter): counts and times by kind of page.
                 LaunchedEffect(Unit) {

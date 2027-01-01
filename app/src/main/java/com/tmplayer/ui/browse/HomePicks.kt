@@ -66,7 +66,8 @@ internal fun homeVideos(rows: List<HomeRow>, art: Map<String, MediaItem>, chatTi
             is HomeRow.WatchLater -> later(row.records)
             is HomeRow.Listed -> later(row.records)
             is HomeRow.NewEpisodes -> row.episodes.map { named(it.item) }
-            is HomeRow.Recent -> shelf(row.entries)
+            is HomeRow.Recent -> shelf(row.drawn)
+            is HomeRow.Releases -> shelf(row.entries)
             is HomeRow.FolderVideos -> shelf(row.entries)
             is HomeRow.Unwatched -> shelf(row.entries)
             is HomeRow.Chat -> shelf(row.entries)

@@ -55,6 +55,7 @@ private val SERIES_ONLY_MINE = booleanPreferencesKey("series_only_mine")
 private val GROUP_EPISODE_VERSIONS = booleanPreferencesKey("group_episode_versions")
 private val COMPACT_NAV = booleanPreferencesKey("compact_nav")
 private val VIDEO_LAYOUT = stringPreferencesKey("video_layout")
+private val RECENT_SORT = stringPreferencesKey("recent_sort")
 private val TV_COVER_SIZE = stringPreferencesKey("tv_cover_size")
 private val DOWNMIX_STEREO = booleanPreferencesKey("downmix_stereo")
 private val VOLUME_BOOST = booleanPreferencesKey("volume_boost")
@@ -159,6 +160,7 @@ private val TV_CHANNELS = booleanPreferencesKey("tv_channels")
 private val HOME_CAROUSEL = booleanPreferencesKey("home_carousel")
 private val HOME_CONTINUE = booleanPreferencesKey("home_continue")
 private val HOME_RECENT = booleanPreferencesKey("home_recent")
+private val HOME_RELEASES = booleanPreferencesKey("home_releases") // HomeLayout.releases: not set is read from the order
 private val HOME_STARRED_ROWS = booleanPreferencesKey("home_starred_rows")
 private val HOME_HIDE_WATCHED = booleanPreferencesKey("home_hide_watched")
 private val CARD_LANDSCAPE = booleanPreferencesKey("card_shape_landscape")
@@ -815,8 +817,10 @@ class PlayerLaunchPrefs internal constructor(
     fun resumeStart(chatId: Long, messageId: Long): Long =
         ResumeRewind.start(resumePosition(chatId, messageId), resumeRewindMs)
 
-    fun resumeStartFor(item: MediaItem): Long =
-        ResumeRewind.start(resumeRecordFor(item)?.positionMs ?: resumePosition(item.chatId, item.messageId), resumeRewindMs)
+    fun resumeStartFor(item: MediaItem): Long {
+        val saved = resumeRecordFor(item)?.positionMs ?: resumePosition(item.chatId, item.messageId)
+        return ResumeRewind.inside(ResumeRewind.start(saved, resumeRewindMs), item.durationSec * 1000L)
+    }
 
     fun downloadRecord(chatId: Long, messageId: Long): ResumeRecord? {
         val ids = SettingsStore.progressKey(chatId, messageId)
@@ -1576,6 +1580,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setDetailFirst(value: Boolean) {
         prefs.edit { it[DETAIL_FIRST] = value }
+    }
+
+    /** The order of Recently added's See all page ([VideoSort.onRecent]). Its filters are not kept. */
+    val recentSort: Flow<VideoSort> = read { VideoSort.decodeRecent(it[RECENT_SORT]) }
+
+    suspend fun setRecentSort(sort: VideoSort) {
+        prefs.edit { prefs -> if (sort == VideoSort.DEFAULT) prefs.remove(RECENT_SORT) else prefs[RECENT_SORT] = sort.name }
     }
 
     /**
@@ -2847,6 +2858,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             hideWatched = it[HOME_HIDE_WATCHED],
             off = it[HOME_OFF],
             added = it[HOME_ADDED],
+            releases = it[HOME_RELEASES],
             channelOrder = it[HOME_CHANNELS_ORDER],
             channelsOff = it[HOME_CHANNELS_OFF],
             channelsName = it[HOME_CHANNELS_NAME],
@@ -2865,10 +2877,24 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun setHomeOrder(order: List<String>) {
         prefs.edit {
+            // Said before the order changes: what an unsaid New releases reads as depends on it.
+            keepReleases(it)
             // Keys the new order does not name (a newer version's) are kept; an empty one gives it up.
             val text = HomeOrder.encode(if (order.isEmpty()) order else HomeOrder.merge(HomeOrder.parse(it[HOME_ORDER]), order))
             if (text.isEmpty()) it.remove(HOME_ORDER) else it[HOME_ORDER] = text
         }
+    }
+
+    /** Writes New releases' present state where the viewer never said, before the order or Recently added changes. */
+    private fun keepReleases(prefs: MutablePreferences) {
+        if (PlayPolicy.storeBuild || prefs[HOME_RELEASES] != null) return
+        prefs[HOME_RELEASES] = HomeLayout.of(
+            carousel = null,
+            continueWatching = null,
+            recentlyAdded = prefs[HOME_RECENT],
+            starredRows = null,
+            order = prefs[HOME_ORDER],
+        ).releasesOn
     }
 
     /**
@@ -2880,7 +2906,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             when {
                 key == HomeOrder.CAROUSEL -> it[HOME_CAROUSEL] = on
                 key == HomeOrder.CONTINUE -> it[HOME_CONTINUE] = on
-                key == HomeOrder.RECENT -> it[HOME_RECENT] = on
+                key == HomeOrder.RECENT -> {
+                    keepReleases(it)
+                    it[HOME_RECENT] = on
+                }
+                key == HomeOrder.RELEASES -> if (!PlayPolicy.storeBuild) it[HOME_RELEASES] = on
                 key in HomeOrder.OPTIONAL -> {
                     val added = LinkedHashSet(HomeOrder.parse(it[HOME_ADDED]))
                     if (on) added.add(key) else added.remove(key)
@@ -3029,7 +3059,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     suspend fun setHomeRecent(value: Boolean) {
-        prefs.edit { it[HOME_RECENT] = value }
+        prefs.edit {
+            keepReleases(it)
+            it[HOME_RECENT] = value
+        }
     }
 
     suspend fun setHomeStarredRows(value: Boolean) {
@@ -4598,6 +4631,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             if (fresh && it[THEME_CHOICE] == null) it[THEME_CHOICE] = ThemeChoice.Dark.name
             // A fresh install never had the gear: the hint that says where it went is not for it (WP-103).
             if (fresh) it[HINTS_SEEN] = HintRegistry.encode(HintRegistry.raise(hintStateOf(it), HintIds.NAV_ACCOUNT_MOVED))
+            // Nor is New releases a new row to it.
+            if (fresh) it[HINTS_SEEN] = HintRegistry.encode(HintRegistry.raise(hintStateOf(it), HintIds.RELEASES_ROW, HintIds.RELEASES_ROW_STARTS))
             if (it[SETUP] != SETUP_PENDING) it[SETUP] = SETUP_PENDING
         }
     }
@@ -5834,7 +5869,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * A fresh install holds no removal line, so a place restored there from before a removal made
      * elsewhere is still taken by the next sync.
      */
-    suspend fun restoreEntries(writes: (Map<String, Any>) -> Map<String, Any>) {
+    suspend fun restoreEntries(
+        clears: (Map<String, Any>) -> Set<String> = { emptySet() },
+        writes: (Map<String, Any>) -> Map<String, Any>,
+    ) {
         liveResume.awaitFolded()
         val updated = prefs.edit { prefs ->
             val now = prefs.asMap().mapKeys { it.key.name }
@@ -5844,6 +5882,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 upgradesDone(prefs, target).filterKeys { !holdsChat(prefs, target, it) }
             }
             for ((name, value) in written) prefs.putRaw(name, value)
+            for (name in clears(now)) prefs.remove(stringPreferencesKey(name))
             for ((target, links) in gone) {
                 val back = links.keys.filterTo(HashSet()) { holdsChat(prefs, target, it) }
                 if (back.isNotEmpty()) setUpgradesDone(prefs, target, upgradesDone(prefs, target) - back)

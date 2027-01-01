@@ -5,9 +5,11 @@ import { api, call, errorText, onWorkerRestart } from '../tg/rpc'
 import { online, onBackOnline } from '../net'
 import { t } from '../i18n'
 import { laterIds, laterList } from '../store/later'
-import { filterMin, addedIds, addedMode, addedView, follows, kvRead, kvWrite, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick } from '../store'
+import { filterMin, addedIds, addedMode, addedView, follows, kvRead, kvWrite, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick, setSetting } from '../store'
 import { me } from '../session'
 import { FastCard } from './FastCard'
+import { learnReleases, releaseDays } from './releases'
+import { releasesOn } from '../ui/homeOrder'
 import { heroOf, pageOf, SNAPSHOT_KEY, snapshotOf } from './homeSnapshot'
 import { copiesTick } from '../copies'
 import { lastHome, setLastHome } from '../store/homeSeen'
@@ -125,8 +127,10 @@ export function Home() {
         try {
             const [left, seen] = await Promise.all([resumes(), progress()])
             setAnyWatched(seen.watched.length > 0)
-            const view = { minBytes: filterMin(), maxBytes: settings().sizeMax, ...seen, resumes: left, starred: [...starredIds()], off: parseOrder(settings().homeOff), added: addedView(), layout: homeLayout() }
+            const view = { minBytes: filterMin(), maxBytes: settings().sizeMax, ...seen, resumes: left, starred: [...starredIds()], off: parseOrder(settings().homeOff), added: addedView(), layout: homeLayout(), days: releaseDays() }
             apply(await call('home', [view], { signal: mine.signal, onEvent: (p) => void apply(p as HomePage) }))
+            // Read after the rows are up, for the next build: a Home being looked at never grows a row.
+            if (!mine.signal.aborted) void learnReleases()
         } catch (e) {
             if (!mine.signal.aborted) setError(e)
         } finally {
@@ -213,10 +217,11 @@ export function Home() {
     // The carousel where it has always been is drawn above the first card; moved, it stands among the rows.
     const heroFirst = () => rows()[0]?.key === CAROUSEL
     const content = createMemo(() => rows().filter((r) => r.kind !== 'carousel'))
-    // Every row off in Edit Home: Home says so and leads there, rather than standing blank.
+    // Every row off in Edit Home: Home says so and leads there, rather than standing blank. New releases alone
+    // says it only once its videos are read, and Recently added kept undrawn for it is no row.
     const allOff = () => {
         const l = homeLayout()
-        return !l.carousel && !l.continueWatching && !l.recentlyAdded && !l.starredRows && !l.added && !content().length && (mine.read() || !isRowOn(MY_CHANNELS))
+        return !l.carousel && !l.continueWatching && !l.recentlyAdded && !l.starredRows && !l.added && (!l.releases || !!page()?.settled) && !content().some((r) => r.kind !== 'recent' || r.asRow) && (mine.read() || !isRowOn(MY_CHANNELS))
     }
     // Row keys and rows apart: the list of keys is the same while the rows' answers change under them.
     const rowKeys = createMemo(() => rows().map((r) => r.key), [] as string[], { equals: sameKeys })
@@ -387,7 +392,7 @@ const FOLDERS_ROW = pageRow(FOLDERS, 'folders')
 /** Settings > Home as the worker reads it (HomeView.layout). */
 function homeLayout(): HomeView['layout'] {
     const s = settings()
-    return { carousel: s.carousel, continueWatching: s.homeContinue, recentlyAdded: s.homeRecent, starredRows: s.homeStarred, hideWatched: s.homeHideWatched, order: s.homeOrder, added: s.homeAdded }
+    return { carousel: s.carousel, continueWatching: s.homeContinue, recentlyAdded: s.homeRecent, starredRows: s.homeStarred, hideWatched: s.homeHideWatched, order: s.homeOrder, added: s.homeAdded, releases: releasesOn(s.homeReleases, s.homeOrder, s.homeRecent) }
 }
 
 let openedOn = false
@@ -468,6 +473,7 @@ function useLaterRow() {
 function rowTitle(row: HomeRow, selfId: number | null): string {
     if (row.kind === 'continue') return t('home.row_continue')
     if (row.kind === 'unwatched') return t('home.row_unwatched')
+    if (row.kind === 'releases') return t('home.row_new_releases')
     if (row.kind === 'later') return t('home.row_watch_later')
     if (row.kind === 'list' || row.kind === 'folder') return row.title ?? ''
     if (row.kind === 'recent') return row.starredOnly ? t('home.row_recent') : t('home.row_recent_all')
@@ -482,6 +488,7 @@ function seeAllOf(row: HomeRow): string | null {
     if (row.kind === 'folder') return `/folder/${row.folderId}`
     if (row.kind === 'chat' && row.chatId != null) return `/chat/${row.chatId}`
     if (row.kind === 'recent') return '/recent'
+    if (row.kind === 'releases') return '/recent?new=1'
     if (row.kind === 'later') return '/history/later'
     return null
 }
@@ -561,6 +568,9 @@ function Row(props: { row: HomeRow; index: number; selfId: number | null; folder
     createEffect(on(cards, () => queueMicrotask(arrows.edges)))
     const id = `row-${props.row.key}`
     const seeAll = () => seeAllOf(props.row)
+    // Said once, to a viewer who got the row without asking: what it is, and the way to put Home back.
+    const note = props.row.kind === 'releases' && !settings().homeReleases && !settings().homeOrder && !settings().releasesNoted
+    if (note) setSetting('releasesNoted', true)
     // Recently added's page says "in starred chats" as the row does, from its first frame.
     const seeAllState = () => (props.row.kind === 'recent' ? { starredOnly: props.row.starredOnly } : undefined)
     return (
@@ -579,6 +589,12 @@ function Row(props: { row: HomeRow; index: number; selfId: number | null; folder
                     <A class="link see-all" href={seeAll()!} state={seeAllState()}>{t('home.see_all')}</A>
                 </Show>
             </div>
+            <Show when={note && !settings().homeReleases}>
+                <p class="row-note muted small">
+                    {t('home.row_new_releases_note')}
+                    <button class="link" type="button" onClick={() => setSetting('homeReleases', 'off')}>{t('common.hide')}</button>
+                </p>
+            </Show>
             <AskGate.Provider value={asks}>
                 <Show when={props.row.loaded} fallback={<Strip continues={props.row.kind === 'continue' && form() !== 'tv'} />}>
                     <ul class="strip" data-strip={props.row.key} classList={{ continues: props.row.kind === 'continue' && form() !== 'tv' }} ref={arrows.ref} onScroll={arrows.edges}>

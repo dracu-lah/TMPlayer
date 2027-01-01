@@ -41,6 +41,9 @@ const SETTINGS = {
     homeContinue: z.boolean(),
     homeRecent: z.boolean(),
     homeStarred: z.boolean(),
+    homeReleases: z.enum(['', 'on', 'off']),
+    releasesNoted: z.boolean(),
+    recentSort: z.enum(['Newest', 'Released']),
     homeHideWatched: z.boolean(),
     cardsLandscape: z.boolean(),
     // The apps' remember_searches: recent searches are kept to pick again (on by default).
@@ -70,6 +73,25 @@ const SETTINGS = {
 }
 type SettingsFields = { [K in keyof typeof SETTINGS]: z.infer<(typeof SETTINGS)[K]> }
 
+const MB = 1024 * 1024
+/** SizeFilter.DEFAULT_MIN: 50 MB, the clip floor. */
+export const DEFAULT_MIN = 50 * MB
+/** SizeFilter.OLD_DEFAULT_MIN: the default until 2026-11. It was never a choice, so a saved 400 MB reads as "not set". */
+export const OLD_DEFAULT_MIN = 400 * MB
+
+/**
+ * The smallest size to filter lists by. The shared rules take exactly the default floor as not picked
+ * (small episodes and long videos show), so a picked 50 MB goes one byte higher.
+ */
+export function filterMinOf(sizeMin: number, sizeChosen: boolean): number {
+    return sizeChosen && sizeMin === DEFAULT_MIN ? sizeMin + 1 : sizeMin
+}
+
+/** A change of the size limits as it is saved: only a smallest size picked marks it chosen, as the apps store the two apart. */
+export function sizePick<T extends { sizeMin?: number; sizeMax?: number }>(patch: T): T & { sizeChosen?: true } {
+    return patch.sizeMin === undefined ? patch : { ...patch, sizeChosen: true }
+}
+
 /** `saved` with the keys that do not hold up, and the ones no longer known, taken out. */
 export function cleanSettings(saved: unknown): Partial<SettingsFields> {
     const out: Record<string, unknown> = {}
@@ -82,6 +104,12 @@ export function cleanSettings(saved: unknown): Partial<SettingsFields> {
     }
     // Every save before wrote false, chosen or not: without the mark it is no choice.
     if (out.searchOnlyMine === false && out.searchOnlyMineChosen !== true) delete out.searchOnlyMine
+    // The smallest size never set, told from chosen: none or a broken one, the old implicit 400 MB, and a 0 without
+    // `sizeChosen` (the default of 2026-11, saved with every other setting). Its mark goes with it.
+    if (out.sizeMin === undefined || out.sizeMin === OLD_DEFAULT_MIN || (out.sizeMin === 0 && !out.sizeChosen)) {
+        delete out.sizeMin
+        delete out.sizeChosen
+    }
     return out as Partial<SettingsFields>
 }
 

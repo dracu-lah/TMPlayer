@@ -18,6 +18,7 @@ import { touchesFor } from './touchCache'
 import { createVideoCounter } from './counts'
 import { createGoneCheck, type Ref } from './goneCheck'
 import { cutSet } from './cutSet.ts'
+import { HEAD_BYTES, readHeads } from './pieceHeads.ts'
 import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
 import { forgetFolderPages } from './folderPage'
@@ -233,7 +234,17 @@ async function loadPage(tg: TelegramClient, s: ChatState): Promise<void> {
     )
     const messages = pages.flat()
     absorb(r, s, [...messages, ...(await albumPhotosFor(tg, r, s, messages))], s.videos)
+    await readPieceHeads(tg, r, [...s.videos.values()])
     s.version++
+}
+
+/** Reads the heads that tell whole videos named as split parts from byte pieces (pieceHeads.ts). */
+export function readPieceHeads(tg: TelegramClient, r: Rules, videos: readonly Video[]): Promise<void> {
+    return readHeads(r, videos, async (v) => {
+        const [msg] = (await tg.getMessages(v.chatId, v.messageId)) as (Message | null)[]
+        const media = msg && mediaOf(msg)
+        return media ? tg.downloadAsBuffer(media, { limit: HEAD_BYTES }) : null
+    })
 }
 
 /**
@@ -413,6 +424,7 @@ async function searchChat(tg: TelegramClient, s: ChatState, query: string): Prom
             // A photo whose caption names the title leads to its album's videos: one read of each hit's album.
             const neighbours = await albumNeighbours(tg, photos, hits)
             const added = absorb(r, s, [...hits, ...photos, ...neighbours], s.hits)
+            await readPieceHeads(tg, r, [...s.videos.values(), ...s.hits.values()])
             if (!typed) return { added, trusted: false }
             const found = trustedIds(hits, photos, neighbours)
             for (const id of found) st.trusted.add(id)
@@ -589,7 +601,7 @@ export function groupOf(id: string): { videos: Video[]; items: Map<string, Video
 }
 
 function arrange(s: ChatState, view: ChatView): ChatPage {
-    const key = `${copyEpoch}|${genreEpoch}|${JSON.stringify(view)}`
+    const key = `${copyEpoch}|${genreEpoch}|${rulesNow!.wholePartsCount()}|${JSON.stringify(view)}`
     if (s.kept && s.kept.version === s.version && s.kept.view === key) return s.kept.page
     const r = rulesNow!
     const query = view.query.trim()
@@ -990,6 +1002,7 @@ export async function across(
         items.set(v.id, item)
         videos.push(v)
     }
+    await readPieceHeads(tg, r, videos)
     const flooded = held.flooded() || refused
     // Nothing at all to list: the wait is the whole answer, not "Nothing found".
     if (flooded && !videos.length) throw flooded
@@ -1373,6 +1386,7 @@ export async function readOnForNext(tg: TelegramClient, chatId: number, messageI
                 )
                 const had = s.videos.size
                 absorb(r, s, answers.flat() as Message[], s.videos)
+                await readPieceHeads(tg, r, [...s.videos.values()])
                 if (s.videos.size !== had) s.version++
             },
             more: async () => {
@@ -1416,7 +1430,7 @@ export async function watchInfo(tg: TelegramClient, chatId: number, messageId: n
     const current = s.videos.get(id) ?? (await addMessage(tg, s, messageId))
     if (!current) return null
     // The group a card across chats counted is part of the answer: a card that counts another one asks again.
-    const viewKey = `${copyEpoch}|${groupOf(id)?.videos.map((v) => v.id).join(',') ?? ''}|${JSON.stringify(view)}`
+    const viewKey = `${copyEpoch}|${r.wholePartsCount()}|${groupOf(id)?.videos.map((v) => v.id).join(',') ?? ''}|${JSON.stringify(view)}`
     const kept = watchKept.get(id)
     if (kept && kept.version === s.version && kept.view === viewKey) return kept.info
     const steps = r.steps(current, [...s.videos.values()])

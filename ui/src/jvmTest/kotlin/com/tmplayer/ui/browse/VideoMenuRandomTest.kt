@@ -63,7 +63,7 @@ class VideoMenuRandomTest {
     fun `the order and the filter keep their place after it`() {
         val groups = videoMenuGroups(state {}, Translator.messages)
         assertEquals(Translator.messages.gridSortLabel, groups[1].title)
-        assertEquals(VideoSort.entries.size, groups[1].choices.size)
+        assertEquals(VideoSort.inChats.size, groups[1].choices.size)
         assertEquals(Translator.messages.gridFilterLabel, groups[2].title)
         // Then Length, Picture, With and Added; Language only once the loaded names state one.
         assertEquals(

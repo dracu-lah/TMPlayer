@@ -1,10 +1,11 @@
 // Recently added's See all: Telegram's search across chats, read on a page at a time into one kept state.
 // Worker only.
 import type { Message, TelegramClient } from '@mtcute/web'
-import { addedSetOf, DOC_FILTER, PAGE, tilesOf, VIDEO_FILTER } from './library'
+import { addedSetOf, DOC_FILTER, PAGE, readPieceHeads, tilesOf, VIDEO_FILTER } from './library'
 import { rules, type Video } from '../rules'
 import { chatProtects, itemOf, rawOf, videoId } from './media'
-import type { ListView, RecentPage, VideoItem } from './types'
+import { forgetListed, heldFromReleases, noteListed } from './releases'
+import type { ListView, RecentPage, RecentPicks, VideoItem } from './types'
 
 // Recently added's See all
 
@@ -51,6 +52,7 @@ let homeChatsKnown: { ids: number[]; starredOnly: boolean } | null = null
 export function forgetRecent() {
     recentState = null
     homeChatsKnown = null
+    forgetListed()
 }
 
 /** Home's chats as built, for Recently added's See all to read on through. */
@@ -121,15 +123,18 @@ async function loadRecent(tg: TelegramClient, s: RecentState, signal: AbortSigna
             s.items.set(v.id, item)
             added++
         }
+        await readPieceHeads(tg, r, [...s.videos.values()])
     }
 }
+
+const NO_PICKS: RecentPicks = { order: 'Newest', fresh: false, unwatched: false, type: '', chat: 0, facets: '', days: [] }
 
 /**
  * Recently added's See all: the newest videos across Home's chats, grouped as a chat's are.
  * `open` reads its first page unless it was read a moment ago, `more` the next one (one read at
  * a time: a second ask while one runs waits for it), `view` only arranges again.
  */
-export async function recentPage(tg: TelegramClient, view: ListView, mode: 'open' | 'more' | 'view', signal: AbortSignal): Promise<RecentPage> {
+export async function recentPage(tg: TelegramClient, view: ListView, mode: 'open' | 'more' | 'view', signal: AbortSignal, picks: RecentPicks = NO_PICKS): Promise<RecentPage> {
     const r = await rules()
     const gate = addedSetOf(view)
     const known = homeChatsKnown?.ids.length ? homeChatsKnown : null
@@ -163,12 +168,22 @@ export async function recentPage(tg: TelegramClient, view: ListView, mode: 'open
         .filter((v) => v.date >= edge && (!gate || gate.has(v.chatId)))
         .sort((a, b) => b.date - a.date || b.messageId - a.messageId)
     // The same floor as Home's row (SizeFilter.HOME_MIN), said on the page.
-    const shelf = r.shelf(shown, 'Newest', r.sizeHomeMin(view.minBytes), view.maxBytes, view.watched, view.started)
+    noteListed(st.items)
+    const chats = new Map<number, string>()
+    for (const v of shown) if (!chats.has(v.chatId)) chats.set(v.chatId, st.items.get(v.id)?.chat ?? '')
+    const shelf = r.recentView(
+        shown, picks.order, picks.fresh, picks.unwatched, picks.type, picks.chat, picks.facets, [...chats.keys()],
+        r.sizeHomeMin(view.minBytes), view.maxBytes, view.watched, view.started,
+        picks.days, heldFromReleases(shown, st.items), Math.floor(Date.now() / 86_400_000), Date.now() / 1000,
+    )
     return {
         tiles: tilesOf(shelf, st.items, view, { r, videoOf: (id) => st.videos.get(id) }),
         hiddenBySize: shelf.hiddenBySize,
         done: recentDone(st),
         starredOnly: st.starredOnly,
         capped: st.videos.size >= RECENT_MAX && !st.feeds.every((f) => f.done),
+        languages: [...shelf.languages],
+        years: [...shelf.years],
+        chats: [...chats].map(([id, title]) => ({ id, title })),
     }
 }

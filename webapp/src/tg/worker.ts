@@ -10,8 +10,11 @@ import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
 import { provePassword, twoStepOn, type Proof, type TwoStepClient } from './twoStep'
 import { homePage, rowShown } from './home'
 import { browse, captionTitle, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, searchGate, readOnForNext, setCopyContext, stopReadOn, videoCounts, watchInfo } from './library'
+import { createStore, del, get, set, type UseStore } from 'idb-keyval'
+import { keepHeads } from './pieceHeads.ts'
 import { archivedList, chatList, folderChats, folderList, onUpgrades, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
+import { releaseAsks } from './releases'
 import { folderChatRow, folderPage } from './folderPage'
 import { followed, type FollowAsk } from './follow'
 import { messageLink, telegramLook, type LinkAnswer } from './links'
@@ -23,7 +26,7 @@ import { deleteEverything, deleteMessages, readFiles, writeFile, type FoundFile 
 import { openLook, openTarget, type LinkTarget } from './openLink'
 import { chatProtects, files, itemOf, rawOf, thumbnails, toItem } from './media'
 import { storageOfWorker } from '../ui/accountBook'
-import type { Browsed, ChatInfo, ChatItem, ChatPage, ChatSubtitle, ChatsEvent, ChatView, Country, Found, GenreRow, HomePage, HomeView, ListView, Me, RecentPage, QrEvent, RpcError, SentCode, SponsoredReport, Tile, TopicsFound, VideoItem, WatchInfo } from './types'
+import type { Browsed, ChatInfo, ChatItem, ChatPage, ChatSubtitle, ChatsEvent, ChatView, Country, Found, GenreRow, HomePage, HomeView, ListView, Me, RecentPage, RecentPicks, QrEvent, RpcError, SentCode, SponsoredReport, Tile, TopicsFound, VideoItem, WatchInfo } from './types'
 
 // `VITE_TG_TEST=1 pnpm dev` signs in on Telegram's test servers (numbers 99966XYYYY, the code
 // is X five times), with its own storage, to try the sign in steps without a real account.
@@ -56,7 +59,11 @@ const base = new BaseTelegramClient({
 })
 const tg = new TelegramClient({ client: base })
 // The line to Telegram as mtcute reports it, for the page's "Can't reach Telegram" banner (net.ts).
-base.onConnectionState.add((link) => postMessage({ link }))
+base.onConnectionState.add((link) => {
+    postMessage({ link })
+    // Heads that could not be read while the line was down are asked again.
+    if (link === 'connected') void rules().then((r) => r.pieceHeadsLineBack(), () => {})
+})
 onUpgrades((upgrades) => postMessage({ upgrades }))
 
 /** How long a sign out waits for Telegram before forgetting the account on this device anyway. */
@@ -66,10 +73,15 @@ const CHUNK_TIMEOUT_MS = 30_000
 /** A profile's picture is kept in the page's storage: a small one only. */
 const PHOTO_MAX = 60_000
 
+// What the first bytes of files named as split parts said (pieceHeads.ts), one record per account.
+let headsDb: UseStore | null = null
+const headsStore = () => (headsDb ??= createStore('tmplayer-heads', 'kv'))
+
 // The app's rules start loading beside the connection, so the first list does not wait for them.
 const rulesStarted = performance.now()
 rules().then(
-    (r) => {
+    async (r) => {
+        keepHeads(r, { read: async () => get(self.name, headsStore()), write: async (text) => set(self.name, text, headsStore()) })
         if (import.meta.env.DEV) {
             const ms = Math.round(performance.now() - rulesStarted)
             console.info(`[rules] ready in ${ms} ms`, JSON.stringify(r.parse('Harbour.Notes.S01E02.1080p.mkv', null)))
@@ -337,6 +349,8 @@ export const api = {
         files.clear()
         thumbnails.clear()
         forgetAll()
+        await rules().then((r) => r.clearPieceHeads()).catch(() => {})
+        await Promise.resolve().then(() => del(self.name, headsStore())).catch(() => {})
         warmedDcs.clear()
         return told
     },
@@ -426,8 +440,13 @@ export const api = {
     },
 
     /** Recently added's See all, read on a page at a time (see library.ts recentPage for the modes). */
-    async recent(ctx: Ctx, view: ListView, mode: 'open' | 'more' | 'view'): Promise<RecentPage> {
-        return recentPage(tg, view, mode, ctx.signal)
+    async recent(ctx: Ctx, view: ListView, mode: 'open' | 'more' | 'view', picks?: RecentPicks): Promise<RecentPage> {
+        return recentPage(tg, view, mode, ctx.signal, picks)
+    },
+
+    /** The videos Home and See all listed, whose kept answers the page reads for New releases. */
+    async releaseAsks(_: Ctx): Promise<VideoItem[]> {
+        return releaseAsks()
     },
 
     /** Home's rows as the app builds them; Home so far arrives as `HomePage` events while the chats answer. */
@@ -737,6 +756,10 @@ export const api = {
     async noteDecoded(_: Ctx, chatId: number, messageId: number, width: number, height: number): Promise<void> {
         const r = await rules()
         r.noteDecoded(String(chatId), String(messageId), width, height)
+    },
+
+    async startInside(_: Ctx, atMs: number, durationMs: number): Promise<number> {
+        return (await rules()).startInside(atMs, durationMs)
     },
 
     async resumeStart(_: Ctx, savedMs: number, rewindMs: number | null): Promise<number> {

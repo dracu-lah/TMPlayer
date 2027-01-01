@@ -669,6 +669,8 @@ export interface Answer {
     kind?: 'film' | 'show'
     title?: string
     year?: number | null
+    /** The day the title came out, "YYYY-MM-DD"; absent when unknown. */
+    released?: string
     poster?: string | null
     /** The wide picture's file; answers kept before it was added have none. */
     backdrop?: string | null

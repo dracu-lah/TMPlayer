@@ -179,6 +179,59 @@ class SubtitleLiftRenderTest {
     @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi", fontScale = 1.3f)
     fun landscapeTwoLinesLargeText() = assertUnderTheDiscs(shot("land-large", bottomInset = 24))
 
+    /**
+     * The system bars come back with the row and their inset reaches it afterwards: measured only
+     * as the row came up, the lines stayed over the seek bar (a phone, 1.29.16).
+     */
+    @Test
+    @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")
+    fun theLiftFollowsARowThatMovesAfterItCameUp() {
+        FormFactor.override(false)
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val root = LayoutInflater.from(activity).inflate(R.layout.activity_player, null) as FrameLayout
+        activity.setContentView(root)
+        root.findViewById<View>(R.id.player_controls).visibility = View.VISIBLE
+        val idle = { repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) } }
+        idle()
+        val subtitles = root.findViewById<View>(R.id.subtitles)
+        val cluster = root.findViewById<View>(R.id.controls_cluster)
+        val bar = root.findViewById<View>(R.id.controls_timebar)
+        val density = root.resources.displayMetrics.density
+        fun barTop() = checkNotNull(SubtitleLift.barTop(root, bar, cluster, (SubtitleLift.BAR_REACH_DP * density).toInt()))
+        fun lift() = SubtitleLift.place(
+            true, false, SubtitleLift.textBottom(root, subtitles, 0.08f), barTop(), room = null, gap = 0, tv = false,
+        ).lift
+        var lift = lift()
+        SubtitleLift.followRow(cluster) { lift = lift() }
+        val before = barTop()
+
+        cluster.setPadding(cluster.paddingLeft, cluster.paddingTop, cluster.paddingRight, cluster.paddingBottom + (24 * density).toInt())
+        idle()
+
+        assertTrue("the bar did not move", barTop() < before)
+        val foot = SubtitleLift.textBottom(root, subtitles, 0.08f) - lift
+        assertTrue("lines end at $foot, the bar is at ${barTop()}", foot <= barTop())
+    }
+
+    /** The climb moves the whole view: a line at the top went off the screen with it. */
+    @Test
+    fun aLineAtTheTopStaysWhereItWas() {
+        val bottom = Cue.Builder().setText("bottom").build()
+        val low = Cue.Builder().setText("low").setLine(0.92f, Cue.LINE_TYPE_FRACTION).build()
+        val top = Cue.Builder().setText("top").setLine(0.08f, Cue.LINE_TYPE_FRACTION).build()
+        val first = Cue.Builder().setText("first").setLine(0f, Cue.LINE_TYPE_NUMBER).build()
+
+        val held = SubtitleLift.holdTop(listOf(bottom, low, top, first), lift = 200f, height = 1000, textShare = 0.05f)
+
+        assertEquals(listOf(bottom, low), held.take(2))
+        // Drawn 200 px up with the view, so placed 200 px down in it.
+        assertEquals(0.28f, held[2].line, 0.001f)
+        assertEquals(0.2f, held[3].line, 0.001f)
+        assertEquals(Cue.LINE_TYPE_FRACTION, held[3].lineType)
+        val still = listOf(bottom, top)
+        assertTrue(SubtitleLift.holdTop(still, lift = 0f, height = 1000, textShare = 0.05f) === still)
+    }
+
     /** The shades of the controls lie under the lines: a line's white is as bright with them up as without. */
     @Test
     @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")

@@ -182,6 +182,7 @@ object Backups {
         "home_carousel" to Kind.BOOL,
         "home_continue" to Kind.BOOL,
         "home_recent" to Kind.BOOL,
+        "home_releases" to Kind.BOOL,
         "home_starred_rows" to Kind.BOOL,
         "home_hide_watched" to Kind.BOOL,
         "card_shape_landscape" to Kind.BOOL,
@@ -258,6 +259,8 @@ object Backups {
         "video_decoder" to Kind.TEXT,
         // How video lists are drawn travels with the other look settings (ui_scale, compact_nav).
         "video_layout" to Kind.TEXT,
+        // The order of Recently added's See all; a name this build lacks reads as Newest added.
+        "recent_sort" to Kind.TEXT,
         // The television's cover size (CoverSize): a look setting like the two above; a name this build lacks reads as Normal.
         "tv_cover_size" to Kind.TEXT,
         // The default player is checked against what is installed when it is used, so a package
@@ -327,7 +330,7 @@ object Backups {
     ): Backup = Backup(
         createdAt = createdAt,
         appVersion = appVersion,
-        settings = settings.filter { (name, value) -> SETTINGS[name]?.let { fits(value, it) } == true },
+        settings = settings.filter { (name, value) -> travels(name) && SETTINGS[name]?.let { fits(value, it) } == true },
         metadata = mapOf("enabled" to metadata.enabled, "skip_times" to metadata.skipTimes, "trailers_in_app" to metadata.trailersInApp, "search_only_mine" to metadata.searchOnlyMine, "search_only_mine_chosen" to true),
         favourites = favouritesOf(settings),
         recentSearches = RecentSearches.decode(settings[RECENT_SEARCHES] as? String),
@@ -610,7 +613,26 @@ object Backups {
 
     // ---- merging ----------------------------------------------------------------------------
 
-    /** What [settingsWrites], [watchedWrites] and [metadataAfter] would change, counted. */
+    private const val HOME_RELEASES = "home_releases"
+
+    /** The Play build neither carries nor takes New releases: it has no such row. */
+    private fun travels(name: String): Boolean = name != HOME_RELEASES || !PlayPolicy.storeBuild
+
+    /**
+     * The settings [backup] takes away from [device]. A file that arranged Home, or switched Recently
+     * added, without saying New releases is older than the row or never had it: the stored answer
+     * goes, so it is worked out from the restored values ([HomeLayout.releasesOn]).
+     */
+    fun settingsClears(device: Map<String, Any>, backup: Backup): Set<String> =
+        if (HOME_RELEASES in device && HOME_RELEASES !in backup.settings &&
+            ("home_order" in backup.settings || "home_recent" in backup.settings)
+        ) {
+            setOf(HOME_RELEASES)
+        } else {
+            emptySet()
+        }
+
+    /** What [settingsWrites], [settingsClears], [watchedWrites] and [metadataAfter] would change, counted. */
     fun plan(
         backup: Backup,
         settings: Map<String, Any>,
@@ -630,7 +652,7 @@ object Backups {
         ).count { it == true }
         return RestorePlan(
             backup = backup,
-            settingsChanged = writes.keys.count { it in SETTINGS } + metaChanged,
+            settingsChanged = writes.keys.count { it in SETTINGS } + settingsClears(settings, backup).size + metaChanged,
             favouritesAdded = (backup.favourites - favouritesBefore).size,
             watchedAdded = backup.watched.count { "$WATCHED_PREFIX${it.key}" !in watched },
             watchLaterAdded = backup.watchLater.count { "$WATCH_LATER_PREFIX${it.id}" !in watched },
@@ -655,7 +677,7 @@ object Backups {
         for ((name, value) in backup.settings) {
             // Like the locks: a file that gets mailed around may switch the blur on, never off.
             if (name == SHOW_SENSITIVE && value != false) continue
-            if (SETTINGS[name]?.let { fits(value, it) } == true && device[name] != value) {
+            if (travels(name) && SETTINGS[name]?.let { fits(value, it) } == true && device[name] != value) {
                 put(name, value)
                 // A Full carried from elsewhere was not pressed here: Automatic still looks after this device.
                 if (name == EFFECTS && value == Effects.Full.stored) put(SettingsStore.EFFECTS_CARRIED, true)

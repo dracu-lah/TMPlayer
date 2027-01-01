@@ -21,6 +21,7 @@ import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.online.Turns
 import com.tmplayer.ui.components.RaceMeter
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,7 +32,7 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import javax.imageio.ImageIO
 
 /** What a screen of posters asks the picture server for, on screen and ahead of it. */
@@ -49,7 +50,8 @@ class PictureAskCountTest {
     }
 
     private class Pictures : HttpTransport {
-        val asked: MutableList<String> = Collections.synchronizedList(mutableListOf<String>())
+        /** Copy on write: fetches add from other threads while a test walks it. */
+        val asked: MutableList<String> = CopyOnWriteArrayList()
         val open = CompletableDeferred<Unit>()
 
         private val red = ByteArrayOutputStream().also { out ->
@@ -124,6 +126,18 @@ class PictureAskCountTest {
         pictures.open.complete(Unit)
         compose.waitUntil(20_000) { online.hasImage(url(0)) }
         assertEquals(1, pictures.asked.count { it == url(0) })
+    }
+
+    /** Fetches run on other threads and keep adding while a test's wait counts the list. */
+    @Test
+    fun whatWasAskedCanBeReadWhileMoreIsAsked() {
+        val pictures = Pictures().apply { open.complete(Unit) }
+        runBlocking { repeat(2) { pictures.send(HttpRequest("GET", url(it))) } }
+        val seen = pictures.asked.count {
+            runBlocking { pictures.send(HttpRequest("GET", url(2))) }
+            true
+        }
+        assertEquals(2, seen)
     }
 
     @Test

@@ -30,11 +30,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -198,7 +200,8 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     // Until the setting is read, the layout Home had last: for drawing only.
     val savedLayout by model.savedLayout.collectAsState()
     val drawn = layout ?: savedLayout ?: HomeLayout()
-    val allOff = layout?.allOff == true
+    val releasesRead by model.releasesRead.collectAsState()
+    val allOff = layout?.allOff(releasesRead = model.loadState(rows).ready && releasesRead) == true
     val waitForChats = (rows.isEmpty() && !allOff) || (starredUnknown && listBriefly && layout?.starredRows != false)
     if (waitForChats && (chatState is UiState.Loading || chatState is UiState.Error)) {
         // Retry goes on with the load that is running rather than asking again from the top.
@@ -242,6 +245,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
             savedHero = savedHero,
             onHero = model::noteHero,
             rowsReady = model.loadState(rows).ready,
+            releasesRead = releasesRead,
             allWatched = model.allWatched,
             layout = drawn,
             onOpenHomeSettings = { state.openSettings(SettingsCategory.Library) },
@@ -255,7 +259,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
                     is HomeRow.Chat -> model.request(row.chatId)
                     is HomeRow.Recent -> model.requestRecent()
                     is HomeRow.FolderVideos -> model.folderShown(row.folderId)
-                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Releases -> Unit
                 }
             },
             onRowSeen = { row ->
@@ -263,7 +267,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
                     is HomeRow.Chat -> model.rowShown(row.chatId)
                     is HomeRow.Recent -> model.requestRecent()
                     is HomeRow.FolderVideos -> model.folderShown(row.folderId)
-                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Releases -> Unit
                 }
             },
             onRowLeft = { row ->
@@ -315,6 +319,7 @@ internal fun HomeRowsView(
     seeAll: (HomeRow) -> com.tmplayer.ui.browse.RowFeed? = { null },
     /** False while the rows have not been built from an answer yet ([HomeViewModel.rowsSettled]). */
     rowsReady: Boolean = true,
+    releasesRead: Boolean = true,
     /** Hide watched left nothing on Home ([HomeViewModel.allWatched]). */
     allWatched: Boolean = false,
     /** Telegram has been slow for a few seconds ([HomeViewModel.stalled]): a line says so, with Refresh. */
@@ -335,6 +340,13 @@ internal fun HomeRowsView(
     val edit = com.tmplayer.ui.browse.LocalHomeEdit.current
     var openSeries by remember { mutableStateOf<Series?>(null) }
     var openRow by remember { mutableStateOf<String?>(null) }
+    // Recently added's filters on that page, kept over a video or a show opened from it.
+    var seeAllMemory by remember { mutableStateOf(SeeAllMemory()) }
+    // Where New releases and Recently added are scrolled to, and whether the pointer or the keyboard is on one.
+    val releaseStrips = rememberStripStates()
+    val recentStrips = rememberStripStates()
+    val onPointer = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    val onKeys = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     val titles = remember(chats) { chats.associate { it.id to it.title } }
     LaunchedEffect(titles) { state.noteChatTitles(chats) }
     // Held above the show and "See all" pages, so coming back from either finds the rows where
@@ -369,6 +381,7 @@ internal fun HomeRowsView(
             onLaterArtWanted = onLaterArtWanted,
             onOpenSeries = { openSeries = it },
             onBack = { openRow = null },
+            memory = seeAllMemory,
         )
         return
     }
@@ -376,6 +389,16 @@ internal fun HomeRowsView(
     // the carousel either: a desktop page needs no refresh button, and the poster size, which
     // Home's cards follow, is set from a chat's page and History.
     RegisterRefresh(state, onRefresh)
+    // Those two rows are not swapped under a pointer, the keyboard or a scroll; read off the frame.
+    LaunchedEffect(releaseStrips, recentStrips) {
+        androidx.compose.runtime.snapshotFlow {
+            onPointer.values.any { it } || onKeys.values.any { it } || releaseStrips.moved() || recentStrips.moved()
+        }.collect { com.tmplayer.ui.browse.HomeReleasesHold.held = it }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.tmplayer.ui.browse.HomeReleasesHold.held = false } }
+    // The "New row" line under New releases' heading, and its Hide.
+    val releasesNote = com.tmplayer.ui.browse.rememberReleasesNote(state.settings, rows.any { it is HomeRow.Releases })
+    val noteScope = rememberCoroutineScope()
     val recentRow = rows.firstOrNull { it is HomeRow.Recent } as HomeRow.Recent?
     val continueRow = rows.firstOrNull { it is HomeRow.Continue } as HomeRow.Continue?
     // The carousel is filled from Recently added, wherever that row sits on the page, and from
@@ -482,7 +505,7 @@ internal fun HomeRowsView(
                     HomeBrand(Modifier.align(Alignment.TopStart).padding(start = side, top = BRAND_TOP))
                 }
                 // Every row off in Settings: say so, with the way back to them.
-                if (layout.allOff) {
+                if (layout.allOff(releasesRead = rowsReady && releasesRead)) {
                     Box(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
                         contentAlignment = Alignment.Center,
@@ -591,7 +614,8 @@ internal fun HomeRowsView(
                             onRowSeen(row)
                             onDispose { onRowLeft(row) }
                         }
-                        Column(joinMotion(few = true)) {
+                        val watchedRow = row is HomeRow.Releases || row is HomeRow.Recent
+                        Column(joinMotion(few = true).then(if (watchedRow) Modifier.watched(row.key, onPointer, onKeys) else Modifier)) {
                             RowHeading(
                                 title = row.title(s, titles),
                                 count = row.countLabel(s),
@@ -602,10 +626,17 @@ internal fun HomeRowsView(
                                 onSeeAll = when {
                                     row is HomeRow.Listed -> ({ state.openList = row.listId })
                                     row is HomeRow.MyChannels || row is HomeRow.Folders || row is HomeRow.Unwatched -> null
-                                    loaded && !(row is HomeRow.Recent && row.noneChosen) -> ({ openRow = row.key })
+                                    // Recently added's page, New releases already on.
+                                    row is HomeRow.Releases -> rows.firstOrNull { it is HomeRow.Recent && it.hasMore }?.let { recent ->
+                                        { seeAllMemory = SeeAllMemory(com.tmplayer.ui.browse.SeeAllPicks(fresh = true)); openRow = recent.key }
+                                    }
+                                    loaded && !(row is HomeRow.Recent && row.noneChosen) -> ({ seeAllMemory = SeeAllMemory(); openRow = row.key })
                                     else -> null
                                 },
                             )
+                            if (releasesNote && row is HomeRow.Releases) {
+                                ReleasesNoteLine(side) { noteScope.launch { state.settings.setHomeRowOn(com.tmplayer.data.HomeOrder.RELEASES, false) } }
+                            }
                             if (!loaded) {
                                 PlaceholderStrip(side, sizes.card)
                                 return@Column
@@ -668,11 +699,12 @@ internal fun HomeRowsView(
                                 }
                                 is HomeRow.Chat -> ShelfStrips(state, side, sizes, row.entries, { row.title }) { openSeries = it }
                                 is HomeRow.FolderVideos -> ShelfStrips(state, side, sizes, row.entries, { titles[it].orEmpty() }) { openSeries = it }
+                                is HomeRow.Releases -> ShelfStrips(state, side, sizes, row.entries, { titles[it].orEmpty() }, strips = releaseStrips) { openSeries = it }
                                 is HomeRow.Unwatched -> ShelfStrips(state, side, sizes, row.entries, { titles[it].orEmpty() }) { openSeries = it }
                                 is HomeRow.Recent -> if (row.noneChosen) {
                                     com.tmplayer.ui.browse.HomeNoneChosenCard(start = side, end = side)
                                 } else {
-                                    ShelfStrips(state, side, sizes, row.entries, { titles[it].orEmpty() }, ordered = true) { openSeries = it }
+                                    ShelfStrips(state, side, sizes, row.drawn, { titles[it].orEmpty() }, ordered = true, strips = recentStrips) { openSeries = it }
                                 }
                             }
                             // "Keep my place on all my devices?" (FQ12), right under Continue watching.
@@ -741,18 +773,30 @@ private fun RowPage(
     onLaterArtWanted: (WatchLaterRecord) -> Unit,
     onOpenSeries: (Series) -> Unit,
     onBack: () -> Unit,
+    memory: SeeAllMemory,
 ) {
     val s = LocalStrings.current
-    BackHandler(enabled = true) { onBack() }
+    // The row's chats read on a page at a time as the foot comes near: the row's own tiles
+    // first, then everything else, newest first, growing only at the foot.
+    val fed = feed?.state?.collectAsState()?.value
+    LaunchedEffect(feed, row) { (feed ?: return@LaunchedEffect).reshape(row) }
+    // Recently added's page has filters and a second order.
+    val recent = (row as? HomeRow.Recent)?.let {
+        rememberRecentSeeAll(state, it, feed, fed, memory, rememberSeriesWatch(state)) { id -> titles[id].orEmpty() }
+    }
+    // The big-screen mode is a remote's: there Back takes the filters off first, as on a television.
+    BackHandler(enabled = true) { if (BigScreen.on && recent?.picks?.on == true) recent.setPicks(com.tmplayer.ui.browse.SeeAllPicks()) else onBack() }
     val title = row.title(s, titles)
     // A starred chat's row holds what Home fetched; the chat itself holds every video.
     val more: Pair<String, () -> Unit>? = (row as? HomeRow.Chat)?.let { chatRow ->
         chats.firstOrNull { it.id == chatRow.chatId }?.let { chat -> s.detailOpenChat(chatRow.title) to { state.openChat(chat) } }
     }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         PageHeader(
             title,
-            row.countLabel(s),
+            // Recently added says its count on the line under the header, filters and all.
+            if (recent == null) row.countLabel(s) else null,
             leading = {
                 // As About's back arrow: the keyboard's ring, and Esc named, which this page's Back also takes.
                 val interactions = remember { MutableInteractionSource() }
@@ -763,6 +807,7 @@ private fun RowPage(
                 }
             },
             actions = {
+                if (recent != null) SeeAllSortButton(recent)
                 if (more != null) {
                     TextButton(onClick = more.second) {
                         Text(more.first)
@@ -772,6 +817,7 @@ private fun RowPage(
             },
         )
         val side = pageMargin()
+        if (recent != null) SeeAllBar(recent, side)
         // Home follows the smallest video shown (50 MB by default), said here with where to change it.
         val smallest by state.settings.minSizeBytes.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
         if ((row is HomeRow.Recent || row is HomeRow.Chat || row is HomeRow.FolderVideos) && smallest > com.tmplayer.data.SizeFilter.FLOOR) {
@@ -782,21 +828,19 @@ private fun RowPage(
                 modifier = Modifier.padding(start = side, end = side, bottom = 8.dp),
             )
         }
-        // The row's chats read on a page at a time as the foot comes near: the row's own tiles
-        // first, then everything else, newest first, growing only at the foot.
-        val fed = feed?.state?.collectAsState()?.value
-        LaunchedEffect(feed, row) { (feed ?: return@LaunchedEffect).reshape(row) }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val sizes = CardSizes.of(state.posterWidth, maxWidth - side * 2, peek = false, landscape = com.tmplayer.ui.components.LocalLandscapeCards.current)
             val fedEntries = fed?.entries
             // Laid out once for the row and the viewer's corrections, not again as each card's art
             // or a new width arrives.
             val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
-            val moreEntries = remember(row, corrections) {
+            val wholeParts by com.tmplayer.data.PieceHeads.wholeParts.collectAsState()
+            val moreEntries = remember(row, corrections, wholeParts) {
                 if (row is HomeRow.Chat) SeriesShelf.arrange(row.more, corrections) else emptyList()
             }
             // Each kind of card in its own grid, a row of cells at a time, so the grid stays lazy.
-            val sections: List<CardSection> = remember(row, art, sizes, fedEntries, moreEntries) {
+            val screened = recent?.shown
+            val sections: List<CardSection> = remember(row, art, sizes, fedEntries, moreEntries, screened) {
                 when (row) {
                     is HomeRow.Continue -> listOf(
                         sizes.wide cards (row.records + row.more).map { record ->
@@ -817,17 +861,35 @@ private fun RowPage(
                         sizes.card cards row.episodes.map { episode -> "n-${episode.item.id}" to @Composable { NewEpisodeCell(state, episode, titles) } },
                     )
                     is HomeRow.Chat -> shelfSections(state, sizes, fedEntries ?: (row.entries + moreEntries), { row.title }, onOpenSeries)
-                    is HomeRow.Recent -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries, ordered = true)
+                    is HomeRow.Recent -> shelfSections(state, sizes, screened.orEmpty(), { titles[it].orEmpty() }, onOpenSeries, ordered = true)
                     is HomeRow.FolderVideos -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
                     is HomeRow.Unwatched -> shelfSections(state, sizes, row.entries, { titles[it].orEmpty() }, onOpenSeries)
                     // No See all: every channel is in the row itself.
-                    is HomeRow.MyChannels, is HomeRow.Folders -> emptyList()
+                    is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Releases -> emptyList()
                 }
             }
             val list = com.tmplayer.ui.components.rememberAheadListState()
+            val perLine = sizes.columnsFor(sizes.poster)
             if (feed != null && fed != null) {
-                LoadMoreAhead(list, enabled = fed.wants(scrolling = list.isScrollInProgress), ahead = FEED_LINES_AHEAD) { feed.loadMore() }
+                // By release date nothing joins while scrolling, so no card moves under the pointer.
+                LoadMoreAhead(list, enabled = recent?.orderRead != false && recent?.byRelease != true && fed.wants(scrolling = list.isScrollInProgress), ahead = FEED_LINES_AHEAD) {
+                    if (recent != null) recent.more(perLine) else feed.loadMore()
+                }
             }
+            // Another order or other filters start from the top.
+            val listing = recent?.order to recent?.picks
+            var drawn by remember { mutableStateOf(listing) }
+            LaunchedEffect(listing) {
+                if (drawn != listing) {
+                    drawn = listing
+                    list.scrollToItem(0)
+                }
+            }
+            // And cards that arrive later leave an unscrolled page at its top.
+            com.tmplayer.ui.components.HoldTop(list, sections)
+            // A filtered page with nothing to show yet waits in the shape of what is coming.
+            val waiting = recent != null && recent.shown.isEmpty() &&
+                (recent.waitingDates || recent.picks.on && fed != null && !fed.done && !fed.resting)
             LazyColumn(
                 Modifier.fillMaxSize().homeEndScrolls(list).remembersRemoteItem(),
                 state = list,
@@ -845,13 +907,13 @@ private fun RowPage(
                         }
                     }
                 }
-                if (feed != null && fed != null && (fed.loading || fed.failure != null)) {
+                if (feed != null && fed != null && (fed.loading || fed.failure != null || waiting)) {
                     item(key = "foot", contentType = "foot") {
-                        com.tmplayer.ui.components.PageFoot(fed.loading, fed.failure, onRetry = feed::loadMore) {
+                        com.tmplayer.ui.components.PageFoot(fed.loading || waiting, fed.failure, onRetry = { if (recent != null) recent.more(perLine) else feed.loadMore() }) {
                             // A line of placeholder cards shaped as the page's last grid, where the next ones land.
-                            val width = sections.lastOrNull()?.width ?: sizes.card
+                            val width = sections.lastOrNull()?.width ?: if (recent != null) sizes.poster else sizes.card
                             // The section says so: a landscape poster card is as wide as any other.
-                            val poster = sections.lastOrNull()?.poster == true
+                            val poster = sections.lastOrNull()?.poster ?: (recent != null)
                             val shimmer = com.tmplayer.ui.components.rememberShimmer()
                             Row(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
                                 repeat(sizes.columnsFor(width)) { index ->
@@ -861,10 +923,21 @@ private fun RowPage(
                         }
                     }
                 }
+                if (recent != null && (recent.picks.on || recent.byRelease) && !recent.waitingDates && fed?.loading != true && fed?.failure == null) {
+                    val done = fed?.done != false
+                    val stopped = !done && (recent.byRelease || fed?.resting == true)
+                    if (stopped || recent.picks.on && recent.shown.isEmpty() && done) {
+                        item(key = "see-all-foot", contentType = "see-all-foot") {
+                            SeeAllFoot(recent, done, onKeepLooking = { recent.more(perLine) }.takeIf { stopped })
+                        }
+                    }
+                }
             }
             ScrollToTop(list)
             FastScroller(list)
         }
+    }
+    if (recent != null) SeeAllPopovers(recent)
     }
 }
 
@@ -1115,7 +1188,7 @@ private fun HomeRow.title(s: com.tmplayer.i18n.Messages, titles: Map<Long, Strin
 /** How many videos a row holds, as its "See all" says it; null when it cannot tell. */
 private fun HomeRow.countLabel(s: com.tmplayer.i18n.Messages): String? {
     val count = when (this) {
-        is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.Chat, is HomeRow.FolderVideos, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Unwatched -> total
+        is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.Chat, is HomeRow.FolderVideos, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Unwatched, is HomeRow.Releases -> total
         is HomeRow.NewEpisodes -> episodes.size
         is HomeRow.Recent -> entries.size
     }
@@ -1156,8 +1229,8 @@ private data class CardSizes(val card: Dp, val wide: Dp, val poster: Dp, private
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Strip(side: Dp, content: LazyListScope.() -> Unit) {
-    val strip = com.tmplayer.ui.components.rememberAheadListState()
+private fun Strip(side: Dp, state: LazyListState? = null, content: LazyListScope.() -> Unit) {
+    val strip = state ?: com.tmplayer.ui.components.rememberAheadListState()
     // Painted over the margins where the row stands on the plain page: no layer drawn again with every change.
     // Not in the big-screen mode, where the hero's picture runs under the first row.
     val ground = Tone.background.takeUnless { BigScreen.on }
@@ -1248,12 +1321,52 @@ private fun ShelfStrips(
     entries: List<ShelfEntry>,
     chatTitle: (Long) -> String,
     ordered: Boolean = false,
+    /** Where the two strips' scroll is kept, for a row Home watches ([com.tmplayer.ui.browse.HomeReleasesHold]). */
+    strips: StripStates? = null,
     onOpenSeries: (Series) -> Unit,
 ) {
     val (posters, videos) = remember(entries) { entries.partition(SeriesShelf::isPoster) }
     val order = remember(entries, ordered) { orderOf(entries, ordered) }
-    if (posters.isNotEmpty()) Strip(side) { shelf(state, posters, sizes.poster, poster = true, chatTitle, order, onOpenSeries) }
-    if (videos.isNotEmpty()) Strip(side) { shelf(state, videos, sizes.card, poster = false, chatTitle, order, onOpenSeries) }
+    if (posters.isNotEmpty()) Strip(side, strips?.posters) { shelf(state, posters, sizes.poster, poster = true, chatTitle, order, onOpenSeries) }
+    if (videos.isNotEmpty()) Strip(side, strips?.videos) { shelf(state, videos, sizes.card, poster = false, chatTitle, order, onOpenSeries) }
+}
+
+/** A shelf row's two strips' scroll. */
+private class StripStates(val posters: LazyListState, val videos: LazyListState) {
+    /** Scrolled away from its start, or on the move. */
+    fun moved(): Boolean = listOf(posters, videos).any { it.isScrollInProgress || it.firstVisibleItemIndex > 0 || it.firstVisibleItemScrollOffset > 0 }
+}
+
+@Composable
+private fun rememberStripStates(): StripStates {
+    val posters = com.tmplayer.ui.components.rememberAheadListState()
+    val videos = com.tmplayer.ui.components.rememberAheadListState()
+    return remember(posters, videos) { StripStates(posters, videos) }
+}
+
+/** Says in [pointer] and [keys] whether the pointer or the keyboard is on this row; a row that leaves says no. */
+@Composable
+private fun Modifier.watched(key: String, pointer: MutableMap<String, Boolean>, keys: MutableMap<String, Boolean>): Modifier {
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    LaunchedEffect(hovered) { pointer[key] = hovered }
+    androidx.compose.runtime.DisposableEffect(key) {
+        onDispose {
+            pointer.remove(key)
+            keys.remove(key)
+        }
+    }
+    return hoverable(hover).onFocusChanged { keys[key] = it.hasFocus }
+}
+
+/** "New row: ..." under New releases' heading, with Hide, which puts Home back as it was. */
+@Composable
+private fun ReleasesNoteLine(side: Dp, onHide: () -> Unit) {
+    val s = LocalStrings.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) {
+        Text(s.homeRowNewReleasesNote, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.weight(1f))
+        TextButton(onClick = onHide) { Text(s.commonHide) }
+    }
 }
 
 private fun LazyListScope.shelf(

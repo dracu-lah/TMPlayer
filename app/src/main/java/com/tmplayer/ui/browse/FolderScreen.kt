@@ -732,11 +732,12 @@ private fun rememberFolderShelf(
     watch: SeriesWatch,
     corrections: Map<String, com.tmplayer.data.VideoCorrection>,
 ): FolderShelf? {
+    val wholeParts by com.tmplayer.data.PieceHeads.wholeParts.collectAsState()
     val found = page.found
     val unwatched = page.unwatched
     return rememberLateShelf(
         page = calm,
-        inputs = listOf(found, unwatched, corrections),
+        inputs = listOf(found, unwatched, corrections, wholeParts),
         items = found,
         cards = { it.shelved.shelf },
         arrange = { FolderShelf(found, unwatched, withContext(Dispatchers.Default) { folderShelf(found, watch, unwatched, corrections) }) },
@@ -794,7 +795,7 @@ private fun ChatRow(
         delay(ROW_DWELL_MS)
         onShown(chatId)
     }
-    val tiles by produceState<List<ShelfEntry>?>(null, videos, unwatched, watch, corrections) {
+    val tiles by produceState<List<ShelfEntry>?>(null, videos, unwatched, watch, corrections, com.tmplayer.data.PieceHeads.wholeParts.collectAsState().value) {
         value = videos?.let { all -> withContext(Dispatchers.Default) { folderShelf(all, watch, unwatched, corrections).shelf.take(ROW_TILES) } }
     }
     val shown = tiles

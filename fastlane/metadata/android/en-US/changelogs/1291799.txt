@@ -1,0 +1,9 @@
+- New releases from your own chats in a row on Home
+- Filters and release date order on Recently added
+- Android TV: Home and chats reach the bottom of the screen again
+- Smaller app and smaller updates
+- TMPlayer tells you when your device blocks an update
+- Clearer settings, Reduce blur on its own
+- Menus and downloaded episodes grouped into cards
+- Titles and posters from Spain, if you choose them
+- Many smaller fixes
