@@ -12621,7 +12621,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // A line at the top stays put through every frame of the climb.
             subtitleView.animate().setUpdateListener { drawCues() }
             for (view in listOfNotNull(subtitleView, subtitleTwin)) {
-                view.riseTo(-place.lift.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
+                val up = -place.lift.toFloat()
+                // A phone's lines go up at once, clear of the bar from the first frame of the row's
+                // fade: a climb as long as the fade crossed it. They still come down gently.
+                if (!tv && up < view.translationY) {
+                    view.animate().cancel()
+                    view.translationY = up
+                } else {
+                    view.riseTo(up, com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
+                }
                 view.moveTo(com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
                     .alpha(if (place.hidden) 0f else 1f)
                     .start()

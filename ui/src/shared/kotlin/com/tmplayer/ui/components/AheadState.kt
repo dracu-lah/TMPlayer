@@ -216,3 +216,26 @@ fun KeepAtStart(state: LazyListState, moved: () -> Boolean = { false }) {
         }
     }
 }
+
+/**
+ * Keeps a list at its top until the viewer scrolls. A lazy list follows the item that stood first
+ * by its key, so items put in above it (above a lone loading foot, or dated videos above the first
+ * card) would leave the page part way down. [contents] is what the list draws: asked again when it
+ * changes, before the new items are measured. Once scrolled, the list holds on to its place.
+ */
+@Composable
+fun HoldTop(state: LazyGridState, contents: Any) {
+    SideEffect {
+        val _ = contents
+        if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 && !state.isScrollInProgress) state.requestScrollToItem(0)
+    }
+}
+
+/** [HoldTop] for a column of lines. */
+@Composable
+fun HoldTop(state: LazyListState, contents: Any) {
+    SideEffect {
+        val _ = contents
+        if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 && !state.isScrollInProgress) state.requestScrollToItem(0)
+    }
+}

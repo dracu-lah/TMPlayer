@@ -159,7 +159,7 @@ class SearchRowsSettingsTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w360dp-h4000dp-port-night-xhdpi")
+    @Config(sdk = [35], qualifiers = "w360dp-h5000dp-port-night-xhdpi")
     fun `a phone 360 wide draws both rows whole`() {
         online()
         show(tv = false)
@@ -167,7 +167,7 @@ class SearchRowsSettingsTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w393dp-h4000dp-port-night-xhdpi")
+    @Config(sdk = [35], qualifiers = "w393dp-h5000dp-port-night-xhdpi")
     fun `a phone 393 wide draws both rows whole`() {
         online()
         show(tv = false)
@@ -175,7 +175,7 @@ class SearchRowsSettingsTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w800dp-h4000dp-port-night-xhdpi")
+    @Config(sdk = [35], qualifiers = "w800dp-h5000dp-port-night-xhdpi")
     fun `a tablet draws both rows whole`() {
         online()
         show(tv = false)
@@ -183,7 +183,7 @@ class SearchRowsSettingsTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w360dp-h4000dp-port-night-xhdpi")
+    @Config(sdk = [35], qualifiers = "w360dp-h5000dp-port-night-xhdpi")
     fun `at a 1_3 font the rows still fit a 360 wide phone`() {
         online()
         show(tv = false, fontScale = 1.3f)
@@ -191,7 +191,7 @@ class SearchRowsSettingsTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w360dp-h4000dp-port-night-xhdpi")
+    @Config(sdk = [35], qualifiers = "w360dp-h5000dp-port-night-xhdpi")
     fun `German at a 1_3 font keeps both rows on the screen`() {
         Translator.use("de")
         online()
@@ -200,7 +200,7 @@ class SearchRowsSettingsTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w360dp-h4000dp-port-night-xhdpi")
+    @Config(sdk = [35], qualifiers = "w360dp-h5000dp-port-night-xhdpi")
     fun `Arabic reads right to left and keeps both rows on the screen`() {
         Translator.use("ar")
         online()
@@ -209,7 +209,7 @@ class SearchRowsSettingsTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w360dp-h4000dp-port-night-xhdpi")
+    @Config(sdk = [35], qualifiers = "w360dp-h5000dp-port-night-xhdpi")
     fun `a build without online lookups has no Search only my chats row but keeps Hide small clips`() {
         OnlineMetadata.current = null
         show(tv = false)

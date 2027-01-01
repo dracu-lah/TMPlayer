@@ -876,14 +876,17 @@ private fun RowPage(
                     if (recent != null) recent.more(perLine) else feed.loadMore()
                 }
             }
-            // Another order starts from the top.
-            var orderDrawn by remember { mutableStateOf(recent?.order) }
-            LaunchedEffect(recent?.order) {
-                if (orderDrawn != recent?.order) {
-                    orderDrawn = recent?.order
+            // Another order or other filters start from the top.
+            val listing = recent?.order to recent?.picks
+            var drawn by remember { mutableStateOf(listing) }
+            LaunchedEffect(listing) {
+                if (drawn != listing) {
+                    drawn = listing
                     list.scrollToItem(0)
                 }
             }
+            // And cards that arrive later leave an unscrolled page at its top.
+            com.tmplayer.ui.components.HoldTop(list, sections)
             // A filtered page with nothing to show yet waits in the shape of what is coming.
             val waiting = recent != null && recent.shown.isEmpty() &&
                 (recent.waitingDates || recent.picks.on && fed != null && !fed.done && !fed.resting)
