@@ -1,58 +1,64 @@
 {
   "schema": 1,
-  "version": "1.29.15",
-  "versionCode": 1291599,
-  "published": "2026-12-31T03:24:29Z",
-  "releaseUrl": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.15",
-  "notes": "Choose how the Chats tab behaves: shown, asking for your PIN, or hidden. The web player can now have a PIN for each account. Search finds videos the app has already listed at once, even offline. Home on phones blends the top picture into the rows, and words on it are easier to read. A downloaded video brings the subtitle from its chat along, so it shows offline. A subtitle you picked from a chat comes back the next time you play the video. Option to show subtitles for a moment after you jump back. Fast mode makes TMPlayer lighter on slower devices and computers. Fixed: more videos that froze, stalled after a jump or would not start. Downloads resume and save more reliably, and show when your phone stopped them. Better reading of video names, seasons and episodes in many languages. Posters are found more often, using the title and year in a video's caption. Android TV: less animation on slower TV boxes again, long names are easier to read, and the remote and keyboard behave better. Desktop: better mini player, pauses when the computer sleeps or locks, and can open videos in another app. Desktop: paste a Telegram link anywhere in the window. Web: Back returns to where you were, removals from a list can be undone, and searching chosen chats asks Telegram far less. Web: opens Telegram links, mirrors for right to left languages, and starts again on older TV browsers. Web: a new fix for sound track changes on iPhone and iPad, please tell us if it still happens. TMPlayer now asks phones not to repaint its colours in dark mode, which could hide buttons. Fewer words and clearer menus on every screen. Many smaller fixes.",
+  "version": "1.29.17",
+  "versionCode": 1291799,
+  "published": "2027-01-01T04:58:07Z",
+  "releaseUrl": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.17",
+  "notes": "Home can show new releases from your own chats first, in a row of their own. Hide it or move it in Edit Home. Recently added has filters: New releases, Unwatched, shows or single videos, chat and more, and can be sorted by release date. Android TV: the rows on Home and the videos in a chat reach the bottom of the screen again, without the dark block below them. Two whole videos named as parts now play one after the other. Subtitles move out of the way of the player's controls after you resume a video. Smaller app, and updates download a file made for your device. When a phone or TV blocks an update, TMPlayer says so and keeps the download for the next try. Settings have a clearer look: filled buttons for the chosen option, and related settings grouped together. Reduce blur is now a setting of its own, and Fast mode shows its choices in words. Menus, sheets and downloaded episodes are grouped into cards, and running times no longer shift sideways. Titles and posters from Spain when the app is in Spanish and your device is set to Spain, or by choice in Settings. Choosing which lists to keep on a device takes fewer words, with clear buttons. What the labels mean is now behind an info button. A saved place past the end of a short video starts it from the beginning. Web on LG TVs: sound for more videos, and better handling of Dolby Vision. Web: a better check page for TVs where TMPlayer does not start. Many smaller fixes.",
   "changes": [
-    "Choose how the Chats tab behaves: shown, asking for your PIN, or hidden",
-    "The web player can now have a PIN for each account",
-    "Search finds videos the app has already listed at once, even offline",
-    "Home on phones blends the top picture into the rows, and words on it are easier to read",
-    "A downloaded video brings the subtitle from its chat along, so it shows offline",
-    "A subtitle you picked from a chat comes back the next time you play the video",
-    "Option to show subtitles for a moment after you jump back",
-    "Fast mode makes TMPlayer lighter on slower devices and computers",
-    "Fixed: more videos that froze, stalled after a jump or would not start",
-    "Downloads resume and save more reliably, and show when your phone stopped them",
-    "Better reading of video names, seasons and episodes in many languages",
-    "Posters are found more often, using the title and year in a video's caption",
-    "Android TV: less animation on slower TV boxes again, long names are easier to read, and the remote and keyboard behave better",
-    "Desktop: better mini player, pauses when the computer sleeps or locks, and can open videos in another app",
-    "Desktop: paste a Telegram link anywhere in the window",
-    "Web: Back returns to where you were, removals from a list can be undone, and searching chosen chats asks Telegram far less",
-    "Web: opens Telegram links, mirrors for right to left languages, and starts again on older TV browsers",
-    "Web: a new fix for sound track changes on iPhone and iPad, please tell us if it still happens",
-    "TMPlayer now asks phones not to repaint its colours in dark mode, which could hide buttons",
-    "Fewer words and clearer menus on every screen",
+    "Home can show new releases from your own chats first, in a row of their own. Hide it or move it in Edit Home",
+    "Recently added has filters: New releases, Unwatched, shows or single videos, chat and more, and can be sorted by release date",
+    "Android TV: the rows on Home and the videos in a chat reach the bottom of the screen again, without the dark block below them",
+    "Two whole videos named as parts now play one after the other",
+    "Subtitles move out of the way of the player's controls after you resume a video",
+    "Smaller app, and updates download a file made for your device",
+    "When a phone or TV blocks an update, TMPlayer says so and keeps the download for the next try",
+    "Settings have a clearer look: filled buttons for the chosen option, and related settings grouped together",
+    "Reduce blur is now a setting of its own, and Fast mode shows its choices in words",
+    "Menus, sheets and downloaded episodes are grouped into cards, and running times no longer shift sideways",
+    "Titles and posters from Spain when the app is in Spanish and your device is set to Spain, or by choice in Settings",
+    "Choosing which lists to keep on a device takes fewer words, with clear buttons",
+    "What the labels mean is now behind an info button",
+    "A saved place past the end of a short video starts it from the beginning",
+    "Web on LG TVs: sound for more videos, and better handling of Dolby Vision",
+    "Web: a better check page for TVs where TMPlayer does not start",
     "Many smaller fixes"
   ],
   "assets": {
     "android-universal": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.15/TMPlayer-1.29.15-universal.apk",
-      "sha256": "52fd230a3dfc0adea076da0d1955137196934242e346ce5b811e1018fa9ef1d8",
-      "size": 40346747
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.17/TMPlayer-1.29.17-universal.apk",
+      "sha256": "1710c69e091b2c9ea253dbb4e570d12ab8eb9aaa437eb604bc77d00c09ded13b",
+      "size": 38575173
     },
     "windows-x64-msi-v2": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.15/TMPlayer-1.29.15-windows-x64.msi",
-      "sha256": "a952ba6840466aa57414802da43cf6951637c54e1120592f800d86fa39c7df1e",
-      "size": 151568983
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.17/TMPlayer-1.29.17-windows-x64.msi",
+      "sha256": "639af356df59f567247b843924c0304d89fb4a7704f4c03f33a832fd2581cdf8",
+      "size": 151306838
     },
     "macos-arm64-dmg": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.15/TMPlayer-1.29.15-macos-arm64.dmg",
-      "sha256": "2f8553e7c980185efe9b412f63232201bf26ab5eb612770d85c9211dbd732588",
-      "size": 157806080
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.17/TMPlayer-1.29.17-macos-arm64.dmg",
+      "sha256": "2cde3d5b33fc6200e12a7ac85147b9ac1c00c6b695ffd01e966caa738fdeccce",
+      "size": 158010368
     },
     "linux-x64-appimage": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.15/TMPlayer-1.29.15-x86_64.AppImage",
-      "sha256": "7e08d6471e069579bdb6c4638b6bbde4497fc1da3e158305cb00248182cd78d4",
-      "size": 128711160
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.17/TMPlayer-1.29.17-x86_64.AppImage",
+      "sha256": "cf048d58d5dd156982df64e6582c07d600baba16854e34a22a2e2ec78eea62c7",
+      "size": 128530936
     },
     "linux-x64-tarball": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.15/TMPlayer-1.29.15-linux-x64.tar.xz",
-      "sha256": "c62a31dca9bda656955c1a328a416ef3ac966e7b694728d811f7d208a5612a7d",
-      "size": 102107300
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.17/TMPlayer-1.29.17-linux-x64.tar.xz",
+      "sha256": "528c011b5210bae7901df1fbc5f77125cc50147e7ffa279b01c233b306e97c16",
+      "size": 102104052
+    },
+    "android-arm64-v8a": {
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.17/TMPlayer-1.29.17-arm64-v8a.apkabi",
+      "sha256": "2ccfbde71bff3768ab4bba851ef27dec832fc96184e885965860ee531c5203fe",
+      "size": 27317087
+    },
+    "android-armeabi-v7a": {
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.17/TMPlayer-1.29.17-armeabi-v7a.apkabi",
+      "sha256": "2407e839d6b7b963b79ae61b9a552f1570c7e42388594456f417d71acc48c01c",
+      "size": 26773921
     }
   }
 }

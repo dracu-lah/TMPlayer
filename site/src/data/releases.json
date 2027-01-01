@@ -1,66 +1,73 @@
 [
   {
+    "version": "1.29.17",
+    "published": "2027-01-01T04:58:32Z",
+    "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.17",
+    "notes": "- Home can show new releases from your own chats first, in a row of their own. Hide it or move it in Edit Home\n- Recently added has filters: New releases, Unwatched, shows or single videos, chat and more, and can be sorted by release date\n- Android TV: the rows on Home and the videos in a chat reach the bottom of the screen again, without the dark block below them\n- Two whole videos named as parts now play one after the other\n- Subtitles move out of the way of the player's controls after you resume a video\n- Smaller app, and updates download a file made for your device\n- When a phone or TV blocks an update, TMPlayer says so and keeps the download for the next try\n- Settings have a clearer look: filled buttons for the chosen option, and related settings grouped together\n- Reduce blur is now a setting of its own, and Fast mode shows its choices in words\n- Menus, sheets and downloaded episodes are grouped into cards, and running times no longer shift sideways\n- Titles and posters from Spain when the app is in Spanish and your device is set to Spain, or by choice in Settings\n- Choosing which lists to keep on a device takes fewer words, with clear buttons\n- What the labels mean is now behind an info button\n- A saved place past the end of a short video starts it from the beginning\n- Web on LG TVs: sound for more videos, and better handling of Dolby Vision\n- Web: a better check page for TVs where TMPlayer does not start\n- Many smaller fixes",
+    "downloads": 0
+  },
+  {
     "version": "1.29.15",
     "published": "2026-12-31T03:24:53Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.15",
     "notes": "- Choose how the Chats tab behaves: shown, asking for your PIN, or hidden\n- The web player can now have a PIN for each account\n- Search finds videos the app has already listed at once, even offline\n- Home on phones blends the top picture into the rows, and words on it are easier to read\n- A downloaded video brings the subtitle from its chat along, so it shows offline\n- A subtitle you picked from a chat comes back the next time you play the video\n- Option to show subtitles for a moment after you jump back\n- Fast mode makes TMPlayer lighter on slower devices and computers\n- Fixed: more videos that froze, stalled after a jump or would not start\n- Downloads resume and save more reliably, and show when your phone stopped them\n- Better reading of video names, seasons and episodes in many languages\n- Posters are found more often, using the title and year in a video's caption\n- Android TV: less animation on slower TV boxes again, long names are easier to read, and the remote and keyboard behave better\n- Desktop: better mini player, pauses when the computer sleeps or locks, and can open videos in another app\n- Desktop: paste a Telegram link anywhere in the window\n- Web: Back returns to where you were, removals from a list can be undone, and searching chosen chats asks Telegram far less\n- Web: opens Telegram links, mirrors for right to left languages, and starts again on older TV browsers\n- Web: a new fix for sound track changes on iPhone and iPad, please tell us if it still happens\n- TMPlayer now asks phones not to repaint its colours in dark mode, which could hide buttons\n- Fewer words and clearer menus on every screen\n- Many smaller fixes",
-    "downloads": 0
+    "downloads": 1203
   },
   {
     "version": "1.29.12",
     "published": "2026-12-25T16:55:51Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.12",
     "notes": "- Home has new rows you can add: My channels, your Telegram folders, Watch later, Unwatched videos and New episodes. Edit Home adds, removes, renames and reorders them\n- Telegram folders open as their own page, with search and a choice of icon, and you can add a whole folder so new chats in it come too\n- Browse your own videos by year and genre before typing, or let Pick one for me choose\n- Search shows videos from your own chats; online titles are now off by default, and 18+ pictures are covered in Search\n- A new Home on Android TV, with a simpler Downloads page and easier use of the remote\n- One video in several copies gets one card, also when its title is spelled in two ways and the online match is sure; you can join or split cards, and videos split into parts play as one\n- More video files and names are recognised, Read all videos in a chat reaches the older ones, and search finds names in every script\n- Videos you played stay on the phone while there is room; Stream mode keeps only the last one, and jumping ahead no longer deletes the video you are playing\n- Downloads hold up better: pause, resume and lost connections keep what was already loaded, and a coloured bar on phone and desktop shows what takes the space\n- Phone: hold a video to select several, swipe down to shrink the player, and choose whether videos open upright or sideways\n- One switch, Reduce animations, on phone, TV, desktop and web; movement is calmer and more alike everywhere, and the Home carousel turns by itself\n- Card shape setting: landscape or portrait, and the player shows the title with its year\n- Subtitles: online search finds the right episode more often, right to left lines read correctly, and the web player shows subtitles inside MKV files\n- One sound delay for every video, and your choice of external player is kept\n- Sync is quicker, a new device can take your chats from the other one in one press, and finished or removed videos stay away\n- A Telegram group that was upgraded keeps its place in your choices and favourites and lists its older videos too, and the kids lock and profile switching hold up better\n- Forgot a profile PIN? Reset it with your Telegram two-step password. This works only after the right PIN was entered once in this version with two-step verification on\n- Clearer words: a page says it is empty, or that a video is not in your chats, only once it has really looked, and offers Try again when loading failed\n- The logo moves briefly as the app opens on Android 12 and later, and chat pictures on Android TV have smooth round edges\n- Settings has a page of its own for your keys and services, and on phones the pages TMPlayer links to open in a tab, so Back returns to the app\n- Sign in tells you when a phone number looks too short or too long, and a wrong PIN, code or password gives a light shake\n- Android TV: a row nudges at its end, and holding OK shows its progress; on phones, Downloads says when Android holds the app back",
-    "downloads": 3572
+    "downloads": 3599
   },
   {
     "version": "1.29.11",
     "published": "2026-12-21T10:47:02Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.11",
     "notes": "",
-    "downloads": 2934
+    "downloads": 2941
   },
   {
     "version": "1.29.8",
     "published": "2026-12-20T23:00:29Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.8",
     "notes": "- New app icon: a gray card on a soft white ground\n- Continue watching offers the next episode, and a show can be removed\n- Series in forum groups show every season, from every topic\n- Copies grouped by quality in a compact versions sheet\n- One quality chip in the player, with copies and audio inside\n- Download or cancel one episode from its hold menu\n- Split ZIP sets play more often and say when a part is missing\n- Report a problem shows its code and no longer hangs\n- The updater works again on Android 9 and 10\n- Android TV: focus fixes on Home, detail and the More dialog",
-    "downloads": 692
+    "downloads": 697
   },
   {
     "version": "1.29.6",
     "published": "2026-12-18T04:41:00Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.6",
     "notes": "Archives\n- RAR and split archives play, including sets with plain names, with no stalls between parts\n- Short, clear messages when an archive can't play\n\nSeries and posters\n- Posters with titles, with a fallback poster when one has no title\n- Series show seasons and episodes, the missing ones marked, specials last\n- Download season is easy to find: open a show, pick a season, tap Download season (also from Search)\n\nLibrary\n- Hide watched videos on Home\n- Select videos and mark them watched or unwatched\n- Time left shows on downloads\n- \"Use the caption\" in Fix\n\nPlayer\n- The player shows the quality it plays\n- Cast names show under the play button when paused\n- Subtitles in your language\n\nAndroid TV\n- Focus fixes and one keyboard in search\n\nTranslations in 22 languages",
-    "downloads": 2495
+    "downloads": 2538
   },
   {
     "version": "1.29.5",
     "published": "2026-12-17T10:04:46Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.5",
     "notes": "- The Google Play version follows Play's rules for online search and subtitles\n- Desktop tests run on Windows again",
-    "downloads": 1095
+    "downloads": 1133
   },
   {
     "version": "1.29.4",
     "published": "2026-12-17T03:18:32Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.4",
     "notes": "- A refreshed look on phone, TV, desktop and web\n- Settings with solid colour tiles, red Sign out and Remove all\n- Phone: steadier bottom bar, tap a Home slide for details\n- Sliders in phone settings\n- Search your chats on phone\n- RAR video sets play everywhere\n- Sharper Linux desktop at fractional scales\n- Faster app start, smoother seek thumbnails\n- New app icon and TV banner\n- Tab labels stay centred when a fallback font is wider",
-    "downloads": 535
+    "downloads": 574
   },
   {
     "version": "1.29.2",
     "published": "2026-12-11T08:41:55Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.2",
     "notes": "- TMPlayer is moving to org.tmplayer: this version adds a migration banner to the Home screen and will no longer receive updates. Back up your settings here, then download org.tmplayer from GitHub to restore them.\n- Search has one row of filter chips with Clear filters first, suggestions as you type, and your filters kept on each device\n- The player shows a preview picture while you drag the seek bar, on phone and desktop\n- A video that fails to play shows one page, the same on every screen\n- Volume boost shows in yellow on the chip while the sound is over 100 percent\n- The sponsor card sits beside the end screen in the player\n- A second player engine, VLC, for files the main one cannot open\n- TV Settings, sign in, search and chat grid are easier to move around with the remote\n- TV sign in has one quiet More button per step\n- Videos open sideways for everybody, and a tall clip no longer turns the screen\n- Phones with little memory buffer less ahead, so playback holds up\n- Desktop: a faster Home on start and a smaller download\n- The app refuses plain http connections and only takes updates over https",
-    "downloads": 3357
+    "downloads": 3398
   },
   {
     "version": "1.29.0",
     "published": "2026-11-26T05:04:07Z",
     "url": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.0",
     "notes": "- Add more than one Telegram account and switch between them, each with its own library, history and settings, and an optional PIN for a profile\n- A Downloads tab on phone, TV and desktop: one list, a storage page, and a question before a running download is cancelled\n- Search shows what it is doing at every step, has one clear button everywhere, and a result with progress has a Resume button\n- The player's Episodes list is a sheet on a phone and a panel on a TV and desktop, with 16:9 pictures and a Next up card that no longer grabs the remote\n- Holding an arrow to seek on a TV is paced and grows in steps, and the speed button shows the speed\n- TV: one focus ring per control, a larger Home hero, and the account menu opens as a side sheet\n- Phone: a fixed top bar on Settings, About and Downloads, a more compact bottom bar, and text that stays whole at a large font\n- One name for the sync switch everywhere: Sync across my devices\n- Home no longer says Get your first video while a slow account is still loading\n- Videos start faster on low-end devices, where decoding now uses half the cores",
-    "downloads": 6827
+    "downloads": 6879
   },
   {
     "version": "1.28.5",
