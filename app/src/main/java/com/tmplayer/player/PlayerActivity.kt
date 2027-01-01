@@ -12623,10 +12623,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             for (view in listOfNotNull(subtitleView, subtitleTwin)) {
                 val up = -place.lift.toFloat()
                 // A phone's lines go up at once, clear of the bar from the first frame of the row's
-                // fade: a climb as long as the fade crossed it. They still come down gently.
+                // fade: a climb as long as the fade crossed it. They come down gently, once it has gone.
+                val wait = SubtitleLift.comeDownDelay(tv, view.translationY, up, view.shownMotion())
+                // A climb or a wait still pending must not move them after this.
+                if (!tv) view.animate().cancel()
                 if (!tv && up < view.translationY) {
-                    view.animate().cancel()
                     view.translationY = up
+                } else if (wait > 0) {
+                    val down = view.moveTo(com.tmplayer.ui.theme.Motion.Role.Part, entering = false)
+                    // With less motion they still wait for the fade, then are there at once.
+                    if (!view.fullMotion()) down.duration = 0
+                    down.setStartDelay(wait).translationY(up).start()
                 } else {
                     view.riseTo(up, com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
                 }

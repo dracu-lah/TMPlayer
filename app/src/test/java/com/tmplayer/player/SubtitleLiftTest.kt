@@ -1,5 +1,7 @@
 package com.tmplayer.player
 
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.theme.Motion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -64,6 +66,21 @@ class SubtitleLiftTest {
         assertEquals(SubtitleLift.Place(0, hidden = false), SubtitleLift.place(true, false, 700, 880, room = null, gap = 16, tv = false))
         assertEquals(SubtitleLift.Place(136, hidden = false), SubtitleLift.place(true, false, 1000, 880, room = 0, gap = 16, tv = false))
         assertEquals(SubtitleLift.Place(0, hidden = false), SubtitleLift.place(true, false, 1000, null, room = null, gap = 16, tv = false))
+    }
+
+    @Test
+    fun `a phone's lines start down only once the row has faded, and go up at once`() {
+        for (shown in listOf(Effects.Full, Effects.Subtle)) {
+            // What the row's own fade out takes (PlayerControls.hide).
+            val fade = Motion.length(Motion.Role.Part, shown, entering = false, tv = false).toLong()
+            assertTrue(fade > 0)
+            assertEquals(fade, SubtitleLift.comeDownDelay(false, from = -136f, to = 0f, shown))
+            assertEquals(0L, SubtitleLift.comeDownDelay(false, from = 0f, to = -136f, shown))
+            assertEquals(0L, SubtitleLift.comeDownDelay(false, from = -136f, to = -136f, shown))
+            assertEquals(0L, SubtitleLift.comeDownDelay(true, from = -136f, to = 0f, shown))
+        }
+        // With no motion the row goes at once, so the lines do too.
+        assertEquals(0L, SubtitleLift.comeDownDelay(false, from = -136f, to = 0f, Effects.Off))
     }
 
     private fun centreLift(linesHeight: Int, tv: Boolean = false) = SubtitleLift.place(

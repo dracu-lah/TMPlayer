@@ -6,14 +6,16 @@ import android.text.TextPaint
 import android.view.View
 import android.view.ViewGroup
 import androidx.media3.common.text.Cue
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.theme.Motion
 
 /**
  * Where subtitles stand while the transport row is up: how far they climb, and whether they give
  * way. All in pixels, measured in the player's root with the subtitles at rest.
  *
  * On a phone they climb just far enough that their lowest line clears the seek bar, and come back
- * when it goes (user, 2026-12-24: the row covered them). Only the bar and what is under it count:
- * the times above it stand at the two ends, and clearing them too put the lines up under Pause and
+ * once it has gone ([comeDownDelay]; user, 2026-12-24: the row covered them). Only the bar and what
+ * is under it count: the times above it stand at the two ends, and clearing them too put the lines up under Pause and
  * the 10 s buttons on a phone held sideways. Lines already clear of the bar
  * (a high position, a letterboxed picture held upright) do not move. A phone's never fade. Where the
  * lines as drawn then reach the centre buttons, the buttons move up by what is missing, a little at
@@ -37,6 +39,14 @@ import androidx.media3.common.text.Cue
 internal object SubtitleLift {
 
     data class Place(val lift: Int, val hidden: Boolean, val centreLift: Int = 0)
+
+    /**
+     * How long a phone's lines wait before they come down from [from] to [to] (translations, up is
+     * negative): the whole of the row's fade out, else they slide over the seek bar while it is
+     * still there. 0 going up, on a television, and where nothing fades ([shown]).
+     */
+    fun comeDownDelay(tv: Boolean, from: Float, to: Float, shown: Effects): Long =
+        if (tv || to <= from) 0L else Motion.length(Motion.Role.Part, shown, entering = false, tv = false).toLong()
 
     /**
      * [textBottom] is where the lowest line draws at rest, [rowTop] the row's top line (null
